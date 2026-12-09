@@ -1,0 +1,16 @@
+{
+  "name": "harlans-heroes",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "test": "node tools/sim.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  },
+  "type": "module"
+}

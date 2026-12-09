@@ -1,0 +1,105 @@
+// Paper-doll compositor for LPC layers with palette recoloring.
+import { layersFor } from "./looks.js";
+
+const BASE = "/assets/lpc/";
+let manifest = null;
+const imgCache = new Map();
+const sheetCache = new Map();
+export const FRAME = 64;
+export const ROWS = { up: 0, left: 1, down: 2, right: 3 };
+
+export async function loadManifest() {
+  if (!manifest) manifest = await (await fetch(BASE + "manifest.json")).json();
+  return manifest;
+}
+function loadImg(src) {
+  if (!imgCache.has(src)) imgCache.set(src, new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; }));
+  return imgCache.get(src);
+}
+function findPalette(material, name) {
+  const P = manifest.palettes;
+  const pools = [P[material], P.all].filter(Boolean);
+  for (const pool of pools) for (const set of Object.values(pool.sets)) if (set[name]) return set[name];
+  return null;
+}
+function basePalette(material, base) {
+  const P = manifest.palettes[material];
+  if (!P) return null;
+  if (!base) base = P.base;
+  if (base.includes(".")) { const [set, name] = base.split("."); return P.sets[set]?.[name] || findPalette(material, name); }
+  return findPalette(material, base);
+}
+const hex = (h) => parseInt(h.replace("#", ""), 16);
+
+function recolor(img, specs, colors) {
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const map = new Map();
+  for (const s of specs) {
+    const target = colors[s.material] ?? (s.material === "cloth" ? colors.cloth : null);
+    if (!target) continue;
+    const from = basePalette(s.material, s.base), to = findPalette(s.material, target);
+    if (!from || !to) continue;
+    from.forEach((f, i) => { const t = to[Math.min(i, to.length - 1)]; map.set(hex(f), hex(t)); });
+  }
+  if (!map.size) return c;
+  const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) {
+    if (!a[i + 3]) continue;
+    const t = map.get((a[i] << 16) | (a[i + 1] << 8) | a[i + 2]);
+    if (t !== undefined) { a[i] = t >> 16; a[i + 1] = (t >> 8) & 255; a[i + 2] = t & 255; }
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+// Returns {canvas (full walk sheet 576x256), scale}
+export async function buildSheet(look) {
+  await loadManifest();
+  const key = JSON.stringify(look);
+  if (sheetCache.has(key)) return sheetCache.get(key);
+  const p = (async () => {
+    const { layers, scale } = layersFor(look);
+    const build = look.build === "female" ? "female" : "male";
+    const parts = [];
+    for (const l of layers) {
+      const def = manifest.layers[l.id]; if (!def) continue;
+      for (const sub of def.layers) {
+        const f = sub.files[build]; if (!f) continue;
+        parts.push({ z: sub.z, src: BASE + f, recolor: def.recolor, colors: l.colors });
+      }
+    }
+    parts.sort((a, b) => a.z - b.z);
+    const imgs = await Promise.all(parts.map((p) => loadImg(p.src).catch(() => null)));
+    const c = document.createElement("canvas"); c.width = 576; c.height = 256;
+    const x = c.getContext("2d");
+    imgs.forEach((img, i) => { if (!img) return; const p = parts[i]; x.drawImage(p.recolor ? recolor(img, p.recolor, p.colors) : img, 0, 0); });
+    return { canvas: c, scale };
+  })();
+  sheetCache.set(key, p);
+  return p;
+}
+
+// Draw one frame. (dx,dy) is the feet position.
+export function drawFrame(ctx, sheet, dir, frame, dx, dy, zoom = 1) {
+  const s = sheet.scale * zoom;
+  const sx = frame * FRAME, sy = ROWS[dir] * FRAME;
+  const w = FRAME * s, h = FRAME * s;
+  ctx.drawImage(sheet.canvas, sx, sy, FRAME, FRAME, Math.round(dx - w / 2), Math.round(dy - h + 2 * s), Math.round(w), Math.round(h));
+}
+
+// A small <canvas> portrait for UI use.
+export async function portrait(look, size = 96, dir = "down") {
+  const sheet = await buildSheet(look);
+  const c = document.createElement("canvas"); c.width = size; c.height = size; c.className = "portrait";
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = false;
+  const zoom = size / FRAME / 1.15;
+  drawFrame(x, sheet, dir, 0, size / 2, size - 4, zoom);
+  return c;
+}
+
+// A representative CSS color for a palette swatch (call after loadManifest()).
+export function swatch(material, name) {
+  const p = findPalette(material, name);
+  return p ? p[Math.min(p.length - 1, Math.floor(p.length / 2))] : "#888";
+}

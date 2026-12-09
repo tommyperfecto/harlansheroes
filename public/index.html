@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2a1d12">
+<title>Harlan's Heroes: Downtime Activities</title>
+<link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="screen-login" class="screen">
+  <div class="card title-card">
+    <div class="crest">⚔️</div>
+    <h1>Harlan's Heroes</h1>
+    <h2>Downtime Activities</h2>
+    <p class="muted">Life between adventures in Longsaddle.</p>
+    <form id="login-form">
+      <label>Town password<input id="login-code" autocomplete="current-password" required></label>
+      <label>Your name<input id="login-name" autocomplete="nickname" maxlength="24" required placeholder="e.g. Tim"></label>
+      <button class="btn primary" type="submit">Enter Longsaddle</button>
+      <p class="muted small">Use the same name on every device to pick up where you left off.</p>
+    </form>
+  </div>
+</div>
+
+<div id="screen-roster" class="screen hidden">
+  <div class="card">
+    <h1>Your heroes</h1>
+    <p class="muted">Choose who spends their downtime today.</p>
+    <div id="roster-list" class="roster"></div>
+    <div class="row gap"><button class="btn" id="roster-signout">Sign out</button><a class="btn" href="/credits.html">Credits</a></div>
+  </div>
+</div>
+
+<div id="screen-creator" class="screen hidden">
+  <div class="card creator">
+    <div class="creator-head"><h1 id="creator-title">New hero</h1><button class="btn" id="creator-cancel">Cancel</button></div>
+    <div class="creator-body">
+      <div class="preview-col">
+        <canvas id="preview" width="192" height="192"></canvas>
+        <div class="muted small center" id="preview-caption"></div>
+      </div>
+      <div class="opts" id="creator-opts"></div>
+    </div>
+    <button class="btn primary big" id="creator-save">Arrive in Longsaddle</button>
+  </div>
+</div>
+
+<div id="screen-game" class="screen hidden">
+  <canvas id="map"></canvas>
+  <div id="hud">
+    <button id="hud-me" class="hud-me"><canvas id="hud-portrait" width="44" height="44"></canvas><span><b id="hud-name"></b><small id="hud-title"></small></span></button>
+    <div class="hud-stats">
+      <span title="Gold">💰 <b id="hud-gold"></b></span>
+      <span title="Downtime Days">⏳ <b id="hud-days"></b><small id="hud-next"></small></span>
+      <span title="Renown">⭐ <b id="hud-renown"></b></span>
+    </div>
+  </div>
+  <div id="place"></div>
+  <nav id="dock">
+    <button data-dock="bag">🎒<span>Pack</span></button>
+    <button data-dock="inbox">📜<span>Letters</span><i id="inbox-badge" class="badge hidden"></i></button>
+    <button data-dock="news">🗞️<span>Town</span></button>
+    <button data-dock="map">🧭<span>Travel</span></button>
+    <button data-dock="heroes">👥<span>Heroes</span></button>
+  </nav>
+  <div id="panel" class="hidden"><div class="sheet"><button class="close" aria-label="Close">✕</button><div id="panel-body"></div></div></div>
+</div>
+<div id="toast" class="hidden"></div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
