@@ -205,7 +205,13 @@ function syncScene() {
     keep.add(c.id); scene.upsert({ id: c.id, look: c.look, x: c.x + 0.5, y: c.y + 0.75, kind: "char", name: c.name, color: colorFor(c.id), cid: c.id });
   }
   const map = WORLD[mapId];
+  scene.alerts = { lodge: (ch.away || []).some((a) => a.result) };
   if (mapId === "town") {
+    for (const f of ch.followers || []) if (f.status !== "away") {
+      keep.add("f_" + f.id);
+      const [x0, y0, x1, y1] = map.lodgeYard, e = scene.ents.get("f_" + f.id);
+      scene.upsert({ id: "f_" + f.id, fid: f.id, look: f.look, x: e?.x ?? x0 + Math.random() * (x1 - x0), y: e?.y ?? y0 + Math.random() * (y1 - y0), kind: "npc", sub: f.name.split(" ")[0], wander: map.lodgeYard });
+    }
     for (const [id, [x, y]] of Object.entries(map.posts)) { keep.add("n_" + id); scene.upsert({ id: "n_" + id, npc: id, look: npcLook(id), x, y, kind: "npc", sub: C.NPCS[id].name.split(" ").slice(-2)[0] }); }
     for (const [id, N] of Object.entries(C.NPCS)) if (N.hire && !v.npcs[id].employer) {
       keep.add("n_" + id);
@@ -269,6 +275,7 @@ function rerender() {
   body.innerHTML = out;
   body.querySelectorAll("canvas[data-npc]").forEach((c) => portraitInto(c, npcLook(c.dataset.npc)));
   body.querySelectorAll("canvas[data-cid]").forEach((c) => { const ch = S.view.chars.find((x) => x.id === c.dataset.cid); if (ch) portraitInto(c, ch.look); });
+  body.querySelectorAll("canvas[data-fid]").forEach((c) => { const ch = me(); const f = [...(ch.followers || []), ...(ch.recruits || [])].find((x) => x.id === c.dataset.fid); if (f) portraitInto(c, f.look); });
 }
 // Delegated buttons: data-a="action" data-*=params; data-go="panel"
 $("#panel-body").addEventListener("click", async (e) => {
@@ -283,8 +290,13 @@ $("#panel-body").addEventListener("click", async (e) => {
   b.disabled = true;
   await act(a, params);
 });
-const tabs = { post: "market", hall: "requests" };
+const tabs = { post: "market", hall: "requests", lodge: "missions" };
+let plan = { mission: null, party: [] };
 const GO = {
+  plan: ({ mission }) => { plan = { mission, party: [] }; openPanel(() => planPanel()); },
+  toggleF: ({ f }) => { const i = plan.party.indexOf(f); if (i >= 0) plan.party.splice(i, 1); else plan.party.push(f); rerender(); },
+  sendParty: async () => { const r = await act("send", { mission: plan.mission, party: plan.party }); if (r) { tabs.lodge = "away"; openPanel(BUILDINGS.lodge); } },
+  lodge: () => openPanel(BUILDINGS.lodge),
   hire: ({ npc }) => openPanel(() => hirePanel(npc)),
   tavern: () => openPanel(BUILDINGS.tavern),
   restyle: () => { closePanel(); openCreator(me()); },
@@ -390,6 +402,33 @@ const BUILDINGS = {
     return h + `</div>`;
   },
 
+  lodge() {
+    const ch = me(), t = tabs.lodge;
+    const ready = ch.away.filter((a) => a.result).length;
+    const cap = C.rosterCap(ch.standing.level);
+    let h = `<h2>⚔️ Adventurers' Lodge</h2><p class="say">“Hire bold folk, send them where the trouble is, and share in what they bring home.”</p>
+      <p class="small muted">Missions take real hours and cost no Downtime Days. Match classes to threats for better odds.</p>`;
+    h += `<div class="tabs">${[["missions", `🗺️ Missions (${ch.board.length})`], ["away", `🏕️ Under way (${ch.away.length})${ready ? " ❗" : ""}`], ["roster", `👥 Company (${ch.followers.length}/${cap})`], ["recruit", "📯 Recruit"]].map(([k, n]) => `<button class="chip ${t === k ? "on" : ""}" data-tabset="lodge" data-tab="${k}">${n}</button>`).join("")}</div>`;
+    if (t === "missions") {
+      if (!ch.followers.length) h += `<p><b>You have no adventurers yet.</b> Your first recruit is free. Check the 📯 Recruit tab.</p>`;
+      h += `<div class="list">${ch.board.map((m) => `<div class="item"><div class="row spread"><h3>${esc(m.name)}</h3><span class="pill">Lv ${m.level}</span></div>
+        <div class="small">${C.ENVS[m.env]} · 👤 up to ${m.slots} · ⏱️ ${m.hours}h · supplies 💰${m.cost}</div>
+        <div>${threatPills(m.threats)}</div>
+        <div class="small">Reward: ${rewardText(m.reward)}</div>
+        <button class="btn small primary" data-go="plan" data-mission="${m.id}" ${ch.followers.some((f) => f.status === "idle") ? "" : "disabled"}>Plan party →</button> <small class="muted">leaves the board in ${until(m.expires)}</small></div>`).join("") || `<p class="muted">No missions posted right now. New ones arrive every couple of hours.</p>`}</div>`;
+    } else if (t === "away") {
+      h += `<div class="list">${ch.away.map((a) => `<div class="item"><h3>${esc(a.m.name)}</h3><div class="small">${a.party.map((id) => esc(ch.followers.find((f) => f.id === id)?.name || "?")).join(", ")} · odds ${a.chance}%</div>
+        ${a.result ? `<button class="btn small primary" data-a="debrief" data-mission="${a.id}">📜 Hear the tale</button>` : `<div class="bar"><i style="width:${Math.min(100, Math.round(((Date.now() - a.start) / (a.ends - a.start)) * 100))}%"></i></div><small class="muted">Back in ${until(a.ends)}</small>`}</div>`).join("") || `<p class="muted">Nobody is out on a mission.</p>`}</div>`;
+    } else if (t === "roster") {
+      h += `<div class="list">${ch.followers.map((f) => followerCard(f, true)).join("") || `<p class="muted">Your company is empty. Recruit someone!</p>`}</div><p class="small muted">Room for ${cap}. Every two Standing ranks adds another slot (up to 8).</p>`;
+    } else {
+      const price = C.recruitPrice(ch.followers.length);
+      h += `<p class="small">New hopefuls arrive every day (next batch in ${until(ch.recruitAt)}). Next recruit costs <b>${price ? `💰${price} gp` : "nothing (first one's free!)"}</b>.</p>`;
+      h += `<div class="list">${ch.recruits.map((f) => followerCard(f) + `<button class="btn small primary" data-a="recruit" data-offer="${f.id}" ${ch.followers.length < cap && ch.gold >= price ? "" : "disabled"}>Recruit</button>`).join("") || `<p class="muted">Everyone's been snapped up. More arrive tomorrow.</p>`}</div>`;
+    }
+    return h;
+  },
+
   mansion() {
     return npcHeader("fenwick", "Ah, a visitor! The Harpells of Ivy Mansion welcome you. Mind the teapot; it was a cat on Tuesday.") +
       `<p>Fenwick offers a harmless <b>glamour</b> to change your look: hair, colors, outfit, even your class flair. It's free, and only slightly sparkly.</p>
@@ -439,6 +478,37 @@ function plotPanel(id) {
   return h;
 }
 
+const threatPills = (ts, covered = []) => ts.map((t) => `<span class="pill ${covered.includes(t) ? "good" : ""}" title="${C.THREATS[t].name}">${C.THREATS[t].icon} ${C.THREATS[t].name}${covered.includes(t) ? " ✓" : ""}</span>`).join("");
+const rewardText = (r) => [r.gold ? `💰${r.gold}` : "", ...Object.keys(C.RESOURCES).filter((k) => r[k]).map((k) => `${res(k).icon}${r[k]} ${res(k).name}`), `⭐${r.renown}`, `${r.xp} XP`].filter(Boolean).join(" · ");
+function followerCard(f, manage = false) {
+  const need = C.xpToLevel(f.level);
+  const status = f.status === "away" ? `<span class="pill mid">On a mission</span>` : f.status === "hurt" ? `<span class="pill bad">Resting (${until(f.until)})</span>` : `<span class="pill good">Ready</span>`;
+  return `<div class="item"><div class="row gap"><canvas data-fid="${f.id}"></canvas><div style="flex:1;min-width:160px"><b>${esc(f.name)}</b> <span class="pill">Lv ${f.level}</span> ${f.level ? status : ""}<br>
+    <small>${HERITAGES[f.look.heritage].name} ${CLASSES[f.cls].name} · counters ${C.COUNTERS[f.cls].map((t) => C.THREATS[t].icon + " " + C.THREATS[t].name).join(", ")}</small><br>
+    ${f.traits.map((t) => `<span class="pill good" title="${esc(C.FTRAITS[t].desc)}">${C.FTRAITS[t].name}</span>`).join("")} <small class="muted">${f.traits.map((t) => C.FTRAITS[t].desc).join(" ")}</small>
+    ${manage && f.level < C.MAX_FOLLOWER_LEVEL ? `<div class="bar"><i style="width:${Math.round((f.xp / need) * 100)}%"></i></div><small class="muted">${f.xp}/${need} XP</small>` : ""}
+    ${manage && f.status !== "away" ? `<br><button class="btn small danger" data-a="dismiss" data-f="${f.id}" data-confirm="Part ways with ${esc(f.name)}?">Part ways</button>` : ""}</div></div></div>`;
+}
+function planPanel() {
+  const ch = me(), m = ch.board.find((x) => x.id === plan.mission);
+  if (!m) return `<p class="muted">That mission has left the board.</p><button class="btn" data-go="lodge">Back to the Lodge</button>`;
+  plan.party = plan.party.filter((id) => ch.followers.some((f) => f.id === id && f.status === "idle")).slice(0, m.slots);
+  const party = plan.party.map((id) => ch.followers.find((f) => f.id === id));
+  const odds = C.missionOdds(m, party), hrs = party.length ? C.missionHours(m, party) : m.hours;
+  const covered = C.coveredThreats(m, party);
+  let h = `<button class="btn small" data-go="lodge">← Lodge</button><h2>${esc(m.name)}</h2><div class="small">${C.ENVS[m.env]} · Level ${m.level} · 👤 up to ${m.slots} · ⏱️ ${C.fmtHours(hrs)} · supplies 💰${m.cost}</div>
+    <div>${threatPills(m.threats, covered)}</div><div class="small">Reward: ${rewardText(m.reward)}</div>
+    <div class="roll" style="color:${odds >= 80 ? "#2e7d32" : odds >= 50 ? "#a6761d" : "#a23a2a"}">${odds}% success</div>
+    <p class="small muted center">Tap adventurers to add or remove them. Counter each threat with a matching class. Followers below the mission level are less effective.</p><div class="list">`;
+  for (const f of ch.followers) {
+    const on = plan.party.includes(f.id), ok = f.status === "idle";
+    h += `<button class="hero-card ${on ? "on" : ""}" style="${on ? "border-color:#2e7d32;background:#e3f2d9" : ""}" data-go="toggleF" data-f="${f.id}" ${ok && (on || plan.party.length < m.slots) ? "" : "disabled"}>
+      <canvas data-fid="${f.id}"></canvas><div><b>${on ? "✅ " : ""}${esc(f.name)}</b> <span class="pill">Lv ${f.level}</span><br><small>${CLASSES[f.cls].name}: ${C.COUNTERS[f.cls].map((t) => C.THREATS[t].icon).join(" ")} · ${f.traits.map((t) => C.FTRAITS[t].name).join(", ")}${ok ? "" : f.status === "away" ? " · on a mission" : " · resting"}</small></div></button>`;
+  }
+  h += `</div><button class="btn primary big" data-go="sendParty" ${party.length && ch.gold >= m.cost ? "" : "disabled"}>Send them (💰${m.cost})</button>`;
+  return h;
+}
+
 function hirePanel(npc) {
   const v = S.view, ch = me(), N = C.NPCS[npc];
   const ops = Object.values(v.plots).filter((p) => p.owner === ch.id && p.level && p.staff.length < p.level);
@@ -451,6 +521,7 @@ function hirePanel(npc) {
 
 function entityPanel(e) {
   const v = S.view, ch = me();
+  if (e.fid) { const f = (ch.followers || []).find((x) => x.id === e.fid); return f ? followerCard(f) + `<p class="say">“${f.status === "hurt" ? "Still patching myself up. Give me a few hours." : "Ready when you are. Got a job for us?"}”</p><button class="btn primary" data-go="lodge">Open the mission board</button>` : null; }
   if (e.npc) {
     const N = C.NPCS[e.npc], w = v.npcs[e.npc];
     const lines = { dorn: "The Unicorn's ale is the best on the Long Road. Ask anyone. Ask me twice.", halvard: "Check the Town Hall board. Folk always need a hand.", fenwick: "Do drop by the mansion. Most of the explosions are planned.", briar: "The shrine's poor box is in the Town Hall. Every copper helps.", marta: "Fresh bread! Well, fresh-ish." };

@@ -75,6 +75,14 @@ A cozy, asynchronous town-life game for a D&D group. It's like Animal Crossing f
 - **Standing levels:** Newcomer, Resident, Neighbor, Citizen, Notable, Pillar of the Community, Alderman, Councilor, Elder and Luminary.
 - **Each level gives** +1 skill point to spend at the Town Hall and +1 rural plot allowance.
 
+## Adventurers' Lodge (follower missions)
+- A garrison-style mission table, personal to each hero. It costs no Downtime Days and pays out over real hours.
+- **Recruits:** 3 new hopefuls each day, each with a random heritage, class, paper doll and 1–2 traits. The first recruit is free, then each costs 40 + 25 × company size. Company size is 3 + one per two Standing ranks, up to 8.
+- **Missions:** 5 on the board, refreshed every 2 hours, and each leaves the board after 24h. A mission has a level, 1–3 party slots, threats, a setting, a duration of 1–12h, a supply cost, and rewards: gold, sometimes resources or a rare find, Renown and XP.
+- **Threats** (Brutes, Wild magic, Traps & locks, Beasts, Undead, Tricky talks, Swarms, Curses): each class counters two, and each adventurer counters one threat per mission.
+- **Odds** = 5% + 30% × party fill + 60% split across countered threats, scaled down for adventurers below the mission level, plus traits (Lucky, Lone Wolf, Cheerful, and home-terrain bonuses). The chance is locked in at send time and rolled when the party returns.
+- Failure gives half XP, and each non-Hardy adventurer has a 50% chance to rest for 3 hours. Adventurers level up to 10.
+
 ## Townsfolk requests
 - Three requests are open at a time on the Town Hall board. Each comes from a named NPC, for example "Marta needs 30 logs to rebuild her bakery's roof."
 - Deliver the goods or gold for gold, Renown and friendship.

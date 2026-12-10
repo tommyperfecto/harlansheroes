@@ -130,6 +130,9 @@ export const GOALS = [
   { id: "fulfill", text: "Help a townsperson with a request", reward: { gold: 40, renown: 5 } },
   { id: "trade", text: "Trade with another hero (Trade Board or a gift)", reward: { gold: 30, renown: 5 } },
   { id: "upgrade", text: "Upgrade an operation to level 2", reward: { gold: 60, renown: 8 } },
+  { id: "recruit", text: "Recruit an adventurer at the Adventurers' Lodge", reward: { gold: 15, renown: 3 } },
+  { id: "mission", text: "Send adventurers on a mission", reward: { gold: 15, renown: 3 } },
+  { id: "debrief", text: "Hear the tale of a finished mission", reward: { gold: 20, renown: 3 } },
 ];
 
 // Request templates: {npc, text, wants:{res|gold: n}, reward:{gold, renown}}. Quantities scale lightly.
@@ -192,4 +195,94 @@ export function tierOf(roll, total) {
   if (total >= DC + 5) return { id: "great", name: "Great success", mult: 1.5 };
   if (total >= DC) return { id: "success", name: "Success", mult: 1 };
   return { id: "fail", name: "Fail", mult: 0.5 };
+}
+
+
+// ---------------- Adventurers' Lodge (follower missions) ----------------
+export const THREATS = {
+  brute: { name: "Brutes", icon: "🪓" },
+  magic: { name: "Wild magic", icon: "✨" },
+  trap: { name: "Traps & locks", icon: "🪤" },
+  beast: { name: "Beasts", icon: "🐺" },
+  undead: { name: "Undead", icon: "💀" },
+  talk: { name: "Tricky talks", icon: "🗣️" },
+  swarm: { name: "Swarms", icon: "🐀" },
+  curse: { name: "Curses", icon: "🌑" },
+};
+// Each class counters two threats.
+export const COUNTERS = {
+  barbarian: ["brute", "beast"], bard: ["talk", "curse"], cleric: ["undead", "talk"], druid: ["beast", "curse"],
+  fighter: ["brute", "swarm"], monk: ["trap", "swarm"], paladin: ["brute", "undead"], ranger: ["trap", "beast"],
+  rogue: ["trap", "talk"], sorcerer: ["magic", "swarm"], warlock: ["magic", "undead"], wizard: ["magic", "curse"],
+};
+export const ENVS = { forest: "🌲 Forest", hills: "⛰️ Hills", river: "🌊 River", road: "🛤️ Road", ruins: "🏚️ Ruins" };
+export const FTRAITS = {
+  swift: { name: "Swift", desc: "Missions take 30% less time." },
+  lucky: { name: "Lucky", desc: "+8% success." },
+  greedy: { name: "Greedy", desc: "+25% gold from missions." },
+  scholar: { name: "Scholar", desc: "+50% experience." },
+  loner: { name: "Lone Wolf", desc: "+12% success when sent alone." },
+  cheerful: { name: "Cheerful", desc: "+5% success for each companion." },
+  hardy: { name: "Hardy", desc: "Never gets hurt on a failed mission." },
+  forest: { name: "Forest-born", desc: "+12% on forest missions.", env: "forest" },
+  hills: { name: "Hill-folk", desc: "+12% on hills missions.", env: "hills" },
+  river: { name: "River-rat", desc: "+12% on river missions.", env: "river" },
+  road: { name: "Wayfarer", desc: "+12% on road missions.", env: "road" },
+  ruins: { name: "Tomb-delver", desc: "+12% on ruins missions.", env: "ruins" },
+};
+export const MISSIONS = [
+  { name: "Goblins in the Lurkwood", env: "forest", threats: ["brute", "swarm", "trap"] },
+  { name: "The whispering grove of Ivywood", env: "forest", threats: ["curse", "beast", "magic"] },
+  { name: "Owlbear on the Neverwinter Wood trail", env: "forest", threats: ["beast", "brute"] },
+  { name: "A lost child near the Ardeep", env: "forest", threats: ["beast", "talk", "trap"] },
+  { name: "Trolls of the Evermoors", env: "hills", threats: ["brute", "beast", "swarm"] },
+  { name: "Collapse in the old Saddleback diggings", env: "hills", threats: ["trap", "swarm", "undead"] },
+  { name: "The ogre's toll at Ironford Pass", env: "hills", threats: ["brute", "talk"] },
+  { name: "Wyvern eggs on the Sword Mountains", env: "hills", threats: ["beast", "trap", "brute"] },
+  { name: "River pirates on the Dessarin", env: "river", threats: ["brute", "talk", "trap"] },
+  { name: "The drowned shrine of Silverbend", env: "river", threats: ["undead", "curse", "magic"] },
+  { name: "Lost barge below Womford", env: "river", threats: ["swarm", "trap", "beast"] },
+  { name: "Escort a caravan to Triboar", env: "road", threats: ["brute", "talk", "beast"] },
+  { name: "Bandits on the Long Road", env: "road", threats: ["brute", "trap", "talk"] },
+  { name: "Courier run to Mirabar", env: "road", threats: ["beast", "swarm", "talk"] },
+  { name: "Crypts of Kryptgarden", env: "ruins", threats: ["undead", "trap", "curse"] },
+  { name: "A Harpell experiment gone wrong", env: "ruins", threats: ["magic", "swarm", "curse"] },
+  { name: "The haunted tower of Old Owl Well", env: "ruins", threats: ["undead", "magic", "trap"] },
+  { name: "Zhentarim agents in Longsaddle's cellars", env: "ruins", threats: ["talk", "trap", "brute"] },
+];
+export const FOLLOWER_NAMES = ["Aria", "Bastian", "Corwin", "Dagny", "Eldon", "Fenna", "Garrick", "Hilde", "Ilse", "Jory", "Kestrel", "Lisbet", "Marek", "Nim", "Odo", "Perrin",
+  "Quilla", "Roderick", "Saffi", "Tobin", "Ulla", "Varis", "Wynn", "Yara", "Zora", "Brindle", "Cobb", "Delphine", "Ember", "Finch", "Grisha", "Hollis", "Imra", "Jessamy", "Korrin", "Lark"];
+export const FOLLOWER_EPITHETS = ["the Bold", "Quickfoot", "Ironside", "of the Long Road", "Ashwood", "the Unlucky", "Brightblade", "Stormcrow", "Tallgrass", "the Quiet", "Copperkettle", "Thistledown", "Oakheart", "Saltmarsh", "the Younger", "Greycloak"];
+
+export const MAX_FOLLOWER_LEVEL = 10;
+export const xpToLevel = (level) => 60 * level;
+export const rosterCap = (standingLevel) => Math.min(8, 3 + Math.floor(standingLevel / 2));
+export const recruitPrice = (rosterSize) => (rosterSize === 0 ? 0 : 40 + 25 * rosterSize);
+export const missionHours = (m, party) => Math.max(0.5, Math.round(m.hours * (party.some((f) => f.traits.includes("swift")) ? 0.7 : 1) * 4) / 4);
+export const fmtHours = (h) => (h < 1 ? `${Math.round(h * 60)}m` : `${Math.floor(h)}h${h % 1 ? ` ${Math.round((h % 1) * 60)}m` : ""}`);
+
+// Success chance (0-100) for a party [{cls, level, traits}] on a mission {level, slots, threats, env}.
+export function missionOdds(m, party) {
+  if (!party.length || party.length > m.slots) return 0;
+  const lf = (f) => Math.max(0.2, Math.min(1, 1 - 0.15 * (m.level - f.level)));
+  const avg = party.reduce((a, f) => a + lf(f), 0) / party.length;
+  let pct = 5 + 30 * (party.length / m.slots) * avg;
+  const used = new Set();
+  const covered = [];
+  for (const t of m.threats) {
+    const i = party.findIndex((f, j) => !used.has(j) && (COUNTERS[f.cls] || []).includes(t));
+    if (i >= 0) { used.add(i); covered.push(t); pct += (60 / m.threats.length) * lf(party[i]); }
+  }
+  for (const f of party) {
+    if (f.traits.includes("lucky")) pct += 8;
+    if (f.traits.includes("loner") && party.length === 1) pct += 12;
+    if (f.traits.includes("cheerful")) pct += 5 * (party.length - 1);
+    if (f.traits.some((t) => FTRAITS[t]?.env === m.env)) pct += 12;
+  }
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
+export function coveredThreats(m, party) {
+  const used = new Set(), out = [];
+  for (const t of m.threats) { const i = party.findIndex((f, j) => !used.has(j) && (COUNTERS[f.cls] || []).includes(t)); if (i >= 0) { used.add(i); out.push(t); } }
+  return out;
 }

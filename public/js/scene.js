@@ -156,7 +156,14 @@ export class Scene {
       ctx.fillStyle = "#ffe9a8"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(label, px, py + bob);
     }
     // building labels
-    for (const b of map.buildings) { const r = buildingRect(b); tag(ctx, r.x + r.w / 2, r.y + 14, b.name, "#ffe9a8"); }
+    for (const b of map.buildings) {
+      const r = buildingRect(b); tag(ctx, r.x + r.w / 2, r.y + 14, b.name, "#ffe9a8");
+      if (this.alerts?.[b.id]) {
+        const bx = r.x + r.w / 2, by = r.y + 30 + Math.sin(this.t * 4) * 3;
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(bx, by, 10, 0, 7); ctx.fill();
+        ctx.fillStyle = "#c0392b"; ctx.font = "bold 14px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("!", bx, by + 1);
+      }
+    }
   }
   drawPlot(l, items) {
     const { ctx } = this, info = this.plots[l.id];

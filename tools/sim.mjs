@@ -57,3 +57,19 @@ ok(r.requests.length === 4, "4 requests"); console.log("   asks:", r.requests.ma
 r = await call("act", { cid: g, type: "oddjob", job: "quarry" }, A); console.log("  ", r.result.text);
 console.log("   goals:", Object.keys(r.view.mine[0].goals).join(","));
 console.log("   log:", r.view.log.slice(-5).map((x) => x.text).join(" | "));
+// ---- Adventurers' Lodge ----
+r = await call("state", null, A);
+let me = r.mine[0];
+ok(me.board.length === 5 && me.recruits.length === 3, "lodge board and recruits ready");
+r = await call("act", { cid: g, type: "recruit", offer: me.recruits[0].id }, A); console.log("  ", r.result.text);
+me = r.view.mine[0];
+const f = me.followers[0];
+const m = me.board.find((x) => x.slots >= 1);
+r = await call("act", { cid: g, type: "send", mission: m.id, party: [f.id] }, A); console.log("  ", r.result.text);
+fails = 0; try { await call("act", { cid: g, type: "debrief", mission: r.view.mine[0].away[0].id }, A); } catch { fails++; } ok(fails === 1, "can't debrief early");
+T += 13 * 3600e3;
+r = await call("state", null, A);
+me = r.mine[0];
+ok(me.away[0].result, "mission resolved: " + JSON.stringify(me.away[0].result) + " chance " + me.away[0].chance);
+r = await call("act", { cid: g, type: "debrief", mission: me.away[0].id }, A); console.log("  ", r.result.text);
+ok(r.view.mine[0].followers[0].xp > 0 || r.view.mine[0].followers[0].level > 1, "follower gained xp");

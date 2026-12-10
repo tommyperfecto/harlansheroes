@@ -24,9 +24,10 @@ function town() {
       { id: "tavern", name: "The Gilded Unicorn", x: 24, y: 8, w: 6, wallH: 4, style: "brick_flowers", sign: "ale" },
       { id: "outfitter", name: "Outfitter", x: 4, y: 18, w: 5, wallH: 3, style: "stone", sign: "tools" },
       { id: "mansion", name: "Ivy Mansion", x: 1, y: 3, w: 7, wallH: 3, style: "brick", sign: null },
+      { id: "lodge", name: "Adventurers' Lodge", x: 20, y: 19, w: 5, wallH: 3, style: "timber", sign: "sword" },
     ],
     lots: [
-      { id: "t1", x: 9, y: 18, w: 4, h: 3 }, { id: "t2", x: 20, y: 18, w: 4, h: 3 },
+      { id: "t1", x: 9, y: 18, w: 4, h: 3 }, { id: "t2", x: 9, y: 21, w: 4, h: 3 },
       { id: "t3", x: 25, y: 2, w: 4, h: 3 }, { id: "t4", x: 9, y: 1, w: 4, h: 3 },
     ],
     exits: [
@@ -38,16 +39,17 @@ function town() {
     // where townsfolk like to stand (tile coords, feet)
     posts: { dorn: [27, 12.9], halvard: [16, 9.9], fenwick: [4.5, 6.9], briar: [19.5, 12.9], marta: [14.5, 17.4] },
     wander: [11.5, 10.8, 22, 17],
+    lodgeYard: [18.5, 22.2, 25.5, 23.6],
     props: [
       ["well", 17.5 * T, 13 * T], ["cart", 12 * T, 12 * T], ["hay", 21.5 * T, 12 * T], ["barrel", 9.4 * T, 12.2 * T], ["barrel", 9.9 * T, 12.4 * T],
-      ["stall", 13.5 * T, 17.6 * T], ["woodpile", 8.6 * T, 21 * T], ["lamp", 15.2 * T, 9.5 * T], ["lamp", 18.8 * T, 9.5 * T],
-      ["outhouse", 31 * T, 12 * T], ["hay_stack", 3 * T, 23.4 * T], ["rowboat", 30 * T, 21.6 * T], ["campfire", 24.8 * T, 17.4 * T],
+      ["stall", 13.5 * T, 17.6 * T], ["woodpile", 13.6 * T, 20.8 * T], ["lamp", 15.2 * T, 9.5 * T], ["lamp", 18.8 * T, 9.5 * T],
+      ["outhouse", 31 * T, 12 * T], ["hay_stack", 3 * T, 23.4 * T], ["rowboat", 30 * T, 21.6 * T], ["campfire", 19 * T, 23 * T],
       ["target", 31.5 * T, 7 * T], ["flowers1", 9.5 * T, 8.6 * T], ["flowers2", 23 * T, 7.8 * T], ["bush", 12.4 * T, 9.4 * T],
       ["cattail", 26.3 * T, 19.6 * T], ["lily", 29 * T, 23 * T],
     ],
     trees: [[1, 1, "oak"], [23, 0.8, "pine1"], [31, 1.2, "oak2"], [33, 4, "pine2"], [0.6, 7.5, "oak"], [32.5, 9, "pine3"], [0.8, 12, "oak2"],
-      [2, 21.5, "oak"], [0.5, 17, "pine1"], [14, 23.6, "oak2"], [25.2, 23.6, "oak"], [20.6, 2.5, "oak"], [22.6, 4.3, "oak2"],
-      [11.6, 9, "oak2"], [30.6, 5.5, "oak"], [33, 16, "oak2"], [25.6, 16.2, "oak"], [7.2, 23.6, "oak"], [1.5, 10.5, "pine3"]],
+      [2, 21.5, "oak"], [0.5, 17, "pine1"], [14.6, 23.8, "oak2"], [20.6, 2.5, "oak"], [22.6, 4.3, "oak2"],
+      [11.6, 9, "oak2"], [30.6, 5.5, "oak"], [33, 16, "oak2"], [25.6, 16.2, "oak"], [6.8, 23.8, "oak"], [1.5, 10.5, "pine3"]],
   };
 }
 

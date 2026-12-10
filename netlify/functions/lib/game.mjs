@@ -1,6 +1,6 @@
 // Harlan's Heroes: Downtime Activities: server game rules. State is one JSON document.
 import * as C from "../../../public/js/content.js";
-import { cleanLook } from "../../../public/js/looks.js";
+import { cleanLook, HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES } from "../../../public/js/looks.js";
 
 export class GameError extends Error {}
 const fail = (m) => { throw new GameError(m); };
@@ -129,6 +129,8 @@ export function tick(state, now) {
     for (const G of C.GOALS) if (did[G.id]) { ch.goals[G.id] = now; give(ch, { gold: G.reward.gold }); addRenown(state, ch, G.reward.renown, now); }
     changed = true;
   }
+  // Adventurers' Lodge
+  for (const ch of Object.values(state.chars)) if (lodgeTick(state, ch, now)) changed = true;
   // Staffed production: hourly output, daily wages and events
   for (const [pid, plot] of Object.entries(state.plots)) {
     if (!plot.level || !plot.op) continue;
@@ -262,6 +264,56 @@ function quit(state, n, now, why) {
 
 const plotLabel = (id) => id.startsWith("t") ? `Town lot ${id.slice(1)}` : `${C.REGIONS[C.regionOfPlot(id)].name} plot ${id.replace(/^\D+/, "")}`;
 
+// ---------- Adventurers' Lodge ----------
+function genFollower() {
+  const heritage = pick(Object.keys(HERITAGES)), H = HERITAGES[heritage], build = pick(["male", "female"]);
+  const cls = pick(Object.keys(CLASSES));
+  const look = cleanLook({
+    build, heritage, cls, skin: pick(H.skins), eyes: pick(EYE_COLORS), outfit: pick(OUTFIT_COLORS),
+    hair: pick(Object.keys(HAIR).filter((h) => h !== "none")), hairColor: pick(HAIR_COLORS.slice(0, 13)),
+    beard: H.beardDefault || (build === "male" && Math.random() < 0.3 ? pick(Object.keys(BEARDS).filter((b) => b !== "none")) : "none"),
+  });
+  const ft = Object.keys(C.FTRAITS), traits = [pick(ft)];
+  if (Math.random() < 0.4) { const t = pick(ft.filter((x) => x !== traits[0])); traits.push(t); }
+  return { id: rid(), name: `${pick(C.FOLLOWER_NAMES)} ${pick(C.FOLLOWER_EPITHETS)}`, look, cls, level: 1, xp: 0, traits, status: "idle", until: 0 };
+}
+function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function genMission(ch, now, forceLow = false) {
+  const maxL = Math.max(1, ...(ch.followers || []).map((f) => f.level));
+  const level = clamp(forceLow ? Math.max(1, maxL - 1) : maxL + pick([-1, 0, 0, 1]), 1, C.MAX_FOLLOWER_LEVEL);
+  const T = pick(C.MISSIONS);
+  const slots = level <= 2 ? pick([1, 1, 2]) : level <= 5 ? pick([1, 2, 2, 3]) : pick([2, 3, 3]);
+  const threats = shuffle(T.threats).slice(0, Math.max(1, Math.min(slots + (level >= 6 ? 1 : 0), T.threats.length)));
+  const hours = pick([1, 2, 2, 4, 4, 6, 8, 8, 12]);
+  const tmult = 0.5 + hours / 12;
+  const reward = { gold: Math.round((10 + 6 * level) * tmult * (1 + 0.3 * (slots - 1))), renown: 1 + Math.floor(level / 2) + (hours >= 8 ? 2 : 0), xp: Math.round((20 + 5 * level) * (0.6 + hours / 6)) };
+  if (Math.random() < 0.5) { const r = pick(["logs", "stone", "fish", "ore"]); reward[r] = Math.max(2, Math.round((4 + 2 * level) * tmult * (r === "ore" ? 0.5 : 1))); }
+  if (level >= 3 && Math.random() < 0.12) reward[pick(["heartwood", "gem", "pearl"])] = 1;
+  return { id: rid(), name: T.name, env: T.env, level, slots, threats, hours, cost: 5 + 2 * level, reward, expires: now + 24 * HOUR };
+}
+function lodgeTick(state, ch, now) {
+  let changed = false;
+  if (!ch.followers) { Object.assign(ch, { followers: [], board: [], away: [], recruits: [], boardAt: 0, recruitAt: 0 }); changed = true; }
+  const busy = new Set(ch.away.map((a) => a.m.id));
+  const n0 = ch.board.length;
+  ch.board = ch.board.filter((m) => m.expires > now || busy.has(m.id));
+  if (ch.board.length !== n0) changed = true;
+  if (!ch.boardAt) { while (ch.board.length < 5) ch.board.push(genMission(ch, now, ch.board.length < 2)); ch.boardAt = now + 2 * HOUR; changed = true; }
+  while (ch.board.length < 5 && now >= ch.boardAt) { ch.board.push(genMission(ch, now, !ch.board.some((m) => m.level <= 1 + Math.min(...ch.followers.map((f) => f.level), 9)))); ch.boardAt += 2 * HOUR; changed = true; }
+  if (ch.boardAt < now) ch.boardAt = now + 2 * HOUR;
+  if (now >= ch.recruitAt) { ch.recruits = [genFollower(), genFollower(), genFollower()]; ch.recruitAt = now + 24 * HOUR; changed = true; }
+  for (const f of ch.followers) if (f.status === "hurt" && f.until <= now) { f.status = "idle"; changed = true; }
+  for (const a of ch.away) if (!a.result && now >= a.ends) {
+    const roll = 1 + Math.floor(Math.random() * 100);
+    a.result = { success: roll <= a.chance, roll };
+    notify(ch, now, `Your party is back from "${a.m.name}". Visit the Adventurers' Lodge to hear how it went.`);
+    changed = true;
+  }
+  return changed;
+}
+const TALES_WIN = ["They return dusty, grinning and a little singed, with the job done.", "A clean job. The bards will get the details wrong, as usual.", "It was close at the end, but they pulled it off.", "They come back with the loot and at least one excellent story."];
+const TALES_LOSE = ["They limp home empty-handed but wiser.", "Things went sideways fast. Everyone made it back, mostly upright.", "The job was more than they bargained for. Next time, perhaps.", "They retreated in good order. Well, in order."];
+
 // ---------- Join / characters ----------
 export function join(state, name, token, now) {
   name = String(name || "").trim().replace(/\s+/g, " ").slice(0, 24);
@@ -291,7 +343,7 @@ export function act(state, pid, a, now) {
   const H = ACTIONS[type];
   if (!H) fail("Unknown action.");
   const out = H(state, p, ch, a, now);
-  const goal = type === "build" && state.plots[a.plot]?.level >= 2 ? "upgrade" : type === "accept" || type === "gift" ? "trade" : type;
+  const goal = type === "build" && state.plots[a.plot]?.level >= 2 ? "upgrade" : type === "accept" || type === "gift" ? "trade" : type === "send" ? "mission" : type;
   const G = C.GOALS.find((g) => g.id === goal);
   ch.goals = ch.goals || {};
   if (G && !ch.goals[goal]) {
@@ -581,6 +633,74 @@ const ACTIONS = {
     give(ch, got);
     addRenown(state, ch, tier.id === "fumble" ? 0 : 2 + (J.renown || 0), now);
     return { roll, bonus: total - roll, total, tier: tier.name, got, text: `${J.name}: ${tier.name}. You earn ${fmtRes(got)}.` };
+  },
+
+  recruit(state, p, ch, a, now) {
+    const i = ch.recruits.findIndex((r) => r.id === a.offer);
+    if (i < 0) fail("That adventurer has moved on.");
+    const cap = C.rosterCap(standing(ch).level);
+    if (ch.followers.length >= cap) fail(`Your Lodge roster is full (${cap}). Rise in Standing for more room, or part ways with someone.`);
+    const price = C.recruitPrice(ch.followers.length);
+    take(ch, { gold: price });
+    const f = ch.recruits.splice(i, 1)[0];
+    ch.followers.push(f);
+    log(state, now, `${f.name}, a ${HERITAGES[f.look.heritage].name} ${CLASSES[f.cls].name}, joined ${ch.name}'s company.`);
+    return { text: `${f.name} signs the Lodge ledger and joins your company${price ? ` for ${price} gp` : " (first recruit on the house)"}.` };
+  },
+
+  dismiss(state, p, ch, a) {
+    const i = ch.followers.findIndex((f) => f.id === a.f);
+    if (i < 0) fail("No such adventurer.");
+    if (ch.followers[i].status === "away") fail("They're out on a mission.");
+    const f = ch.followers.splice(i, 1)[0];
+    return { text: `${f.name} shoulders their pack and heads down the Long Road. Fare well.` };
+  },
+
+  send(state, p, ch, a, now) {
+    const m = ch.board.find((x) => x.id === a.mission);
+    if (!m || ch.away.some((x) => x.m.id === m.id)) fail("That mission is no longer on the board.");
+    const ids = [...new Set(Array.isArray(a.party) ? a.party : [])];
+    const party = ids.map((id) => ch.followers.find((f) => f.id === id));
+    if (!party.length || party.some((f) => !f)) fail("Choose who to send.");
+    if (party.length > m.slots) fail(`This mission takes at most ${m.slots}.`);
+    if (party.some((f) => f.status !== "idle")) fail("Someone in that party isn't ready.");
+    take(ch, { gold: m.cost });
+    const chance = C.missionOdds(m, party);
+    const hours = C.missionHours(m, party);
+    for (const f of party) f.status = "away";
+    ch.board = ch.board.filter((x) => x.id !== m.id);
+    ch.away.push({ id: rid(), m, party: ids, start: now, ends: now + hours * HOUR, chance });
+    return { text: `${party.map((f) => f.name).join(", ")} set out for "${m.name}". Back in ${C.fmtHours(hours)}. Odds: ${chance}%.` };
+  },
+
+  debrief(state, p, ch, a, now) {
+    const i = ch.away.findIndex((x) => x.id === a.mission);
+    if (i < 0) fail("No such mission.");
+    const A = ch.away[i];
+    if (!A.result) fail("They aren't back yet.");
+    ch.away.splice(i, 1);
+    const party = A.party.map((id) => ch.followers.find((f) => f.id === id)).filter(Boolean);
+    const win = A.result.success, R = A.m.reward;
+    const got = {};
+    const ups = [];
+    if (win) {
+      got.gold = Math.round(R.gold * (1 + 0.25 * party.filter((f) => f.traits.includes("greedy")).length));
+      for (const k of Object.keys(C.RESOURCES)) if (R[k]) got[k] = R[k];
+      give(ch, got);
+      addRenown(state, ch, R.renown, now);
+    }
+    for (const f of party) {
+      f.status = "idle";
+      f.xp += Math.round(R.xp * (win ? 1 : 0.5) * (f.traits.includes("scholar") ? 1.5 : 1));
+      while (f.level < C.MAX_FOLLOWER_LEVEL && f.xp >= C.xpToLevel(f.level)) { f.xp -= C.xpToLevel(f.level); f.level++; ups.push(`${f.name} is now level ${f.level}!`); }
+      if (f.level >= C.MAX_FOLLOWER_LEVEL) f.xp = 0;
+      if (!win && !f.traits.includes("hardy") && Math.random() < 0.5) { f.status = "hurt"; f.until = now + 3 * HOUR; }
+    }
+    const hurt = party.filter((f) => f.status === "hurt").map((f) => f.name);
+    if (win) log(state, now, `${ch.name}'s adventurers completed "${A.m.name}".`);
+    const text = `🎲 ${A.result.roll} vs ${A.chance}%: ${win ? "Success!" : "Failure."} ${pick(win ? TALES_WIN : TALES_LOSE)}` +
+      (win ? ` You receive ${fmtRes(got)} and ${R.renown} Renown.` : "") + ` +XP for the party.` + (ups.length ? ` ${ups.join(" ")}` : "") + (hurt.length ? ` ${hurt.join(", ")} will rest for 3 hours.` : "");
+    return { win, text };
   },
 
   train(state, p, ch, a) {
