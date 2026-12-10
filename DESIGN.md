@@ -27,11 +27,12 @@ A cozy, asynchronous town-life game for a D&D group. It's like Animal Crossing f
 
 ## Pacing: Downtime Days
 - Each **player** (not each character) earns 1 Day every 12 hours, banked up to 10.
-- **Costs 1 Day:** working your own operation by hand, or an odd job in town.
+- **Costs 1 Day:** working your own operation by hand, or an odd job in town. Odd jobs pay in coin or in stone, fish and timber, so a one-plot hero can still gather everything.
+- **Starter goals** (a checklist on the HUD) teach the loop and pay a little gold and Renown each.
 - **Free:** buying and selling, trading, building, hiring, collecting, requests, the daily ale at the tavern, gifts, travel.
 
 ## Plots and operations
-- **Rural plots:** 10 each in Ivywood Forest, Saddleback Hills and Silverbend River. A player's characters can own up to 1 + Standing level of them, capped at 10.
+- **Rural plots:** 10 each in Ivywood Forest, Saddleback Hills and Silverbend River. A player's characters can own up to 2 + Standing level of them, capped at 10.
 - **Town lots:** 4 in Longsaddle, at most 2 per character. They hold businesses in Phase 2.
 - Plots get more expensive with each one you own.
 
@@ -43,7 +44,7 @@ A cozy, asynchronous town-life game for a D&D group. It's like Animal Crossing f
 
 - **Levels 1–3.** Each level adds a staff slot and boosts output. Upgrades cost gold **plus resources from the other regions**, which is the reason to trade.
 - **Hands-on work (1 Day):** a d20 + skill check against DC 12. The tiers are fumble, fail, success, great and crit, and the yield and rare finds scale with the tier.
-- **Staffed work is passive.** It produces once per 24 real hours per worker. Wages come out of the owner's purse.
+- **Staffed work is passive.** Workers produce a little every real hour (a full day's output per 24 hours). Wages come out of the owner's purse once a day.
 - **Storage caps at 3 days of output.** You collect it for free.
 
 ## Staffing

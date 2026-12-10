@@ -111,3 +111,5 @@ table.market td.n { text-align: right; white-space: nowrap; }
 
 #toast { position: fixed; left: 50%; top: calc(96px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(520px, 92%); background: #2a1d12f2; color: #fff6dc; border: 2px solid var(--gold); border-radius: 10px; padding: .7em 1em; z-index: 20; font-size: .95rem; box-shadow: 0 6px 24px #000a; }
 #toast.err { border-color: #e06a55; }
+#goal { position: absolute; top: calc(90px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: 92%; background: #fff6dcee; color: var(--ink); border: 2px solid var(--edge); border-radius: 99px; padding: 3px 12px; font: 600 .82rem system-ui; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#toast { top: calc(124px + env(safe-area-inset-top)); }

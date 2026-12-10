@@ -108,13 +108,29 @@ export const STANDING = [
   [700, "Pillar of the Community"], [1000, "Alderman"], [1400, "Councilor"], [1900, "Elder"], [2500, "Luminary of Longsaddle"],
 ];
 
+// Odd jobs cost 1 Day and pay in coin or in goods from other regions (so a one-plot hero can still gather everything).
 export const ODD_JOBS = {
-  freight: { name: "Haul freight on the Long Road", skill: "labor", pay: 18 },
-  stables: { name: "Help at the Longsaddle stables", skill: "husbandry", pay: 18 },
-  accounts: { name: "Keep accounts for the Trading Post", skill: "commerce", pay: 18 },
-  repairs: { name: "Mend fences and harness", skill: "craft", pay: 18 },
-  crier: { name: "Cry the news in the square", skill: "presence", pay: 18 },
+  quarry: { name: "Break rock at the old Saddleback quarry", skill: "labor", pay: { stone: 10 }, bonus: "ore" },
+  boats: { name: "Crew a fishing boat on the Silverbend", skill: "husbandry", pay: { fish: 10 } },
+  sawyer: { name: "Mend tools for the sawyer (paid in timber)", skill: "craft", pay: { logs: 10 } },
+  accounts: { name: "Keep accounts for the Trading Post", skill: "commerce", pay: { gold: 28 } },
+  crier: { name: "Cry the news in the square", skill: "presence", pay: { gold: 20 }, renown: 3 },
 };
+
+// Starter goals: a checklist that teaches the loop. Each pays a little when first done.
+export const GOALS = [
+  { id: "buyPlot", text: "Buy a plot in the forest, hills or river lands", reward: { gold: 30, renown: 3 } },
+  { id: "build", text: "Build an operation on your plot", reward: { gold: 20, renown: 3 } },
+  { id: "work", text: "Work your operation yourself (1 Day)", reward: { gold: 15, renown: 3 } },
+  { id: "hire", text: "Hire a worker at the Gilded Unicorn", reward: { gold: 20, renown: 3 } },
+  { id: "ale", text: "Share an ale at the Gilded Unicorn", reward: { gold: 10, renown: 2 } },
+  { id: "oddjob", text: "Do an odd job from the Town Hall board", reward: { gold: 15, renown: 3 } },
+  { id: "collect", text: "Collect what your worker produced", reward: { gold: 15, renown: 3 } },
+  { id: "sell", text: "Sell goods at the Trading Post", reward: { gold: 10, renown: 2 } },
+  { id: "fulfill", text: "Help a townsperson with a request", reward: { gold: 40, renown: 5 } },
+  { id: "trade", text: "Trade with another hero (Trade Board or a gift)", reward: { gold: 30, renown: 5 } },
+  { id: "upgrade", text: "Upgrade an operation to level 2", reward: { gold: 60, renown: 8 } },
+];
 
 // Request templates: {npc, text, wants:{res|gold: n}, reward:{gold, renown}}. Quantities scale lightly.
 export const REQUESTS = [
@@ -152,8 +168,9 @@ export const RUMORS = [
 export const DAY_BANK = { everyMs: 12 * 3600e3, cap: 10, start: 3 };
 export const PROD_MS = 24 * 3600e3;
 export const MAX_CHARS = 3;
-export const START_GOLD = 200;
-export const HANDS_ON_MULT = 2; // a day of your own work yields 2× a worker's day
+export const START_GOLD = 250;
+export const HANDS_ON_MULT = 2; // a day of your own hands-on work
+export const WORKER_MULT = 2; // a worker's full day, before their skill and traits
 export const DC = 12;
 export const abilityMod = (score) => Math.max(-1, Math.min(3, Math.floor((Number(score) - 10) / 2)));
 export function standingOf(renown) {
@@ -162,7 +179,7 @@ export function standingOf(renown) {
   const next = STANDING[lvl + 1];
   return { level: lvl, title: STANDING[lvl][1], next: next ? next[0] : null };
 }
-export const plotAllowance = (level) => Math.min(10, 1 + level);
+export const plotAllowance = (level) => Math.min(10, 2 + level);
 export const plotPrice = (owned) => PLOT_PRICE.base + PLOT_PRICE.step * owned;
 export const buyPrice = (res, drift = 1, commerce = 0) => Math.max(1, Math.round(RESOURCES[res].value * 1.6 * drift * (1 - 0.03 * commerce)));
 export const sellPrice = (res, drift = 1, commerce = 0) => Math.max(1, Math.floor(RESOURCES[res].value * 0.6 * drift * (1 + 0.03 * commerce)));

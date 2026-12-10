@@ -106,26 +106,43 @@ export function tick(state, now) {
   const before = state.requests.length;
   state.requests = state.requests.filter((r) => r.expires > now);
   if (state.requests.length !== before) changed = true;
-  while (state.requests.length < 3 && now >= state.nextReqAt) {
+  while (state.requests.length < 4 && now >= state.nextReqAt) {
     const active = new Set(state.requests.map((r) => r.tpl));
     const choices = C.REQUESTS.map((r, i) => i).filter((i) => !active.has(i) && !state.requests.some((r) => r.npc === C.REQUESTS[i].npc));
     if (choices.length) {
       const i = pick(choices), t = C.REQUESTS[i];
-      state.requests.push({ id: rid(), tpl: i, npc: t.npc, text: t.text, wants: t.wants, reward: t.reward, posted: now, expires: now + 5 * 24 * HOUR });
+      const wants = {};
+      for (const [k, n] of Object.entries(t.wants)) wants[k] = n <= 2 ? n : Math.max(5, Math.round(n * 0.5 / 5) * 5);
+      const reward = { gold: Math.round((t.reward.gold || 0) * 0.7), renown: t.reward.renown };
+      state.requests.push({ id: rid(), tpl: i, npc: t.npc, text: t.text, wants, reward, posted: now, expires: now + 5 * 24 * HOUR });
     }
-    state.nextReqAt += (state.requests.length < 2 ? 2 : 8) * HOUR;
+    state.nextReqAt += (state.requests.length < 3 ? 2 : 6) * HOUR;
     changed = true;
   }
   if (state.nextReqAt < now) state.nextReqAt = now + 8 * HOUR;
-  // Staffed production
+  // Credit starter goals for things heroes did before goals existed
+  for (const ch of Object.values(state.chars)) {
+    if (ch.goals) continue;
+    ch.goals = {};
+    const mine = Object.values(state.plots).filter((pl) => pl.owner === ch.id);
+    const did = { buyPlot: mine.length, build: mine.some((pl) => pl.level >= 1), upgrade: mine.some((pl) => pl.level >= 2), hire: mine.some((pl) => pl.staff.length), ale: ch.aleAt };
+    for (const G of C.GOALS) if (did[G.id]) { ch.goals[G.id] = now; give(ch, { gold: G.reward.gold }); addRenown(state, ch, G.reward.renown, now); }
+    changed = true;
+  }
+  // Staffed production: hourly output, daily wages and events
   for (const [pid, plot] of Object.entries(state.plots)) {
     if (!plot.level || !plot.op) continue;
-    if (!plot.lastProd) { plot.lastProd = now; changed = true; continue; }
-    let days = Math.floor((now - plot.lastProd) / C.PROD_MS);
-    if (days <= 0) continue;
-    plot.lastProd += days * C.PROD_MS;
-    days = Math.min(days, 14);
-    for (let d = 0; d < days; d++) produceDay(state, pid, plot, now, Math.floor(plot.lastProd / C.PROD_MS) - days + d);
+    if (!plot.hourAt) { plot.hourAt = plot.lastProd || now; plot.dayAt = plot.lastProd || now; plot.frac = {}; changed = true; }
+    const hours = Math.floor((now - plot.hourAt) / HOUR);
+    if (hours <= 0) continue;
+    const skip = Math.max(0, hours - 14 * 24);
+    plot.hourAt += skip * HOUR;
+    for (let h = skip; h < hours; h++) {
+      plot.hourAt += HOUR;
+      produceHour(state, plot, plot.hourAt);
+      if (plot.hourAt - plot.dayAt >= C.PROD_MS) { plot.dayAt += C.PROD_MS; dailyStaff(state, pid, plot, plot.dayAt); }
+    }
+    if (now - plot.dayAt > 14 * C.PROD_MS) plot.dayAt = now - C.PROD_MS;
     changed = true;
   }
   return changed;
@@ -143,25 +160,53 @@ function workerMult(npcId, w, op, now) {
   if (w.morale < 30) m *= 0.7;
   return m;
 }
-export function storageCap(plot) {
-  const op = C.OPERATIONS[plot.op];
+// Daily output of one worker at this plot (fractional), before absences.
+export function workerRate(state, n, plot, now) {
+  const op = C.OPERATIONS[plot.op], w = state.npcs[n];
+  const m = workerMult(n, w, plot.op, now) * C.LEVEL_MULT[plot.level] * C.WORKER_MULT;
   const out = {};
-  const slots = Math.max(1, plot.level);
-  for (const [r, n] of Object.entries(op.out)) out[r] = Math.ceil(n * C.LEVEL_MULT[plot.level] * slots * 1.3 * C.STORAGE_DAYS);
+  for (const [r, base] of Object.entries(op.out)) out[r] = base * m;
   return out;
 }
+const staffOf = (state, plot) => (plot.staff = plot.staff.filter((n) => state.npcs[n]?.employer === plot.owner));
+export function plotRates(state, plot, now) {
+  const tot = {};
+  for (const n of staffOf(state, plot)) for (const [r, v] of Object.entries(workerRate(state, n, plot, now))) tot[r] = (tot[r] || 0) + v;
+  return tot;
+}
+export function storageCap(plot, rates = {}) {
+  const op = C.OPERATIONS[plot.op];
+  const out = {};
+  for (const [r, n] of Object.entries(op.out)) out[r] = Math.ceil(Math.max(n * C.LEVEL_MULT[plot.level] * C.WORKER_MULT * plot.level, rates[r] || 0) * C.STORAGE_DAYS);
+  return out;
+}
+const absent = (state, n, t) => {
+  const w = state.npcs[n], tr = C.NPCS[n].traits, day = Math.floor(t / C.PROD_MS);
+  return w.offUntil > t || w.absentDay === day || (tr.includes("superstitious") && day % 7 === 0);
+};
 
-function produceDay(state, plotId, plot, now, dayIndex) {
+function produceHour(state, plot, t) {
+  if (!state.chars[plot.owner]) return;
+  const cap = storageCap(plot, plotRates(state, plot, t));
+  plot.frac = plot.frac || {};
+  for (const n of staffOf(state, plot)) {
+    if (absent(state, n, t)) continue;
+    for (const [r, v] of Object.entries(workerRate(state, n, plot, t))) plot.frac[r] = (plot.frac[r] || 0) + v / 24;
+  }
+  for (const [r, f] of Object.entries(plot.frac)) {
+    const whole = Math.floor(f);
+    if (whole > 0) { plot.store[r] = Math.min(cap[r] ?? Infinity, (plot.store[r] || 0) + whole); plot.frac[r] = f - whole; }
+  }
+}
+
+function dailyStaff(state, plotId, plot, now) {
   const owner = state.chars[plot.owner];
   if (!owner) return;
   const op = C.OPERATIONS[plot.op];
-  const cap = storageCap(plot);
-  const staff = plot.staff.filter((n) => state.npcs[n]?.employer === plot.owner);
-  plot.staff = staff;
-  const honest = staff.some((n) => C.NPCS[n].traits.includes("honest"));
+  const staff = staffOf(state, plot);
+  const day = Math.floor(now / C.PROD_MS) + 1;
   for (const n of staff) {
     const w = state.npcs[n], N = C.NPCS[n], tr = N.traits;
-    // Wages
     if (owner.gold >= w.wage) { owner.gold -= w.wage; w.morale = clamp(w.morale + 2, 0, 100); }
     else {
       w.morale = clamp(w.morale - 15, 0, 100);
@@ -169,32 +214,21 @@ function produceDay(state, plotId, plot, now, dayIndex) {
       notify(owner, now, `${N.name} wasn't paid today and is unhappy (morale ${w.morale}).`);
       if (w.morale <= 0) { quit(state, n, now, `${N.name} quit: unpaid wages.`); continue; }
     }
-    // Absences
-    if (w.offUntil > dayIndex * C.PROD_MS) continue;
-    if (tr.includes("drinker") && Math.random() < 0.15) continue;
-    if (tr.includes("superstitious") && dayIndex % 7 === 0) continue;
-    // Output
-    const m = workerMult(n, w, plot.op, now) * C.LEVEL_MULT[plot.level];
-    for (const [r, base] of Object.entries(op.out)) {
-      const add = Math.round(base * m * (0.85 + Math.random() * 0.3));
-      plot.store[r] = Math.min(cap[r], (plot.store[r] || 0) + add);
-    }
+    if (tr.includes("drinker") && Math.random() < 0.15) { w.absentDay = day; notify(owner, now, `${N.name} is nursing a headache and won't be at work tomorrow.`); }
     if (Math.random() < (tr.includes("honest") ? 0.05 : 0.02)) plot.store[op.rare] = (plot.store[op.rare] || 0) + 1;
     if (tr.includes("favorite")) addRenown(state, owner, 1, now);
-    // Sticky fingers
     if (tr.includes("sticky") && Math.random() < 0.1) {
       const r = Object.keys(op.out)[0];
       const lost = Math.ceil((plot.store[r] || 0) * 0.25);
       if (lost > 0) {
-        const thief = staff.find((x) => x !== n && C.NPCS[x].traits.includes("honest"));
-        if (thief) {
-          notify(owner, now, `${C.NPCS[thief].name} caught ${N.name} pocketing ${lost} ${C.RESOURCES[r].name} at your ${op.name}. What do you do?`,
-            [{ id: "forgive", label: "Forgive (morale up)" }, { id: "dismiss", label: "Dismiss them" }], { kind: "thief", npc: n });
-        } else plot.store[r] -= lost;
+        const catcher = staff.find((x) => x !== n && C.NPCS[x].traits.includes("honest"));
+        if (catcher) notify(owner, now, `${C.NPCS[catcher].name} caught ${N.name} pocketing ${lost} ${C.RESOURCES[r].name} at your ${op.name}. What do you do?`,
+          [{ id: "forgive", label: "Forgive (morale up)" }, { id: "dismiss", label: "Dismiss them" }], { kind: "thief", npc: n });
+        else plot.store[r] -= lost;
       }
     }
   }
-  if (staff.length && Math.random() < 0.06) incident(state, owner, plotId, plot, staff, now);
+  if (staff.length && Math.random() < 0.08) incident(state, owner, plotId, plot, staff, now);
 }
 
 function incident(state, owner, plotId, plot, staff, now) {
@@ -256,7 +290,17 @@ export function act(state, pid, a, now) {
   const ch = myChar(state, pid, a.cid);
   const H = ACTIONS[type];
   if (!H) fail("Unknown action.");
-  return H(state, p, ch, a, now);
+  const out = H(state, p, ch, a, now);
+  const goal = type === "build" && state.plots[a.plot]?.level >= 2 ? "upgrade" : type === "accept" || type === "gift" ? "trade" : type;
+  const G = C.GOALS.find((g) => g.id === goal);
+  ch.goals = ch.goals || {};
+  if (G && !ch.goals[goal]) {
+    ch.goals[goal] = now;
+    give(ch, { gold: G.reward.gold });
+    addRenown(state, ch, G.reward.renown, now);
+    if (out && out.text) out.text += ` ✅ Goal done: ${G.text} (+${G.reward.gold} gp, +${G.reward.renown} Renown)`;
+  }
+  return out;
 }
 
 function createChar(state, p, a, now) {
@@ -271,7 +315,7 @@ function createChar(state, p, a, now) {
   const id = rid();
   state.chars[id] = {
     id, pid: p.id, name, look: cleanLook(a.look), abil, skills, points: 0, gold: C.START_GOLD, inv: {}, tools: [],
-    renown: 0, friends: {}, inbox: [], at: "town", x: 17, y: 16, aleAt: 0, created: now,
+    renown: 0, goals: {}, friends: {}, inbox: [], at: "town", x: 17, y: 16, aleAt: 0, created: now,
   };
   p.chars.push(id);
   notify(state.chars[id], now, `Welcome to Longsaddle, ${name}! Buy a plot in the forest, hills or river lands, build your first operation, and get to work. The Town Hall board has folk who need help.`);
@@ -369,7 +413,8 @@ const ACTIONS = {
     befriend(ch, n, 10);
     addRenown(state, ch, 3, now);
     log(state, now, `${ch.name} hired ${N.name} to work their ${C.OPERATIONS[plot.op].name}.`);
-    return { text: `${N.name} agrees to work for ${wage} gp a day, paid from your purse each morning.` };
+    const rate = workerRate(state, n, plot, now);
+    return { text: `${N.name} agrees to work for ${wage} gp a day. They'll produce about ${Object.entries(rate).map(([r, v]) => `${Math.round(v)} ${C.RESOURCES[r].name}`).join(" and ")} a day, a little every hour. Check the plot's storage.` };
   },
 
   fire(state, p, ch, a, now) {
@@ -529,10 +574,13 @@ const ACTIONS = {
     spendDay(p, now);
     const roll = d20(), total = roll + ch.skills[J.skill] + (ch.tools.includes("boots") ? 1 : 0);
     const tier = C.tierOf(roll, total);
-    const gold = Math.round(J.pay * tier.mult * (1 + 0.05 * Math.max(0, ch.skills.stamina)));
-    ch.gold += gold;
-    addRenown(state, ch, tier.id === "fumble" ? 0 : 2, now);
-    return { roll, total, tier: tier.name, text: `${J.name}: ${tier.name}. You earn ${gold} gp.` };
+    const stam = 1 + 0.05 * Math.max(0, ch.skills.stamina);
+    const got = {};
+    for (const [k, n] of Object.entries(J.pay)) got[k] = Math.max(1, Math.round(n * tier.mult * stam));
+    if (J.bonus && tier.id !== "fail" && tier.id !== "fumble") got[J.bonus] = Math.ceil(got[Object.keys(J.pay)[0]] / 4);
+    give(ch, got);
+    addRenown(state, ch, tier.id === "fumble" ? 0 : 2 + (J.renown || 0), now);
+    return { roll, bonus: total - roll, total, tier: tier.name, got, text: `${J.name}: ${tier.name}. You earn ${fmtRes(got)}.` };
   },
 
   train(state, p, ch, a) {
@@ -567,7 +615,9 @@ export function view(state, pid, now) {
   for (const [id, pl] of Object.entries(state.plots)) {
     const mine = state.chars[pl.owner]?.pid === pid;
     plots[id] = { id, owner: pl.owner, ownerName: state.chars[pl.owner]?.name, region: pl.region, op: pl.op, level: pl.level, staff: pl.staff,
-      store: mine ? pl.store : undefined, cap: mine && pl.level ? storageCap(pl) : undefined, nextAt: pl.lastProd ? pl.lastProd + C.PROD_MS : null };
+      store: mine ? pl.store : undefined, cap: mine && pl.level ? storageCap(pl, plotRates(state, pl, now)) : undefined,
+      rates: mine && pl.level ? plotRates(state, pl, now) : undefined,
+      workerRates: mine && pl.level ? Object.fromEntries(pl.staff.map((n) => [n, workerRate(state, n, pl, now)])) : undefined };
   }
   const npcs = {};
   for (const [id, w] of Object.entries(state.npcs)) {
@@ -583,7 +633,7 @@ export function view(state, pid, now) {
       nextDayAt: daysOf(p, now) >= C.DAY_BANK.cap ? null : p.dayAt + (Math.floor((now - p.dayAt) / C.DAY_BANK.everyMs) + 1) * C.DAY_BANK.everyMs,
       rural, allowance: C.plotAllowance(lvl), nextPlotPrice: C.plotPrice(rural),
     },
-    mine: p.chars.map((c) => { const ch = state.chars[c]; return { ...ch, standing: standing(ch), aleReady: now - ch.aleAt >= 20 * HOUR }; }),
+    mine: p.chars.map((c) => { const ch = state.chars[c]; return { ...ch, goals: ch.goals || {}, standing: standing(ch), aleReady: now - ch.aleAt >= 20 * HOUR }; }),
     chars: Object.values(state.chars).map(pub),
     plots, npcs,
     requests: state.requests,

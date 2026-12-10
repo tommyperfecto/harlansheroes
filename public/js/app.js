@@ -225,9 +225,17 @@ function syncScene() {
   }
   scene.prune(keep);
   $("#place").textContent = WORLD[mapId].name;
+  nextGoal();
 }
 let hudLook = "";
+function nextGoal() {
+  const ch = me(), el = $("#goal"); if (!ch || !el) return;
+  const g = C.GOALS.find((x) => !(ch.goals || {})[x.id]);
+  el.classList.toggle("hidden", !g);
+  if (g) el.innerHTML = `📋 Next: ${esc(g.text)}`;
+}
 function hud() {
+  nextGoal();
   const ch = me(), v = S.view; if (!ch) return;
   $("#hud-name").textContent = ch.name;
   $("#hud-title").textContent = `${ch.standing.title}${ch.points ? " · ✨ skill point!" : ""}`;
@@ -241,6 +249,7 @@ function hud() {
   if (key !== hudLook) { hudLook = key; buildSheet(ch.look).then((s) => { const c = $("#hud-portrait"), x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 44, 44); drawFrame(x, s, "down", 0, 22, 74 / s.scale, 1.4 / s.scale); }); }
 }
 $("#hud-me").onclick = () => openPanel(bagPanel);
+$("#goal").onclick = () => openPanel(goalsPanel);
 document.querySelectorAll("[data-dock]").forEach((b) => b.onclick = () => {
   const d = b.dataset.dock;
   if (d === "heroes") { closePanel(); openRoster(); return; }
@@ -297,13 +306,17 @@ const BUILDINGS = {
   hall() {
     const ch = me(), v = S.view, t = tabs.hall;
     let h = npcHeader("halvard", "Longsaddle grows on the backs of good neighbors. See what folk need.");
-    h += `<div class="tabs">${[["requests", "📋 Requests"], ["standing", "⭐ Standing"], ["poor", "🕯️ Poor box"]].map(([k, n]) => `<button class="chip ${t === k ? "on" : ""}" data-tabset="hall" data-tab="${k}">${n}</button>`).join("")}</div>`;
+    h += `<div class="tabs">${[["requests", "📋 Requests"], ["jobs", "🔨 Odd jobs"], ["standing", "⭐ Standing"], ["poor", "🕯️ Poor box"]].map(([k, n]) => `<button class="chip ${t === k ? "on" : ""}" data-tabset="hall" data-tab="${k}">${n}</button>`).join("")}</div>`;
     if (t === "requests") {
       if (!v.requests.length) h += `<p class="muted">The board is empty for now. New notices go up every few hours.</p>`;
       h += `<div class="list">${v.requests.map((r) => `<div class="item"><div class="row spread"><h3>${esc(C.NPCS[r.npc].name)}</h3><small class="muted">ends in ${until(r.expires)}</small></div>
         <p class="say">“${esc(r.text)}”</p><div class="cost">Needs: ${fmtGoods(r.wants, ch)}</div>
         <div class="cost">Reward: ${r.reward.gold ? `💰${r.reward.gold} gp · ` : ""}⭐ ${r.reward.renown} Renown · friendship</div>
-        <button class="btn small primary" data-a="fulfill" data-req="${r.id}" ${canPay(r.wants, ch) ? "" : "disabled"}>Deliver</button></div>`).join("")}</div>`;
+        <button class="btn small primary" data-a="fulfill" data-req="${r.id}" ${canPay(r.wants, ch) ? "" : "disabled"}>Deliver</button></div>`).join("")}</div>
+        <p class="small muted">Missing something? Odd jobs pay in stone, fish and timber. You can also buy at the Trading Post or ask another hero on the Trade Board.</p>`;
+    } else if (t === "jobs") {
+      h += `<p class="small">Each odd job takes 1 Downtime Day (you have ⏳ ${v.me.days}). Roll d20 + skill vs DC ${C.DC}; better rolls pay more.</p><div class="list">${Object.entries(C.ODD_JOBS).map(([k, J]) => `<div class="item row spread"><span><b>${esc(J.name)}</b><br><small>${C.SKILLS[J.skill].icon} ${C.SKILLS[J.skill].name} +${ch.skills[J.skill]} · pays ${fmtGoods(J.pay)}${J.bonus ? ` (+ some ${res(J.bonus).name})` : ""}</small></span>
+        <button class="btn small primary" data-a="oddjob" data-job="${k}" ${v.me.days ? "" : "disabled"}>Do it</button></div>`).join("")}</div>`;
     } else if (t === "standing") {
       const st = ch.standing;
       const pct = st.next ? Math.round(((ch.renown - C.STANDING[st.level][0]) / (st.next - C.STANDING[st.level][0])) * 100) : 100;
@@ -412,10 +425,11 @@ function plotPanel(id) {
     <button class="btn primary" data-a="work" data-plot="${id}" ${v.me.days ? "" : "disabled"}>${op.icon} Work (1 Day)</button></div>`;
   const store = info.store || {}, cap = info.cap || {};
   const anything = Object.values(store).some((n) => n > 0);
-  h += `<div class="item"><h3>Storage</h3><p class="small">${Object.keys(op.out).map((r) => `${res(r).icon} ${store[r] || 0}/${cap[r]}`).join(" · ")}${store[op.rare] ? ` · ${res(op.rare).icon} ${store[op.rare]}` : ""}</p>
-    <p class="small muted">${info.staff.length ? `Next delivery in ${until(info.nextAt)}. Storage holds about 3 days.` : "Hire hands at the Gilded Unicorn to produce while you're away."}</p>
+  const perDay = (o) => Object.entries(o || {}).map(([r, n]) => `${res(r).icon} ~${n >= 10 ? Math.round(n) : n.toFixed(1)} ${res(r).name}`).join(" + ");
+  h += `<div class="item"><h3>Storage</h3><p>${Object.keys(op.out).map((r) => `${res(r).icon} <b>${store[r] || 0}</b>/${cap[r]}`).join(" · ")}${store[op.rare] ? ` · ${res(op.rare).icon} ${store[op.rare]}` : ""}</p>
+    <p class="small muted">${info.staff.length ? `Your staff add ${perDay(info.rates)} per day, a little every hour. Storage fills up after about 3 days, so collect before then.` : "Hire hands at the Gilded Unicorn to produce while you're away."}</p>
     <button class="btn" data-a="collect" data-plot="${id}" ${anything ? "" : "disabled"}>Collect</button></div>`;
-  h += `<div class="item"><h3>Staff</h3>${info.staff.map((n) => { const w = v.npcs[n]; return `<div class="row spread"><span><b>${esc(C.NPCS[n].name)}</b> ${traitPills(C.NPCS[n].traits)}<br><small>💰${w.wage}/day · morale ${w.morale}</small></span><button class="btn small danger" data-a="fire" data-npc="${n}" data-confirm="Let ${esc(C.NPCS[n].name)} go?">Let go</button></div>`; }).join("") || `<p class="small muted">No one yet.</p>`}
+  h += `<div class="item"><h3>Staff</h3>${info.staff.map((n) => { const w = v.npcs[n]; return `<div class="row spread"><span><b>${esc(C.NPCS[n].name)}</b> ${traitPills(C.NPCS[n].traits)}<br><small>💰${w.wage}/day · makes ${perDay(info.workerRates?.[n])}/day · morale ${w.morale}</small></span><button class="btn small danger" data-a="fire" data-npc="${n}" data-confirm="Let ${esc(C.NPCS[n].name)} go?">Let go</button></div>`; }).join("") || `<p class="small muted">No one yet.</p>`}
     ${info.staff.length < info.level ? `<button class="btn small" data-go="tavern">Find hands at the tavern →</button>` : ""}</div>`;
   if (info.level < 3) {
     const cost = op.levels[info.level + 1].cost;
@@ -455,10 +469,17 @@ function entityPanel(e) {
 const idle = ["Nice day for it, isn't it?", "Looking for work, if you've got any.", "Heard the Trading Post's buying.", "Longsaddle's growing. Feels good."];
 function pickLine(id) { return idle[(id.length + new Date().getHours()) % idle.length]; }
 
+function goalsHtml(ch) {
+  const g = ch.goals || {};
+  const done = C.GOALS.filter((x) => g[x.id]).length;
+  return `<h3>📋 Getting started (${done}/${C.GOALS.length})</h3><div class="list">${C.GOALS.map((x) => `<div class="item ${g[x.id] ? "dim" : ""}">${g[x.id] ? "✅" : "⬜"} ${esc(x.text)} <small class="muted">(+${x.reward.gold} gp, +${x.reward.renown} ⭐)</small></div>`).join("")}</div>`;
+}
+function goalsPanel() { return goalsHtml(me()); }
 function bagPanel() {
   const ch = me();
   let h = `<div class="ph"><canvas data-cid="${ch.id}"></canvas><div><h2>${esc(ch.name)}</h2><p class="muted small">${HERITAGES[ch.look.heritage].name} ${CLASSES[ch.look.cls].name} · ${ch.standing.title}</p><p>💰 ${ch.gold} gp · ⭐ ${ch.renown}</p></div></div>`;
   h += `<h3>Pack</h3><div class="inv">${Object.entries(ch.inv).filter(([, n]) => n > 0).map(([k, n]) => `<div>${res(k).icon} ${res(k).name}<br><b>${n}</b></div>`).join("") || `<p class="muted">Empty.</p>`}</div>`;
+  h += goalsHtml(ch);
   if (ch.tools.length) h += `<h3>Tools</h3><p>${ch.tools.map((t) => `${C.TOOLS[t].icon} ${C.TOOLS[t].name}`).join(" · ")}</p>`;
   h += `<h3>Skills</h3><div class="list">${Object.entries(C.SKILLS).map(([k, s]) => `<div class="item"><b>${s.icon} ${s.name} +${ch.skills[k]}</b> <small class="muted">(${C.ABILITIES[s.ability].slice(0, 3).toUpperCase()} ${ch.abil[s.ability]}) ${esc(s.desc)}</small></div>`).join("")}</div>`;
   if (ch.points) h += `<p>✨ You have ${ch.points} skill point${ch.points > 1 ? "s" : ""}. Spend at the Town Hall.</p>`;
