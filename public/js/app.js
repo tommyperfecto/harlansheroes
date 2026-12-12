@@ -57,7 +57,7 @@ document.addEventListener("visibilitychange", async () => {
 });
 
 // ---------- camp ----------
-const maxStart = () => 2 + (me().up.party || 0);
+const maxStart = () => 1;
 function validPicked() {
   const ids = new Set(me().heroes.map((h) => h.id));
   S.picked = S.picked.filter((id) => ids.has(id)).slice(0, maxStart());
@@ -93,7 +93,7 @@ function heroRow(h) {
   const b = heroBonus(h.level);
   return `<div class="hero-card ${i >= 0 ? "on" : ""}" data-pick="${h.id}">
     <canvas data-look='${esc(JSON.stringify(h.look))}' data-size="56"></canvas>
-    <div class="grow"><h3>${esc(h.name)} <span class="lvl">Lv ${h.level}</span>${i === 0 ? ` <span class="pill lead">Leader</span>` : i > 0 ? ` <span class="pill">In party</span>` : ""}</h3>
+    <div class="grow"><h3>${esc(h.name)} <span class="lvl">Lv ${h.level}</span>${i === 0 ? ` <span class="pill lead">Heading out</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
       <div class="small muted">${HERITAGES[h.look.heritage].name} ${CLASSES[h.look.cls].name} · ${A.icon} ${A.name}${b.startAtk > 1 ? ` (starts at ${b.startAtk})` : ""}</div>
       <div class="bar" title="${h.xp}/${need} XP"><i style="width:${pct}%"></i></div></div>
     <button class="btn small edit" data-edit="${h.id}" aria-label="Edit ${esc(h.name)}">✎</button>
@@ -102,8 +102,8 @@ function heroRow(h) {
 function partyTab() {
   const heroes = me().heroes, n = maxStart();
   const lead = heroes.find((h) => h.id === S.picked[0]);
-  return `<div class="row spread"><h2>Choose your party</h2><span class="small muted">${S.picked.length}/${n} picked</span></div>
-    <p class="small muted">Tap heroes to bring them (up to ${n}). The first one picked leads. Heroes left in camp can join you mid-run when you level up.</p>
+  return `<h2>Who heads into the night?</h2>
+    <p class="small muted">You start alone. Each level-up can bring a companion: your other heroes from camp, or a wanderer met on the road. Up to 6 in all.</p>
     <div class="roster">${heroes.map(heroRow).join("")}
       ${heroes.length < MAX_ROSTER ? `<button class="hero-card new" id="new-hero">＋ Recruit a new hero <span class="small muted">(${heroes.length}/${MAX_ROSTER})</span></button>` : ""}</div>
     <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>🌙 Into the night${lead ? ` with ${esc(lead.name)}` : ""}</button>
@@ -113,9 +113,7 @@ function wireParty(body) {
   body.querySelectorAll("[data-pick]").forEach((el) => el.onclick = (e) => {
     if (e.target.closest("[data-edit]")) return;
     const id = el.dataset.pick, i = S.picked.indexOf(id);
-    if (i >= 0) S.picked.splice(i, 1);
-    else if (S.picked.length < maxStart()) S.picked.push(id);
-    else { S.picked[S.picked.length - 1] = id; }
+    if (i < 0) S.picked = [id];
     localStorage.setItem("hh-party", JSON.stringify(S.picked));
     renderCamp();
   });
@@ -143,13 +141,14 @@ function familyTab() {
 function guideTab() {
   return `<h2>How to play</h2>
   <ul class="guide">
-    <li><b>Move</b> by dragging anywhere on the screen (or WASD / arrow keys). Your party follows the leader in a line.</li>
+    <li>You start <b>alone</b> with the hero you pick. Each level-up can bring a companion: one of your other heroes from camp, or a wanderer met on the road. Up to 6 in all. They follow you in a line.</li>
+    <li><b>Move</b> by dragging anywhere on the screen (or WASD / arrow keys).</li>
     <li><b>Attacks are automatic.</b> Each hero's class has its own attack. Your job is positioning: kite the horde, grab gems, don't get surrounded.</li>
     <li>The party shares one <b>health bar</b>. Every hero in the party adds to it.</li>
     <li>Collect <b>experience gems</b> to level up. Each level lets you pick one: upgrade a hero's attack (up to level 8), recruit another hero (up to 6), or take a relic.</li>
     <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. The Minotaur arrives at 5:00. At 10:00 the <b>Vampire Lord</b> rises. Slay him to win.</li>
     <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Higher-level heroes hit harder, add more health, and start with stronger attacks.</li>
-    <li>Spend gold on <b>camp upgrades</b>. "Bigger Party" lets you start with more heroes.</li>
+    <li>Spend gold on <b>camp upgrades</b>. Heroes waiting at camp still earn experience when they join you mid-run, so make a few!</li>
   </ul>
   <h3>The classes</h3><div class="list">${Object.entries(CLASS_KIT).map(([c, k]) => `<div class="item small"><b>${CLASSES[c].name}</b> · ${ATTACKS[k.atk].icon} ${ATTACKS[k.atk].name} · ${k.hp} HP<br><span class="muted">${k.blurb}</span></div>`).join("")}</div>`;
 }
@@ -170,7 +169,7 @@ async function campfireLoop() {
     const t = (performance.now() - t0) / 1000;
     for (let i = 0; i < 7; i++) drawProp(ctx, i % 2 ? "pine3" : "pine2", (i + 0.5) * (w / 7), h * 0.38, 0.55);
     ctx.globalAlpha = 0.9 + Math.sin(t * 9) * 0.1; drawProp(ctx, "campfire", w / 2, h * 0.78, 1.3); ctx.globalAlpha = 1;
-    const heroes = S.picked.map((id) => me().heroes.find((x) => x.id === id)).filter(Boolean);
+    const heroes = [...S.picked.map((id) => me().heroes.find((x) => x.id === id)), ...me().heroes.filter((x) => !S.picked.includes(x.id))].filter(Boolean).slice(0, 4);
     const spots = [[-80, 0, "right"], [80, 0, "left"], [-140, 6, "right"], [140, 6, "left"]];
     for (let i = 0; i < heroes.length; i++) {
       const sheet = await buildSheet(heroes[i].look), [dx, dy, dir] = spots[i];

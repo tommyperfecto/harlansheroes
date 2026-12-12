@@ -17,7 +17,7 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
 ## Between runs (server)
 - Rewards: gold = coins + kills/8 + 5 per 30s + 250 for a victory (×Greed). Hero XP = 0.6 × run XP + 0.5/s + 200 for a victory (×Wisdom), given to every roster hero who ended in the party.
 - A hero needs 100 × level XP to level up (max 20). Each level gives +4% damage and +6% HP, and the starting attack level is 1 + floor(level/5).
-- Camp upgrades are in `UPGRADES`. Bigger Party raises the starting party from 2 to 4.
+- Camp upgrades are in `UPGRADES`. Runs start with one hero; the first level-up always offers a companion (a benched roster hero or a wanderer).
 - The server sanity-caps reported results and dedupes them by runId. It trusts the client otherwise; this is a family game, not a competitive ladder.
 
 ## Balance target (bot sim, `scratchpad/sim.cjs`)

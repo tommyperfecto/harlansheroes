@@ -83,7 +83,7 @@ export const RELICS = {
 
 // Camp upgrades bought with gold between runs.
 export const UPGRADES = {
-  party:     { name: "Bigger Party",  icon: "👥", desc: "+1 hero at the start of a run", max: 2, cost: (r) => [400, 1500][r] },
+  rally:     { name: "Rallying Banner", icon: "🚩", desc: "Heroes who join mid-run arrive with +1 attack level", max: 2, cost: (r) => [400, 1500][r] },
   might:     { name: "Might",         icon: "💪", desc: "+5% damage", max: 5, cost: (r) => 150 * (r + 1) },
   toughness: { name: "Toughness",     icon: "❤️", desc: "+8% max HP", max: 5, cost: (r) => 150 * (r + 1) },
   armor:     { name: "Armor",         icon: "🛡️", desc: "+1 armor", max: 3, cost: (r) => 300 * (r + 1) },

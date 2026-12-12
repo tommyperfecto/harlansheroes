@@ -99,7 +99,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     const look = cleanLook(h.look), cls = look.cls;
     const m = {
       uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, level: h.level || 1, atk: CLASS_KIT[cls].atk,
-      alvl: Math.min(8, heroBonus(h.level || 1).startAtk), cd: rnd(0.3, 1), sheet: await buildSheet(look),
+      alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (S.members.length ? up.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: await buildSheet(look),
       x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6),
     };
     const lead = S.members[0];
@@ -317,10 +317,12 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     const opts = [];
     for (const m of S.members) if (m.alvl < 8) opts.push({ kind: "atk", m, w: 3, icon: ATTACKS[m.atk].icon, title: `${m.name}: ${ATTACKS[m.atk].name} ${m.alvl + 1}`, desc: levelUpText(m.atk, m.alvl + 1) });
     if (S.members.length < MAX_PARTY) {
-      const h = bench2.length ? bench2[0] : null;
-      const cls = h ? cleanLook(h.look).cls : pick(Object.keys(CLASS_KIT).filter((c) => !S.members.some((m) => m.cls === c)));
-      const w = S.members.length <= 2 ? 6 : 3.5;
-      opts.push({ kind: "recruit", h, cls, w, icon: "➕", title: h ? `${h.name} joins!` : `A wandering ${CLASSES[cls].name.toLowerCase()} joins!`, desc: `${CLASSES[cls].name}: ${CLASS_KIT[cls].blurb}${h ? "" : " (just for this run)"}` });
+      // Your own camp heroes come first; a wandering stranger is the other option.
+      const solo = S.members.length === 1, w = solo ? 1000 : S.members.length <= 2 ? 6 : 3.5;
+      const h = bench2[0];
+      if (h) { const cls = cleanLook(h.look).cls; opts.push({ kind: "recruit", h, cls, w, icon: "➕", title: `${h.name} joins!`, desc: `Lv ${h.level} ${CLASSES[cls].name}: ${CLASS_KIT[cls].blurb}` }); }
+      const cls = pick(Object.keys(CLASS_KIT).filter((c) => !S.members.some((m) => m.cls === c)));
+      opts.push({ kind: "recruit", cls, w: h ? (solo ? 500 : 1.5) : w, icon: "🧭", title: `A wandering ${CLASSES[cls].name.toLowerCase()} joins!`, desc: `${CLASS_KIT[cls].blurb} (just for this run)` });
     }
     const owned = Object.keys(S.relics);
     for (const [id, r] of Object.entries(RELICS)) {
@@ -341,7 +343,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     if (o.kind === "atk") o.m.alvl++;
     else if (o.kind === "relic") { S.relics[o.id] = (S.relics[o.id] || 0) + 1; recomputeHp(); }
     else if (o.kind === "recruit") {
-      if (o.h) { bench2.shift(); await addMember(o.h); }
+      if (o.h) { bench2.splice(bench2.indexOf(o.h), 1); await addMember(o.h); }
       else await addMember({ name: pick(WANDERER_NAMES), look: randomLook(o.cls), level: Math.max(1, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1) }, true);
     } else if (o.kind === "gold") S.gold += 25;
     else if (o.kind === "heal") S.hp = Math.min(S.maxHp, S.hp + S.maxHp * 0.4);
