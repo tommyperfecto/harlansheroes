@@ -16,7 +16,20 @@ function loadImg(src) {
   if (!imgCache.has(src)) imgCache.set(src, new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(src)); i.src = src; }));
   return imgCache.get(src);
 }
+// Extra ramps the LPC palettes lack (dark -> light, same length as the base ramps).
+const EXTRA_PALETTES = {
+  body: {
+    red: ["#140405", "#3d0808", "#7a1410", "#b3261a", "#d9502e", "#f08a52"],
+    garnet: ["#12040a", "#360a1c", "#661430", "#8f2244", "#b84462", "#d9788e"],
+    wine: ["#10040a", "#2e0a1a", "#561632", "#7a2648", "#9e4466", "#c47490"],
+    plum: ["#0e0612", "#2a1238", "#4a2260", "#6a3684", "#8c56a6", "#b688c8"],
+    cerise: ["#14040c", "#420c26", "#82184a", "#b8306c", "#de5890", "#f494b8"],
+    silver: ["#121418", "#3a3e46", "#6a707a", "#9aa0aa", "#c6cad2", "#eceef2"],
+    white: ["#1a1a1e", "#5a5a62", "#9a9aa2", "#c8c8ce", "#e6e6ea", "#fafafc"],
+  },
+};
 function findPalette(material, name) {
+  if (EXTRA_PALETTES[material]?.[name]) return EXTRA_PALETTES[material][name];
   const P = manifest.palettes;
   const pools = [P[material], P.all].filter(Boolean);
   for (const pool of pools) for (const set of Object.values(pool.sets)) if (set[name]) return set[name];

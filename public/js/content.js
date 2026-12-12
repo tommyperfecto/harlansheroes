@@ -20,7 +20,10 @@ export const CLASS_KIT = {
   monk:      { hp: 95,  atk: "flurry",    blurb: "Punches nearby foes in a flurry, knocking them back." },
   druid:     { hp: 90,  atk: "thorns",    blurb: "Grows patches of thorns that shred and slow foes." },
   bard:      { hp: 85,  atk: "wave",      blurb: "Booming thunderwaves knock back everything around them." },
+  owlbear:   { hp: 170, atk: "maul",      blurb: "Mauls whatever is closest. Then the next thing. Then the next." },
+  cube:      { hp: 210, atk: "engulf",    blurb: "Slowly digests anything that touches it. Friendly, mostly." },
 };
+export const CLASS_NAMES = { owlbear: "Owlbear", cube: "Gelatinous Cube" };
 
 // Base attack stats; per-level changes are in ATTACK_LEVELS (cumulative).
 export const ATTACKS = {
@@ -36,6 +39,8 @@ export const ATTACKS = {
   flurry:   { name: "Flurry",          icon: "👊", dmg: 11, cd: 0.5, area: 56, count: 2, knock: 70 },
   thorns:   { name: "Thorn Patch",     icon: "🌿", dmg: 6,  cd: 2.8, area: 42, count: 1, dur: 3.2, tick: 0.4 },
   wave:     { name: "Thunderwave",     icon: "🎵", dmg: 14, cd: 2.2, area: 115, knock: 90 },
+  maul:     { name: "Maul",            icon: "🐾", dmg: 22, cd: 0.8, area: 58, count: 2, knock: 90 },
+  engulf:   { name: "Engulf",          icon: "🟩", dmg: 9,  cd: 0.5, area: 40 },
 };
 // Levels 2..8: each entry is added to the base (numbers add; "x" fields multiply).
 export const ATTACK_LEVELS = {
@@ -51,6 +56,8 @@ export const ATTACK_LEVELS = {
   flurry:   [{ dmg: 4 }, { count: 1 }, { area: 12 }, { dmg: 5, cdx: 0.9 }, { count: 1 }, { knock: 40, area: 10 }, { dmg: 9, count: 2 }],
   thorns:   [{ count: 1 }, { dmg: 3 }, { area: 10, dur: 0.8 }, { count: 1 }, { dmg: 4, cdx: 0.85 }, { count: 1, area: 10 }, { dmg: 6, dur: 1.5 }],
   wave:     [{ dmg: 5 }, { area: 15 }, { cdx: 0.85 }, { dmg: 6, knock: 30 }, { area: 20 }, { dmg: 8, cdx: 0.85 }, { dmg: 12, area: 25 }],
+  maul:     [{ dmg: 6 }, { count: 1 }, { area: 10 }, { dmg: 8, cdx: 0.9 }, { count: 1 }, { dmg: 10 }, { count: 2, area: 12 }],
+  engulf:   [{ dmg: 3 }, { area: 8 }, { dmg: 4 }, { area: 8, cdx: 0.9 }, { dmg: 5 }, { area: 10 }, { dmg: 8 }],
 };
 export const LEVEL_TEXT = {
   dmg: (v) => `+${v} damage`, area: () => `bigger area`, count: (v) => `+${v} ${v > 1 ? "projectiles" : "projectile"}`, cdx: () => `attacks faster`,
@@ -110,6 +117,15 @@ export const MONSTERS = {
   vspawn:   { name: "Vampire Spawn", hp: 52, speed: 92, dmg: 11, xp: 6, scale: 0.95, layers: [L("body", { body: "ivory" }), L("head_vampire", { body: "ivory" }), L("wings_bat"), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "maroon" })] },
   troll:    { name: "Troll",        hp: 140, speed: 38, dmg: 16, xp: 12, scale: 1.3, layers: [L("body", { body: "olive" }), L("head_troll", { body: "olive" }), L("pants", { cloth: "walnut" }), L("belt_leather")] },
   minotaur: { name: "The Minotaur", hp: 1600, speed: 62, dmg: 22, xp: 120, scale: 1.7, boss: true, layers: [L("body", { body: "fur_brown" }), L("head_minotaur", { body: "fur_brown" }), L("pants", { cloth: "maroon" }), L("belt_leather"), L("waraxe")] },
+  goblinboss: { name: "Grizzlenose, Goblin Boss", hp: 1300, speed: 70, dmg: 16, xp: 80, scale: 1.5, boss: true, layers: [L("body", { body: "green" }), L("head_goblin", { body: "green" }), L("pants", { cloth: "maroon" }), L("armour_leather"), L("bandana"), L("waraxe")] },
+  wolfchief: { name: "Grimtooth the Wolf-Chief", hp: 3200, speed: 80, dmg: 20, xp: 200, scale: 1.7, boss: true, final: true, layers: [L("body", { body: "fur_black" }), L("head_wolf", { body: "fur_black" }), L("tail_wolf"), L("pants", { cloth: "charcoal" }), L("bracers")] },
+  bidderdoo: { name: "Cousin Bidderdoo (a minotaur, this week)", hp: 1700, speed: 64, dmg: 20, xp: 120, scale: 1.6, boss: true, layers: [L("body", { body: "fur_brown" }), L("head_minotaur", { body: "fur_brown" }), L("pants", { cloth: "purple" }), L("wizard_hat", { cloth: "purple" })] },
+  golem:    { name: "The Harpell Flesh Golem", hp: 4200, speed: 48, dmg: 26, xp: 250, scale: 1.9, boss: true, final: true, layers: [L("body", { body: "zombie_green" }), L("head_frank", { body: "zombie_green" }), L("pants", { cloth: "slate" }), L("bracers")] },
+  mudgut:   { name: "Old Mother Mudgut", hp: 2200, speed: 44, dmg: 24, xp: 150, scale: 1.7, boss: true, regen: 0.004, layers: [L("body", { body: "olive" }), L("head_troll", { body: "olive" }), L("pants", { cloth: "walnut" }), L("beads")] },
+  bogking:  { name: "The Bog King", hp: 5200, speed: 46, dmg: 30, xp: 300, scale: 2.0, boss: true, final: true, regen: 0.005, layers: [L("body", { body: "dark_green" }), L("head_troll", { body: "dark_green" }), L("pants", { cloth: "forest" }), L("belt_leather"), L("cape", { cloth: "forest" }), L("mace")] },
+  hangman:  { name: "The Hangman", hp: 2400, speed: 66, dmg: 24, xp: 160, scale: 1.7, boss: true, layers: [L("body_skeleton"), L("head_skeleton"), L("hood", { cloth: "black" }), L("cape", { cloth: "black" }), L("tool_axe")] },
+  priest:   { name: "High Priest of the Wyrm", hp: 2800, speed: 58, dmg: 26, xp: 180, scale: 1.6, boss: true, layers: [L("body", { body: "dark_green" }), L("head_orc_m", { body: "dark_green" }), L("pants", { cloth: "red" }), L("cape", { cloth: "red" }), L("hood", { cloth: "red" }), L("crystal")] },
+  dragon:   { name: "Scorchgullet the Red", hp: 7500, speed: 60, dmg: 28, xp: 600, scale: 2.6, boss: true, final: true, breath: true, layers: [L("body", { body: "red" }), L("head_lizard_m", { body: "red" }), L("wings_dragon", { body: "red" }), L("tail_lizard", { body: "red" })] },
   vlord:    { name: "The Vampire Lord", hp: 6000, speed: 70, dmg: 30, xp: 400, scale: 1.8, boss: true, final: true, layers: [L("body", { body: "porcelain" }), L("head_vampire", { body: "porcelain" }), L("wings_bat"), L("cape", { cloth: "maroon" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "black" }), L("amulet_star")] },
 };
 // Spawn table by minute: [monster, weight]. Elites appear every 75s, bosses at fixed times.
@@ -155,4 +171,75 @@ export const POWERS = {
   monk:      { name: "Stunning Strike", icon: "💫", cd: 30, desc: "Stuns every foe close by for 3s." },
   druid:     { name: "Entangle",        icon: "🌱", cd: 35, desc: "Vines root every foe in a wide circle for 4s." },
   bard:      { name: "Inspiration",     icon: "🎶", cd: 40, desc: "Every hero attacks 50% faster for 8s." },
+};
+
+// ---------- the campaign ----------
+// Each chapter is a 10-minute run: its own place, monsters, a mid-boss at 5:00 and a final boss at 10:00.
+export const CHAPTERS = [
+  {
+    id: 1, name: "Trouble on the Trail", place: "The Longsaddle Trail", diff: 1.0, spawn: 1.0,
+    tint: null, deco: ["flowers1", "flowers2", "flowers3", "bush", "bush2", "rocks", "flowers1"],
+    waves: [[["rat", 3], ["goblin", 2]], [["rat", 2], ["goblin", 3]], [["goblin", 3], ["zombie", 1]], [["goblin", 3], ["wolf", 1]], [["goblin", 2], ["wolf", 2]],
+            [["goblin", 2], ["wolf", 3]], [["wolf", 3], ["orc", 1]], [["wolf", 3], ["orc", 2]], [["wolf", 2], ["orc", 3]], [["wolf", 3], ["orc", 3]]],
+    bosses: [{ at: 300, id: "goblinboss" }, { at: 600, id: "wolfchief", escort: "wolf" }],
+    intro: "The only road out of Longsaddle is choked with goblins. Again. The mayor is offering a reward of \"gratitude, and a coupon.\" You accepted mostly because the goblins ate your horse.",
+    outro: "The trail is clear. The coupon turns out to be for the goblins' own stew, which is now under new management. You do not ask what's in it. You can guess.",
+  },
+  {
+    id: 2, name: "The Harpell Incident", place: "The Ivy Mansion grounds", diff: 1.3, spawn: 1.05,
+    tint: "rgba(90,30,140,0.16)", ground: "hue-rotate(35deg) saturate(0.7) brightness(0.8)", deco: ["flowers3", "bush", "dead_tree", "rocks", "flowers2", "barrel"],
+    waves: [[["zombie", 3], ["rat", 2]], [["zombie", 3], ["skeleton", 1]], [["zombie", 2], ["skeleton", 2]], [["skeleton", 3], ["rat", 2]], [["skeleton", 3], ["zombie", 2]],
+            [["skeleton", 3], ["wolf", 1]], [["skeleton", 2], ["vspawn", 1], ["zombie", 2]], [["skeleton", 3], ["vspawn", 2]], [["vspawn", 2], ["skeleton", 3]], [["vspawn", 3], ["skeleton", 3]]],
+    bosses: [{ at: 300, id: "bidderdoo" }, { at: 600, id: "golem", escort: "zombie" }],
+    intro: "An experiment at the Ivy Mansion has \"gotten slightly out of hand.\" The Harpell family crypt is emptying itself onto the lawn, and Cousin Bidderdoo has been turned into a minotaur. The Harpells assure you all of this is \"mostly reversible.\"",
+    outro: "Bidderdoo is a dog again, which the family considers an improvement. The flesh golem is in pieces, which the family considers \"a setback.\" As thanks, you are given a spoon that is always slightly warm. You keep it. You're not proud.",
+  },
+  {
+    id: 3, name: "Bog Trolls of the Evermoors", place: "The edge of the Evermoors", diff: 1.6, spawn: 1.1,
+    tint: "rgba(30,50,20,0.25)", ground: "hue-rotate(-25deg) saturate(0.55) brightness(0.62)", deco: ["cattail", "cattail2", "lily", "bush", "dead_tree", "rocks"],
+    waves: [[["lizard", 2], ["rat", 2]], [["lizard", 3], ["boar", 1]], [["lizard", 3], ["boar", 2]], [["boar", 3], ["lizard", 2]], [["boar", 3], ["troll", 1]],
+            [["lizard", 3], ["troll", 1]], [["boar", 2], ["troll", 2]], [["lizard", 3], ["troll", 2]], [["boar", 3], ["troll", 2]], [["troll", 3], ["lizard", 3]]],
+    bosses: [{ at: 300, id: "mudgut" }, { at: 600, id: "bogking", escort: "troll" }],
+    intro: "Trolls from the Evermoors are raiding the farms east of town. Trolls regenerate, so the plan is simple: hit them until they stop moving. Then keep hitting them for a while, to be polite.",
+    outro: "The trolls have fled back into the bog. One of them was still regenerating when you left. It might be the Bog King again by now. Best not to think about it.",
+  },
+  {
+    id: 4, name: "Night at the Hanging Tree", place: "The Hanging Tree crossroads", diff: 1.9, spawn: 1.15,
+    tint: "rgba(10,12,50,0.38)", ground: "saturate(0.5) brightness(0.55)", deco: ["dead_tree", "rocks", "bush2", "dead_tree", "rock_big"],
+    waves: [[["zombie", 2], ["skeleton", 2]], [["skeleton", 3], ["wolf", 1]], [["wolf", 3], ["skeleton", 2]], [["wolf", 3], ["vspawn", 1]], [["vspawn", 2], ["wolf", 2]],
+            [["vspawn", 3], ["skeleton", 2]], [["vspawn", 3], ["wolf", 2]], [["vspawn", 3], ["troll", 1]], [["vspawn", 3], ["wolf", 2], ["troll", 1]], [["vspawn", 4], ["troll", 2]]],
+    bosses: [{ at: 300, id: "hangman" }, { at: 600, id: "vlord", escort: "vspawn" }],
+    intro: "Folk keep vanishing at the Hanging Tree crossroads. The tree insists it had nothing to do with it, which is exactly what a guilty tree would say. It is, in fact, vampires.",
+    outro: "The Vampire Lord crumbles to ash. You scatter it into three different rivers, just to be safe, and burn the tree too, for the attitude.",
+  },
+  {
+    id: 5, name: "Wyrm's End", place: "The burnt hills north of Longsaddle", diff: 2.2, spawn: 1.2,
+    tint: "rgba(120,40,10,0.18)", ground: "sepia(0.85) saturate(0.6) hue-rotate(-15deg) brightness(0.6)", deco: ["rocks", "rock_big", "boulder", "dead_tree", "rocks", "campfire"],
+    waves: [[["orc", 2], ["goblin", 2]], [["orc", 3], ["goblin", 1]], [["orc", 3], ["boar", 1]], [["orc", 3], ["lizard", 2]], [["orc", 2], ["troll", 1], ["lizard", 2]],
+            [["orc", 3], ["vspawn", 1], ["troll", 1]], [["orc", 3], ["troll", 2]], [["lizard", 3], ["troll", 2], ["orc", 2]], [["orc", 3], ["troll", 3]], [["troll", 3], ["orc", 3], ["vspawn", 2]]],
+    bosses: [{ at: 300, id: "priest" }, { at: 600, id: "dragon", escort: "orc" }],
+    intro: "Something enormous has been eating the sheep north of Longsaddle, leaving only the bells. A cult of orcs has started worshipping it. The dragon has not started worshipping them back. Last stop, heroes.",
+    outro: "Scorchgullet the Red is dead. Longsaddle throws a feast in your honor, and the Harpells immediately ask if they can try to resurrect the dragon, \"just to see.\" Something tells you you'll be needed again.",
+  },
+];
+
+// ---------- legendary companions ----------
+// They sometimes turn up in a level-up recruit offer, never twice in the same party.
+export const LEGENDS = {
+  kaew: {
+    name: "Kaew", title: "Orc Barbarian", cls: "barbarian", chance: 0.15, hpMul: 1.7,
+    look: { build: "male", heritage: "orc", skin: "green", eyes: "red", hair: "hair_mohawk", hairColor: "black", beard: "none", outfit: "brown", cls: "barbarian" },
+    power: { name: "I can take it.", icon: "🛡️", cd: 50, desc: "For 60s, every hit on the party lands on Kaew instead." },
+    say: { join: "Point me at it.", power: "I can take it.", idle: ["Is that all?", "Hit ME.", "That tickled.", "I've had worse. Yesterday."], down: "I... could not take it." },
+  },
+  karna: {
+    name: "Karna", title: "Owlbear", cls: "owlbear", chance: 0.07, hpMul: 1, critter: "owlbear",
+    power: { name: "HOO-RAWR!", icon: "🦉", cd: 30, desc: "A terrible roar stuns everything nearby for 2.5s, then Karna pounces." },
+    say: { join: "Hoo?", power: "HOO-RAWR!", idle: ["Hoo.", "*chews on a goblin*", "HOO.", "*fluffs feathers menacingly*"], down: "...hoo." },
+  },
+  glabbagool: {
+    name: "Glabbagool", title: "Sentient Gelatinous Cube", cls: "cube", chance: 0.07, hpMul: 1, critter: "cube",
+    power: { name: "Glabbagool is friend.", icon: "🟩", cd: 32, desc: "Engulfs up to 10 nearby monsters whole. Bosses are too big. For now." },
+    say: { join: "Glabbagool is friend.", power: "Friends go inside now.", idle: ["Glabbagool is friend.", "Glabbagool hungry.", "Old friend inside still. He quiet now.", "Glabbagool likes you. Not to eat. Mostly."], down: "Glabbagool... is puddle." },
+  },
 };

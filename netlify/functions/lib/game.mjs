@@ -1,6 +1,6 @@
 // Server rules: rosters, gold, camp upgrades and run results. One JSON blob holds every player.
-import { cleanLook, CLASSES } from "../../../public/js/looks.js";
-import { UPGRADES, MAX_ROSTER, MAX_HERO_LEVEL, heroXpNeed, runRewards, RUN_SECONDS } from "../../../public/js/content.js";
+import { cleanLook } from "../../../public/js/looks.js";
+import { UPGRADES, MAX_ROSTER, MAX_HERO_LEVEL, heroXpNeed, runRewards, RUN_SECONDS, CHAPTERS, CLASS_KIT, MONSTERS, LEGENDS } from "../../../public/js/content.js";
 
 export class GameError extends Error {}
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -18,7 +18,7 @@ export function join(state, name, token, now) {
   let p = Object.values(state.players).find((q) => q.name.toLowerCase() === n.toLowerCase());
   if (!p) {
     if (Object.keys(state.players).length >= 30) throw new GameError("This camp is full.");
-    p = { id: id(), name: n, joined: now, gold: 0, up: {}, heroes: [], runs: 0, victories: 0, totalKills: 0, best: null, lastRun: null, recentRuns: [] };
+    p = { id: id(), name: n, joined: now, gold: 0, up: {}, heroes: [], runs: 0, victories: 0, totalKills: 0, best: null, lastRun: null, recentRuns: [], cleared: 0, frontier: null };
     state.players[p.id] = p;
     log(state, `${n} arrived at camp.`, now);
   }
@@ -69,9 +69,14 @@ function runEnd(state, p, body, now) {
   const gold = int(body.gold, 0, 4000);
   const xp = int(body.xp, 0, 60000);
   const victory = !!body.victory && seconds >= RUN_SECONDS - 5;
+  const chapter = int(body.chapter, 1, CHAPTERS.length) || 1, cleared = p.cleared || 0;
+  if (chapter > cleared + 1) throw new GameError("That chapter isn't unlocked yet.");
   const heroIds = [...new Set(Array.isArray(body.heroIds) ? body.heroIds : [])].filter((x) => p.heroes.some((h) => h.id === x)).slice(0, 6);
   if (!heroIds.length) throw new GameError("No heroes from your roster went on that run.");
   const r = runRewards({ seconds, kills, gold, xp, victory, greed: p.up.greed || 0, wisdom: p.up.wisdom || 0 });
+  // Later chapters pay better; replaying a cleared chapter pays a little less for the win.
+  const cm = 1 + 0.15 * (chapter - 1);
+  r.gold = Math.round(r.gold * cm * (victory && chapter <= cleared ? 0.8 : 1)); r.heroXp = Math.round(r.heroXp * cm);
   p.gold += r.gold;
   const levelUps = [];
   for (const hid of heroIds) {
@@ -85,16 +90,22 @@ function runEnd(state, p, body, now) {
     if (h.level > before) levelUps.push({ id: h.id, name: h.name, level: h.level });
   }
   p.runs++; p.totalKills += kills; if (victory) p.victories++;
-  const party = (Array.isArray(body.party) ? body.party : []).slice(0, 6).map((m) => ({ name: cleanName(m?.name, 18), cls: CLASSES[m?.cls] ? m.cls : "fighter", alvl: int(m?.alvl, 1, 8), temp: !!m?.temp }));
-  const run = { at: now, seconds, kills, victory, level: int(body.level, 1, 200), party };
+  const party = (Array.isArray(body.party) ? body.party : []).slice(0, 6).map((m) => ({ name: cleanName(m?.name, 18), cls: CLASS_KIT[m?.cls] ? m.cls : "fighter", legend: LEGENDS[m?.legend] ? m.legend : null, alvl: int(m?.alvl, 1, 8), temp: !!m?.temp }));
+  const run = { at: now, chapter, seconds, kills, victory, level: int(body.level, 1, 200), party };
   p.lastRun = run;
-  const better = (a, b) => !b || (a.victory && !b.victory) || (a.victory === b.victory && (a.seconds > b.seconds || (a.seconds === b.seconds && a.kills > b.kills)));
-  const newBest = better(run, p.best);
-  if (newBest) p.best = run;
+  // Progress: clearing the next chapter unlocks the one after it. Short of that, the best try at the next chapter counts.
+  let newBest = false, unlocked = null;
+  if (victory && chapter > cleared) { p.cleared = chapter; p.frontier = null; newBest = true; unlocked = CHAPTERS[chapter] ? CHAPTERS[chapter].id : null; }
+  else if (!victory && chapter === cleared + 1) {
+    const f = p.frontier;
+    if (!f || seconds > f.seconds || (seconds === f.seconds && kills > f.kills)) { p.frontier = { chapter, seconds, kills }; newBest = true; }
+  }
+  if (!p.best || chapter > (p.best.chapter || 0) || (chapter === (p.best.chapter || 0) && (victory && !p.best.victory || seconds > p.best.seconds))) p.best = run;
   p.recentRuns.unshift(runId); p.recentRuns.length = Math.min(p.recentRuns.length, 10);
   const t = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  log(state, victory ? `${p.name}'s party slew the Vampire Lord! (${kills} foes)` : `${p.name}'s party fell at ${t} after ${kills} foes.`, now);
-  return { gold: r.gold, heroXp: r.heroXp, levelUps, newBest };
+  const CH = CHAPTERS[chapter - 1], boss = MONSTERS[CH.bosses[CH.bosses.length - 1].id].name;
+  log(state, victory ? `${p.name}'s party slew ${boss} and cleared Chapter ${chapter}! (${kills} foes)` : `${p.name}'s party fell at ${t} in Chapter ${chapter}, ${CH.name}.`, now);
+  return { gold: r.gold, heroXp: r.heroXp, levelUps, newBest, unlocked, cleared: p.cleared || 0 };
 }
 
 const ACTIONS = { saveHero, deleteHero, buy, runEnd };
@@ -108,7 +119,7 @@ export function act(state, pid, body, now) {
 
 export function view(state, pid, now) {
   const p = state.players[pid];
-  const pub = (q) => ({ id: q.id, name: q.name, runs: q.runs, victories: q.victories, totalKills: q.totalKills, best: q.best, lastRun: q.lastRun, heroes: q.heroes.map((h) => ({ name: h.name, look: h.look, level: h.level })) });
-  const { recentRuns, ...me } = p;
+  const pub = (q) => ({ id: q.id, name: q.name, cleared: q.cleared || 0, frontier: q.frontier || null, runs: q.runs, victories: q.victories, totalKills: q.totalKills, best: q.best, lastRun: q.lastRun, heroes: q.heroes.map((h) => ({ name: h.name, look: h.look, level: h.level })) });
+  const { recentRuns, ...me } = p; me.cleared = me.cleared || 0;
   return { now, me, players: Object.values(state.players).map(pub), log: state.log.slice(0, 20) };
 }

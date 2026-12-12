@@ -61,6 +61,7 @@ export const LAYERS = {
   head_wolf: ["head/heads/beast/heads_wolf_male"], head_rat: ["head/heads/farm/heads_rat"],
   head_boar: ["head/heads/beast/heads_boarman"], head_minotaur: ["head/heads/beast/heads_minotaur"],
   head_vampire: ["head/heads/undead/heads_vampire"], wings_bat: ["body/wings/wings_bat", "black"], tail_wolf: ["body/tails/tail_wolf", "black"],
+  wings_dragon: ["body/lizard/wings_lizard"], head_frank: ["head/heads/undead/heads_frankenstein"],
 };
 
 function treeHas(path) { try { git("cat-file", "-e", `HEAD:spritesheets/${path}`); return true; } catch { return false; } }

@@ -133,3 +133,13 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .pw.ready { border-color: #ffd84a; box-shadow: 0 0 10px #ffd84a99; animation: pwglow 1.2s ease-in-out infinite; }
 .pw.down { filter: grayscale(1); opacity: .6; }
 @keyframes pwglow { 50% { box-shadow: 0 0 2px #ffd84a33; } }
+
+/* campaign */
+.chapters { display: grid; gap: 6px; margin: 6px 0 12px; }
+.chapter { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--edge); background: #fffaf0; color: inherit; font: inherit; cursor: pointer; }
+.chapter small { display: block; color: var(--muted); }
+.chapter.on { border-color: #6b2a12; background: #fff0cc; }
+.chapter.locked { opacity: .45; cursor: default; }
+.chapter .chn { font-weight: 700; min-width: 2.6em; }
+.story { font-size: 1.05rem; line-height: 1.55; margin: 12px 0 16px; }
+.pw.legend { box-shadow: 0 0 0 2px #f5c542 inset; }

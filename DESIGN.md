@@ -13,8 +13,30 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
   - upgrade a hero's attack;
   - recruit (a benched roster hero first, else a temporary wanderer; party max 6);
   - a relic (max 6 kinds, 5 ranks each).
-- Elites every 75s and bosses drop chests (1 to 3 free upgrades plus gold). The Minotaur comes at 5:00. The Vampire Lord comes at 10:00 with a ring of spawn. Killing him wins the run.
-- Monsters by minute: rats and zombies → skeletons and goblins → wolf-men and orcs → lizardfolk and boar-men → vampire spawn and trolls. HP scales +25% per minute. The cap is 300 on screen; far monsters are recycled.
+- Elites every 75s and bosses drop chests (1 to 3 free upgrades plus gold). Each chapter has a mid-boss at 5:00 and a final boss at 10:00 that arrives with a ring of escorts. Killing the final boss clears the chapter.
+- Monster HP scales +25% per minute, times the chapter's `diff`. The cap is 300 on screen; far monsters are recycled.
+
+## The campaign (`CHAPTERS` in content.js)
+Five chapters around Longsaddle, the family's hometown. Each has its own wave table, bosses, ground filter and tint, decorations, and an intro and outro card (funny, a bit dark).
+
+| # | Chapter | 5:00 | 10:00 |
+|---|---|---|---|
+| 1 | Trouble on the Trail | Grizzlenose, Goblin Boss | Grimtooth the Wolf-Chief |
+| 2 | The Harpell Incident | Cousin Bidderdoo (a minotaur, this week) | The Harpell Flesh Golem |
+| 3 | Bog Trolls of the Evermoors | Old Mother Mudgut (regenerates) | The Bog King (regenerates) |
+| 4 | Night at the Hanging Tree | The Hangman | The Vampire Lord |
+| 5 | Wyrm's End | High Priest of the Wyrm | Scorchgullet the Red (dragon, fire breath) |
+
+- Dragon breath: every 4.5–6s within 300px, a red cone shows on the ground for 1s, then hits every hero inside it.
+- Progress is per player: clearing chapter N unlocks N+1; cleared chapters can be replayed. Later chapters pay +15% per chapter; replaying a cleared chapter pays 80% of the win bonus.
+- The leaderboard ranks by chapters cleared, then the best time on the next chapter, then total foes.
+
+## Legends of Longsaddle (`LEGENDS` in content.js)
+Preset companions who can appear in a level-up recruit offer (rolled per offer: Kaew 15%, Karna 7%, Glabbagool 7%). A legend is never offered if a party member already has that name. They are temporary (like wanderers), have speech bubbles, and their power replaces their class power.
+- **Kaew**, orc barbarian (1.7× HP). "I can take it.": for 60s every hit on the party lands on Kaew instead (at 60%). If he goes down the effect ends: "I... could not take it."
+- **Karna**, owlbear (Maul: hits the nearest 2+ foes). "HOO-RAWR!": stuns everything within 150px for 2.5s.
+- **Glabbagool**, sentient gelatinous cube (Engulf: damage and slow aura). "Friends go inside now.": instantly eats up to 10 nearby non-boss monsters and heals 30%.
+- The owlbear and cube are drawn in code (`critters.js`) since LPC has no art for them. To add a legend: add an entry to `LEGENDS`, plus a `case` in `usePower` (run.js) if the power is new.
 
 ## Between runs (server)
 - Rewards: gold = coins + kills/8 + 5 per 30s + 250 for a victory (×Greed). Hero XP = 0.6 × run XP + 0.5/s + 200 for a victory (×Wisdom), given to every roster hero who ended in the party.
@@ -24,4 +46,4 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
 
 ## Balance target (bot sim, `scratchpad/sim.cjs`)
 - A first run with level-1 heroes dies at around 6 to 7 minutes.
-- Veterans (level 8, a few upgrades) should reach or beat the Vampire Lord.
+- Veterans should clear the early chapters; chapter 5 should need a leveled party and upgrades.
