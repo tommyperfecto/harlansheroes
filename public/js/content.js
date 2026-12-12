@@ -235,7 +235,7 @@ export const LEGENDS = {
   karna: {
     name: "Karna", title: "Owlbear", cls: "owlbear", chance: 0.07, hpMul: 1, critter: "owlbear",
     power: { name: "HOO-RAWR!", icon: "🦉", cd: 30, desc: "A terrible roar stuns everything nearby for 2.5s, then Karna pounces." },
-    say: { join: "Hoo?", power: "HOO-RAWR!", idle: ["Hoo.", "*chews on a goblin*", "HOO.", "*fluffs feathers menacingly*"], down: "...hoo." },
+    say: { join: "Rooarhoo hoo!", power: "HOO-RAWR!", idle: ["Rooarhoo hoo!", "Hoo.", "Rooarhoo hoo?", "*chews on a goblin*", "ROOARHOO HOO!", "*fluffs feathers menacingly*"], down: "...rooarhoo." },
   },
   glabbagool: {
     name: "Glabbagool", title: "Sentient Gelatinous Cube", cls: "cube", chance: 0.07, hpMul: 1, critter: "cube",

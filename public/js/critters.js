@@ -9,6 +9,7 @@ function sheetFrom(drawLow, scale, native = false) {
     const c = document.createElement("canvas"); c.width = 576; c.height = 256;
     const x = c.getContext("2d");
     DIRS.forEach((dir, row) => { for (let f = 0; f < 9; f++) { x.save(); x.translate(f * 64, row * 64); x.beginPath(); x.rect(0, 0, 64, 64); x.clip(); drawLow(x, dir, f); x.restore(); } });
+    outline(x, c.width, c.height);
     return { canvas: c, scale };
   }
   const low = document.createElement("canvas"); low.width = 32 * 9; low.height = 32 * 4;
@@ -20,6 +21,19 @@ function sheetFrom(drawLow, scale, native = false) {
   const y = c.getContext("2d"); y.imageSmoothingEnabled = false;
   y.drawImage(low, 0, 0, 576, 256);
   return { canvas: c, scale };
+}
+// A 1px dark outline around the sprite, like the LPC art has. Soft edges are snapped to solid first.
+function outline(x, w, h, color = [26, 16, 18]) {
+  const d = x.getImageData(0, 0, w, h), a = d.data, solid = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) { if (a[i * 4 + 3] >= 110) { solid[i] = 1; a[i * 4 + 3] = 255; } else a[i * 4 + 3] = 0; }
+  for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) {
+    const i = y * w + X; if (solid[i]) continue;
+    const cx = X % 64, cy = y % 64; // never bleed across frame cells
+    if ((cx > 0 && solid[i - 1]) || (cx < 63 && solid[i + 1]) || (cy > 0 && solid[i - w]) || (cy < 63 && solid[i + w])) {
+      a[i * 4] = color[0]; a[i * 4 + 1] = color[1]; a[i * 4 + 2] = color[2]; a[i * 4 + 3] = 255;
+    }
+  }
+  x.putImageData(d, 0, 0);
 }
 const px = (x, c, X, Y, W = 1, H = 1) => { x.fillStyle = c; x.fillRect(X, Y, W, H); };
 function ell(x, c, cx, cy, rx, ry) { x.fillStyle = c; x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); x.fill(); }
