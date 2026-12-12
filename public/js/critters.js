@@ -184,100 +184,119 @@ function cube(x, dir, f) {
   x.fillStyle = "rgba(255,255,255,0.7)"; x.fillRect(L + 3, T + 4, 2, 9); x.fillRect(L + 3, T + 15, 2, 2);
 }
 
-// ---- Scorchgullet the Red: a four-legged dragon. Bat wings that flap as it walks, horns, back spikes,
-// pale belly plates, a spade-tipped tail. Drawn at 64px; the game scales it up as a boss.
-const DR = { body: "#b0261a", dark: "#6e1210", deep: "#4a0c0c", belly: "#e8a058", plate: "#c9823e", wing: "#7e1a14", wingLit: "#a83224",
-  horn: "#efe2c4", eye: "#ffd23a", claw: "#2a1414" };
-function wing(x, rootX, rootY, tipX, tipY, flap, mirror = 1) {
-  // a bat wing: arm bone out to the tip, membrane scalloped back to the body
-  const ty = tipY + flap, mx = (rootX + tipX) / 2;
-  x.fillStyle = DR.wing;
-  x.beginPath(); x.moveTo(rootX, rootY); x.lineTo(tipX, ty);
-  x.quadraticCurveTo(tipX - 3 * mirror, ty + 9, mx + 2 * mirror, rootY + 2);
-  x.quadraticCurveTo(mx - 3 * mirror, rootY + 6, rootX - 4 * mirror, rootY + 5); x.closePath(); x.fill();
-  x.strokeStyle = DR.deep; x.lineWidth = 1.4;
-  x.beginPath(); x.moveTo(rootX, rootY); x.lineTo(tipX, ty); x.stroke();
-  x.strokeStyle = DR.wingLit; x.lineWidth = 1;
-  for (const k of [0.45, 0.75]) { x.beginPath(); x.moveTo(rootX + (tipX - rootX) * k, rootY + (ty - rootY) * k); x.lineTo(mx + (tipX - mx) * (k - 0.3), rootY + 4 + k * 3); x.stroke(); }
+// ---- Scorchgullet the Red: a crouching four-legged dragon after the family's reference art.
+// Orange-red scales, big raised bat wings (dark membrane with ember patches), a long S-neck with a
+// cream plated belly, swept-back cream horns, cream claws, a curling spiked tail. Drawn at 64px.
+const DR = { body: "#c4461e", light: "#e8743a", hi: "#f6a05a", shade: "#8a2a12", deep: "#5a160c",
+  mem: "#6e1a16", memLit: "#a83a22", patch: "#d8783a", cream: "#f0dcb0", creamSh: "#c8a878", horn: "#f2e6cc", eye: "#ffd23a" };
+// A raised bat wing: arm bone from the shoulder up to the elbow, out to the tip, finger bones down to a scalloped edge.
+function bigWing(x, root, elbow, tip, edge, flap, far) {
+  const e = [elbow[0], elbow[1] + flap * 0.5], t = [tip[0], tip[1] + flap];
+  x.fillStyle = far ? DR.deep : DR.mem;
+  x.beginPath(); x.moveTo(...root); x.lineTo(...e); x.lineTo(...t);
+  let prev = t;
+  for (const p of edge) { const q = [p[0], p[1] + flap * 0.6]; x.quadraticCurveTo((prev[0] + q[0]) / 2, (prev[1] + q[1]) / 2 - 4, q[0], q[1]); prev = q; }
+  x.quadraticCurveTo((prev[0] + root[0]) / 2, (prev[1] + root[1]) / 2 - 3, root[0], root[1]); x.closePath(); x.fill();
+  if (!far) { // ember patches in the membrane, near the trailing edge
+    x.save(); x.clip();
+    for (const p of edge) { ell(x, DR.memLit, p[0] + (e[0] - p[0]) * 0.3, p[1] + flap * 0.6 + (e[1] - p[1]) * 0.3, 4, 6); ell(x, DR.patch, p[0] + (e[0] - p[0]) * 0.15, p[1] + flap * 0.6 - 3, 2.5, 3.5); }
+    x.restore();
+  }
+  x.strokeStyle = far ? DR.shade : DR.body; x.lineWidth = 2.2; x.lineCap = "round";
+  x.beginPath(); x.moveTo(...root); x.lineTo(...e); x.lineTo(...t); x.stroke();
+  x.lineWidth = 1; x.strokeStyle = far ? DR.deep : DR.shade;
+  for (const p of edge) { x.beginPath(); x.moveTo(...e); x.lineTo(p[0], p[1] + flap * 0.6); x.stroke(); }
+  x.lineCap = "butt";
+  x.fillStyle = DR.horn; x.beginPath(); x.moveTo(e[0] - 1.5, e[1]); x.lineTo(e[0], e[1] - 3.5); x.lineTo(e[0] + 1.5, e[1]); x.fill(); // wing claw
 }
-function spikes(x, pts) { x.fillStyle = DR.dark; for (const [a, b, s = 3] of pts) { x.beginPath(); x.moveTo(a - s, b + 1); x.lineTo(a, b - s - 1); x.lineTo(a + s, b + 1); x.fill(); } }
-function drLeg(x, lx, top, o, far) {
-  x.save(); x.translate(lx, top); x.rotate(o * 0.4);
-  x.fillStyle = far ? DR.dark : DR.body; x.beginPath(); x.roundRect(-3.5, 0, 7, 13, 3); x.fill();
-  x.fillStyle = DR.claw; x.fillRect(-1, 12, 6, 2.5);
+function dSpikes(x, pts) { x.fillStyle = DR.shade; for (const [a, b, s = 2.5] of pts) { x.beginPath(); x.moveTo(a - s, b + 1); x.lineTo(a, b - s - 1); x.lineTo(a + s, b + 1); x.fill(); } }
+function dLeg(x, lx, top, o, far, len = 12) {
+  x.save(); x.translate(lx, top); x.rotate(o * 0.35);
+  x.fillStyle = far ? DR.shade : DR.body; x.beginPath(); x.roundRect(-3.5, 0, 7, len, 3); x.fill();
+  if (!far) { x.fillStyle = DR.light; x.fillRect(-2.5, 1, 2, len - 4); }
+  x.fillStyle = DR.horn; for (const k of [-2.5, 0, 2.5]) { x.beginPath(); x.moveTo(k - 1, len - 1); x.lineTo(k + 1, len - 1); x.lineTo(k + 0.5, len + 2.5); x.fill(); }
   x.restore();
 }
+function plates(x, pts, w) { // the cream belly band and its segment lines along a path
+  x.strokeStyle = DR.cream; x.lineWidth = w; x.lineCap = "round";
+  x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); x.lineCap = "butt";
+  x.strokeStyle = DR.creamSh; x.lineWidth = 0.8;
+  for (let i = 0; i < pts.length - 1; i++) for (const k of [0.33, 0.66]) {
+    const [a, b] = pts[i], [c, d] = pts[i + 1], px_ = a + (c - a) * k, py = b + (d - b) * k, ang = Math.atan2(d - b, c - a) + Math.PI / 2;
+    x.beginPath(); x.moveTo(px_ - Math.cos(ang) * w / 2, py - Math.sin(ang) * w / 2); x.lineTo(px_ + Math.cos(ang) * w / 2, py + Math.sin(ang) * w / 2); x.stroke();
+  }
+}
+function horns(x, list) { x.fillStyle = DR.horn; for (const [a, b, c, d, w = 1.6] of list) { const ang = Math.atan2(d - b, c - a) + Math.PI / 2; x.beginPath(); x.moveTo(a - Math.cos(ang) * w, b - Math.sin(ang) * w); x.lineTo(c, d); x.lineTo(a + Math.cos(ang) * w, b + Math.sin(ang) * w); x.fill(); } }
 function dragon(x, dir, f) {
-  const ph = f === 0 ? 0 : (f / 8) * Math.PI * 2, step = Math.sin(ph), flap = f === 0 ? 0 : Math.sin(ph * 0.5 + 1) * 5;
-  const bob = f === 0 ? 0 : -Math.abs(Math.cos(ph)) * 1.2;
+  const ph = f === 0 ? 0 : (f / 8) * Math.PI * 2, step = Math.sin(ph), flap = f === 0 ? 0 : Math.sin(ph * 0.5 + 1) * 3;
+  const bob = f === 0 ? 0 : -Math.abs(Math.cos(ph)) * 1;
   if (dir === "left") { x.translate(64, 0); x.scale(-1, 1); }
   if (dir === "left" || dir === "right") {
-    // far wing behind everything, far legs, tail
-    wing(x, 30, 34, 44, 6, flap, -1);
-    drLeg(x, 18, 45, -step, true); drLeg(x, 40, 45, step, true);
-    x.strokeStyle = DR.body; x.lineWidth = 6; x.lineCap = "round";
-    x.beginPath(); x.moveTo(16, 42); x.quadraticCurveTo(6, 44, 4, 34); x.stroke();
-    x.lineWidth = 3; x.beginPath(); x.moveTo(4, 34); x.lineTo(3, 27); x.stroke(); x.lineCap = "butt";
-    x.fillStyle = DR.dark; x.beginPath(); x.moveTo(3, 22); x.lineTo(7, 28); x.lineTo(3, 30); x.lineTo(-1, 28); x.closePath(); x.fill();
+    // wings raised up and back; the far one peeks out behind
+    bigWing(x, [34, 36], [34, 6], [50, 3], [[46, 22], [40, 28], [36, 32]], flap, true);
+    bigWing(x, [30, 37], [22, 5], [4, 8], [[2, 26], [9, 31], [16, 34], [23, 36]], flap, false);
+    // tail along the ground, curling up at the tip
+    x.strokeStyle = DR.body; x.lineCap = "round"; x.lineWidth = 6;
+    x.beginPath(); x.moveTo(15, 52); x.quadraticCurveTo(4, 60, 3, 50); x.stroke();
+    x.lineWidth = 3.5; x.beginPath(); x.moveTo(3, 50); x.quadraticCurveTo(3, 45, 6, 43); x.stroke(); x.lineCap = "butt";
+    dSpikes(x, [[8, 57, 2], [4, 53, 2], [3, 48, 1.8]]);
+    dLeg(x, 17, 50, -step, true, 11); dLeg(x, 35, 50, step, true, 11);
     x.translate(0, bob);
-    // body, belly, back spikes
-    ell(x, DR.body, 29, 41, 16, 9);
-    x.fillStyle = DR.belly; x.beginPath(); x.ellipse(30, 45, 12, 4.5, 0, 0, Math.PI); x.fill();
-    x.strokeStyle = DR.plate; x.lineWidth = 1; for (let k = 21; k <= 39; k += 4) { x.beginPath(); x.moveTo(k, 45); x.lineTo(k, 49); x.stroke(); }
-    spikes(x, [[17, 34, 2.5], [23, 32], [29, 32], [35, 33]]);
-    // neck and head, snout pointing right
+    // crouched body: big haunch, belly, shoulder, with highlights
+    ell(x, DR.body, 29, 49, 14, 7); ell(x, DR.body, 20, 47, 10, 9); ell(x, DR.body, 38, 45, 8, 8);
+    ell(x, DR.light, 19, 44, 5, 4); ell(x, DR.hi, 18, 42.5, 2, 1.5); ell(x, DR.light, 39, 42, 4, 3.5); ell(x, DR.hi, 38, 40.5, 1.6, 1.3);
+    plates(x, [[24, 55], [34, 54], [42, 50]], 3.5);
+    dSpikes(x, [[14, 39], [20, 37], [26, 39]]);
+    // S-neck rising to a head held high, cream plates up the front of the neck
     x.strokeStyle = DR.body; x.lineWidth = 7; x.lineCap = "round";
-    x.beginPath(); x.moveTo(40, 38); x.quadraticCurveTo(47, 34, 49, 25); x.stroke(); x.lineCap = "butt";
-    x.strokeStyle = DR.belly; x.lineWidth = 2.5; x.beginPath(); x.moveTo(42, 42); x.quadraticCurveTo(50, 37, 52, 28); x.stroke();
-    spikes(x, [[42, 33, 2], [45, 29, 2]]);
-    ell(x, DR.body, 51, 22, 6.5, 5);
-    x.fillStyle = DR.body; x.beginPath(); x.moveTo(53, 18.5); x.lineTo(62, 21); x.lineTo(62, 24.5); x.lineTo(53, 26.5); x.closePath(); x.fill();
-    x.fillStyle = DR.dark; x.fillRect(54, 24.5, 8, 1.2); x.fillRect(60, 20.5, 1.5, 1.5);
-    x.fillStyle = DR.horn; x.beginPath(); x.moveTo(47, 19); x.lineTo(40, 13); x.lineTo(49, 17); x.fill();
-    x.beginPath(); x.moveTo(50, 17.5); x.lineTo(46, 11); x.lineTo(52, 16.5); x.fill();
-    x.fillStyle = DR.eye; x.fillRect(52, 20, 3, 2); x.fillStyle = "#000"; x.fillRect(53.5, 20, 1, 2);
+    x.beginPath(); x.moveTo(38, 42); x.bezierCurveTo(46, 36, 40, 26, 47, 17); x.stroke(); x.lineCap = "butt";
+    plates(x, [[43, 47], [46, 39], [44, 31], [48, 22]], 3);
+    dSpikes(x, [[38, 33, 2], [40, 26, 2], [43, 20, 1.8]]);
+    // head: skull, snout, open jaw, eye, three swept horns
+    ell(x, DR.body, 49, 14, 6, 5);
+    x.fillStyle = DR.body; x.beginPath(); x.moveTo(51, 10.5); x.lineTo(61, 14); x.lineTo(61, 17); x.lineTo(52, 18.5); x.closePath(); x.fill();
+    x.fillStyle = DR.light; x.fillRect(52, 11.5, 6, 1.5);
+    x.fillStyle = DR.shade; x.beginPath(); x.moveTo(51, 18); x.lineTo(60, 19.5); x.lineTo(59, 21.5); x.lineTo(50, 20.5); x.closePath(); x.fill(); // lower jaw
+    x.fillStyle = DR.deep; x.fillRect(53, 17.4, 6, 1.4); x.fillStyle = DR.horn; x.fillRect(55, 17.2, 1, 1.2); x.fillRect(58, 17.4, 1, 1.2); // mouth and fangs
+    x.fillStyle = DR.deep; x.fillRect(59.5, 14, 1.2, 1.2);
+    x.fillStyle = DR.eye; x.fillRect(50, 12, 3, 2); x.fillStyle = "#200"; x.fillRect(51.5, 12, 1, 2);
+    horns(x, [[46, 11, 37, 3, 1.8], [48, 10, 41, 1, 1.6], [45, 14, 37, 12, 1.4]]);
     x.translate(0, -bob);
-    // near legs, then near wing on top
-    drLeg(x, 22, 45, step, false); drLeg(x, 37, 45, -step, false);
-    x.translate(0, bob); wing(x, 28, 35, 14, 6, flap, 1); x.translate(0, -bob);
+    dLeg(x, 22, 51, step, false, 11); dLeg(x, 40, 50, -step, false, 12);
   } else {
     const front = dir === "down";
-    // low and wide: a crouching quadruped seen head-on (or from behind)
+    // wings raised on both sides
+    bigWing(x, [26, 38], [17, 9], [1, 17], [[2, 32], [8, 36], [15, 38], [21, 40]], flap, !front);
+    x.save(); x.translate(64, 0); x.scale(-1, 1);
+    bigWing(x, [26, 38], [17, 9], [1, 17], [[2, 32], [8, 36], [15, 38], [21, 40]], flap, !front);
+    x.restore();
+    // tail curling out to one side
+    x.strokeStyle = DR.body; x.lineCap = "round"; x.lineWidth = 5;
+    x.beginPath(); x.moveTo(40, 56); x.quadraticCurveTo(56, 62, 59, 53); x.stroke(); x.lineWidth = 3; x.beginPath(); x.moveTo(59, 53); x.lineTo(57, 48); x.stroke(); x.lineCap = "butt";
+    dSpikes(x, [[50, 59, 1.8], [57, 56, 1.8]]);
     x.translate(0, bob);
-    wing(x, 24, 40, 2, 20, flap, 1); wing(x, 40, 40, 62, 20, flap, -1);
-    x.translate(0, -bob);
-    if (!front) { // tail toward the viewer
-      x.strokeStyle = DR.body; x.lineWidth = 6; x.lineCap = "round"; x.beginPath(); x.moveTo(32, 52); x.quadraticCurveTo(33, 59, 41, 60); x.stroke(); x.lineCap = "butt";
-      x.fillStyle = DR.dark; x.beginPath(); x.moveTo(40, 57); x.lineTo(47, 60); x.lineTo(40, 63); x.closePath(); x.fill();
-    }
-    drLeg(x, 19, 49, step * 0.3, true); drLeg(x, 45, 49, -step * 0.3, true);
-    x.translate(0, bob);
-    ell(x, DR.body, 32, 47, 17, 8.5);
+    // haunches and chest
+    ell(x, DR.body, 21, 52, 8, 8); ell(x, DR.body, 43, 52, 8, 8); ell(x, DR.body, 32, 47, 12, 11);
+    ell(x, DR.light, 19, 49, 3.5, 3); ell(x, DR.light, 45, 49, 3.5, 3);
     if (front) {
-      ell(x, DR.belly, 32, 50, 6, 4);
-      x.strokeStyle = DR.plate; x.lineWidth = 1; for (const k of [48.5, 51]) { x.beginPath(); x.moveTo(27.5, k); x.lineTo(36.5, k); x.stroke(); }
-      // head low and forward, horns swept back
-      x.fillStyle = DR.body; x.fillRect(28, 37, 8, 7);
-      ell(x, DR.body, 32, 36, 7.5, 6);
-      x.fillStyle = DR.horn;
-      x.beginPath(); x.moveTo(26.5, 33); x.lineTo(20, 26); x.lineTo(28.5, 31); x.fill();
-      x.beginPath(); x.moveTo(37.5, 33); x.lineTo(44, 26); x.lineTo(35.5, 31); x.fill();
-      ell(x, DR.body, 32, 41, 5, 3.5);
-      x.fillStyle = DR.dark; x.fillRect(30, 41, 1.5, 1.5); x.fillRect(33, 41, 1.5, 1.5); x.fillRect(29, 43.5, 7, 1);
-      x.fillStyle = DR.eye; x.fillRect(27.5, 34, 3, 2.5); x.fillRect(34.5, 34, 3, 2.5);
-      x.fillStyle = "#000"; x.fillRect(28.5, 34, 1, 2.5); x.fillRect(35.5, 34, 1, 2.5);
-    } else {
-      spikes(x, [[25, 42, 2.5], [32, 40], [39, 42, 2.5]]);
-      // back of the head, past the shoulders
-      x.fillStyle = DR.body; x.fillRect(29, 34, 6, 6);
-      ell(x, DR.body, 32, 33, 6, 5);
-      x.fillStyle = DR.horn;
-      x.beginPath(); x.moveTo(27.5, 32); x.lineTo(22, 26); x.lineTo(29.5, 30); x.fill();
-      x.beginPath(); x.moveTo(36.5, 32); x.lineTo(42, 26); x.lineTo(34.5, 30); x.fill();
-      spikes(x, [[32, 30, 2]]);
+      ell(x, DR.light, 25, 42, 4, 4); ell(x, DR.light, 39, 42, 4, 4); ell(x, DR.hi, 24, 40.5, 1.6, 1.4); ell(x, DR.hi, 40, 40.5, 1.6, 1.4);
+      plates(x, [[32, 54], [32, 44], [32, 34], [32, 26]], 5);
+    } else dSpikes(x, [[32, 42], [32, 48, 2], [32, 54, 2]]);
+    // neck up to the head
+    if (!front) { x.fillStyle = DR.body; x.fillRect(28.5, 22, 7, 22); dSpikes(x, [[32, 26, 2], [32, 32, 2], [32, 37, 2]]); }
+    else { x.fillStyle = DR.body; x.fillRect(27, 22, 3, 22); x.fillRect(34, 22, 3, 22); }
+    ell(x, DR.body, 32, 18, 6.5, 5.5);
+    horns(x, [[27.5, 15, 19, 6, 1.8], [36.5, 15, 45, 6, 1.8], [29, 13, 25, 4, 1.4], [35, 13, 39, 4, 1.4]]);
+    if (front) {
+      ell(x, DR.body, 32, 23, 4.5, 3.5); x.fillStyle = DR.light; x.fillRect(30, 20, 4, 1.2);
+      x.fillStyle = DR.shade; x.fillRect(29, 25, 6, 2); x.fillStyle = DR.deep; x.fillRect(30, 25.3, 4, 1);
+      x.fillStyle = DR.horn; x.fillRect(30, 25.2, 1, 1); x.fillRect(33, 25.2, 1, 1);
+      x.fillStyle = DR.deep; x.fillRect(30.5, 22, 1, 1); x.fillRect(32.5, 22, 1, 1);
+      x.fillStyle = DR.eye; x.fillRect(27.5, 16, 3, 2); x.fillRect(33.5, 16, 3, 2);
+      x.fillStyle = "#200"; x.fillRect(28.5, 16, 1, 2); x.fillRect(34.5, 16, 1, 2);
     }
     x.translate(0, -bob);
-    drLeg(x, 23, 50, step, false); drLeg(x, 41, 50, -step, false);
+    dLeg(x, 26, 50, step, false, 11); dLeg(x, 38, 50, -step, false, 11);
   }
 }
 
