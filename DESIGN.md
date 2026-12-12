@@ -14,7 +14,8 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
   - recruit (a benched roster hero first, else a temporary wanderer; party max 6);
   - a relic (max 6 kinds, 5 ranks each).
 - Elites every 75s and bosses drop chests (1 to 3 free upgrades plus gold). Each chapter has a mid-boss at 5:00 and a final boss at 10:00 that arrives with a ring of escorts. Killing the final boss clears the chapter.
-- Monster HP scales +25% per minute, times the chapter's `diff`. The cap is 300 on screen; far monsters are recycled.
+- Monster HP scales +30% per minute plus a curve from minute 4 that levels off at 8:00 (`hpScale`), times the chapter's `diff`, times +3% per average hero level of the party (regular monsters only, not bosses). The cap is 300 on screen; far monsters are recycled.
+- From minute 4, every 60s a ring of monsters spawns around the party, so standing still stops working.
 
 ## The campaign (`CHAPTERS` in content.js)
 Five chapters around Longsaddle, the family's hometown. Each has its own wave table, bosses, ground filter and tint, decorations, and an intro and outro card (funny, a bit dark).
@@ -25,7 +26,7 @@ Five chapters around Longsaddle, the family's hometown. Each has its own wave ta
 | 2 | The Harpell Incident | Cousin Bidderdoo (a minotaur, this week) | The Harpell Flesh Golem |
 | 3 | Bog Trolls of the Evermoors | Old Mother Mudgut (regenerates) | The Bog King (regenerates) |
 | 4 | Night at the Hanging Tree | The Hangman | The Vampire Lord |
-| 5 | Wyrm's End | High Priest of the Wyrm | Scorchgullet the Red (dragon, fire breath) |
+| 5 | Wyrm's End | High Priest of the Wyrm | Scorchgullet the Red (four-legged dragon drawn in `critters.js`, fire breath) |
 
 - Dragon breath: every 4.5–6s within 300px, a red cone shows on the ground for 1s, then hits every hero inside it.
 - Progress is per player: clearing chapter N unlocks N+1; cleared chapters can be replayed. Later chapters pay +15% per chapter; replaying a cleared chapter pays 80% of the win bonus.

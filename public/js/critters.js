@@ -184,7 +184,104 @@ function cube(x, dir, f) {
   x.fillStyle = "rgba(255,255,255,0.7)"; x.fillRect(L + 3, T + 4, 2, 9); x.fillRect(L + 3, T + 15, 2, 2);
 }
 
-const ART = { owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }] };
+// ---- Scorchgullet the Red: a four-legged dragon. Bat wings that flap as it walks, horns, back spikes,
+// pale belly plates, a spade-tipped tail. Drawn at 64px; the game scales it up as a boss.
+const DR = { body: "#b0261a", dark: "#6e1210", deep: "#4a0c0c", belly: "#e8a058", plate: "#c9823e", wing: "#7e1a14", wingLit: "#a83224",
+  horn: "#efe2c4", eye: "#ffd23a", claw: "#2a1414" };
+function wing(x, rootX, rootY, tipX, tipY, flap, mirror = 1) {
+  // a bat wing: arm bone out to the tip, membrane scalloped back to the body
+  const ty = tipY + flap, mx = (rootX + tipX) / 2;
+  x.fillStyle = DR.wing;
+  x.beginPath(); x.moveTo(rootX, rootY); x.lineTo(tipX, ty);
+  x.quadraticCurveTo(tipX - 3 * mirror, ty + 9, mx + 2 * mirror, rootY + 2);
+  x.quadraticCurveTo(mx - 3 * mirror, rootY + 6, rootX - 4 * mirror, rootY + 5); x.closePath(); x.fill();
+  x.strokeStyle = DR.deep; x.lineWidth = 1.4;
+  x.beginPath(); x.moveTo(rootX, rootY); x.lineTo(tipX, ty); x.stroke();
+  x.strokeStyle = DR.wingLit; x.lineWidth = 1;
+  for (const k of [0.45, 0.75]) { x.beginPath(); x.moveTo(rootX + (tipX - rootX) * k, rootY + (ty - rootY) * k); x.lineTo(mx + (tipX - mx) * (k - 0.3), rootY + 4 + k * 3); x.stroke(); }
+}
+function spikes(x, pts) { x.fillStyle = DR.dark; for (const [a, b, s = 3] of pts) { x.beginPath(); x.moveTo(a - s, b + 1); x.lineTo(a, b - s - 1); x.lineTo(a + s, b + 1); x.fill(); } }
+function drLeg(x, lx, top, o, far) {
+  x.save(); x.translate(lx, top); x.rotate(o * 0.4);
+  x.fillStyle = far ? DR.dark : DR.body; x.beginPath(); x.roundRect(-3.5, 0, 7, 13, 3); x.fill();
+  x.fillStyle = DR.claw; x.fillRect(-1, 12, 6, 2.5);
+  x.restore();
+}
+function dragon(x, dir, f) {
+  const ph = f === 0 ? 0 : (f / 8) * Math.PI * 2, step = Math.sin(ph), flap = f === 0 ? 0 : Math.sin(ph * 0.5 + 1) * 5;
+  const bob = f === 0 ? 0 : -Math.abs(Math.cos(ph)) * 1.2;
+  if (dir === "left") { x.translate(64, 0); x.scale(-1, 1); }
+  if (dir === "left" || dir === "right") {
+    // far wing behind everything, far legs, tail
+    wing(x, 30, 34, 44, 6, flap, -1);
+    drLeg(x, 18, 45, -step, true); drLeg(x, 40, 45, step, true);
+    x.strokeStyle = DR.body; x.lineWidth = 6; x.lineCap = "round";
+    x.beginPath(); x.moveTo(16, 42); x.quadraticCurveTo(6, 44, 4, 34); x.stroke();
+    x.lineWidth = 3; x.beginPath(); x.moveTo(4, 34); x.lineTo(3, 27); x.stroke(); x.lineCap = "butt";
+    x.fillStyle = DR.dark; x.beginPath(); x.moveTo(3, 22); x.lineTo(7, 28); x.lineTo(3, 30); x.lineTo(-1, 28); x.closePath(); x.fill();
+    x.translate(0, bob);
+    // body, belly, back spikes
+    ell(x, DR.body, 29, 41, 16, 9);
+    x.fillStyle = DR.belly; x.beginPath(); x.ellipse(30, 45, 12, 4.5, 0, 0, Math.PI); x.fill();
+    x.strokeStyle = DR.plate; x.lineWidth = 1; for (let k = 21; k <= 39; k += 4) { x.beginPath(); x.moveTo(k, 45); x.lineTo(k, 49); x.stroke(); }
+    spikes(x, [[17, 34, 2.5], [23, 32], [29, 32], [35, 33]]);
+    // neck and head, snout pointing right
+    x.strokeStyle = DR.body; x.lineWidth = 7; x.lineCap = "round";
+    x.beginPath(); x.moveTo(40, 38); x.quadraticCurveTo(47, 34, 49, 25); x.stroke(); x.lineCap = "butt";
+    x.strokeStyle = DR.belly; x.lineWidth = 2.5; x.beginPath(); x.moveTo(42, 42); x.quadraticCurveTo(50, 37, 52, 28); x.stroke();
+    spikes(x, [[42, 33, 2], [45, 29, 2]]);
+    ell(x, DR.body, 51, 22, 6.5, 5);
+    x.fillStyle = DR.body; x.beginPath(); x.moveTo(53, 18.5); x.lineTo(62, 21); x.lineTo(62, 24.5); x.lineTo(53, 26.5); x.closePath(); x.fill();
+    x.fillStyle = DR.dark; x.fillRect(54, 24.5, 8, 1.2); x.fillRect(60, 20.5, 1.5, 1.5);
+    x.fillStyle = DR.horn; x.beginPath(); x.moveTo(47, 19); x.lineTo(40, 13); x.lineTo(49, 17); x.fill();
+    x.beginPath(); x.moveTo(50, 17.5); x.lineTo(46, 11); x.lineTo(52, 16.5); x.fill();
+    x.fillStyle = DR.eye; x.fillRect(52, 20, 3, 2); x.fillStyle = "#000"; x.fillRect(53.5, 20, 1, 2);
+    x.translate(0, -bob);
+    // near legs, then near wing on top
+    drLeg(x, 22, 45, step, false); drLeg(x, 37, 45, -step, false);
+    x.translate(0, bob); wing(x, 28, 35, 14, 6, flap, 1); x.translate(0, -bob);
+  } else {
+    const front = dir === "down";
+    // low and wide: a crouching quadruped seen head-on (or from behind)
+    x.translate(0, bob);
+    wing(x, 24, 40, 2, 20, flap, 1); wing(x, 40, 40, 62, 20, flap, -1);
+    x.translate(0, -bob);
+    if (!front) { // tail toward the viewer
+      x.strokeStyle = DR.body; x.lineWidth = 6; x.lineCap = "round"; x.beginPath(); x.moveTo(32, 52); x.quadraticCurveTo(33, 59, 41, 60); x.stroke(); x.lineCap = "butt";
+      x.fillStyle = DR.dark; x.beginPath(); x.moveTo(40, 57); x.lineTo(47, 60); x.lineTo(40, 63); x.closePath(); x.fill();
+    }
+    drLeg(x, 19, 49, step * 0.3, true); drLeg(x, 45, 49, -step * 0.3, true);
+    x.translate(0, bob);
+    ell(x, DR.body, 32, 47, 17, 8.5);
+    if (front) {
+      ell(x, DR.belly, 32, 50, 6, 4);
+      x.strokeStyle = DR.plate; x.lineWidth = 1; for (const k of [48.5, 51]) { x.beginPath(); x.moveTo(27.5, k); x.lineTo(36.5, k); x.stroke(); }
+      // head low and forward, horns swept back
+      x.fillStyle = DR.body; x.fillRect(28, 37, 8, 7);
+      ell(x, DR.body, 32, 36, 7.5, 6);
+      x.fillStyle = DR.horn;
+      x.beginPath(); x.moveTo(26.5, 33); x.lineTo(20, 26); x.lineTo(28.5, 31); x.fill();
+      x.beginPath(); x.moveTo(37.5, 33); x.lineTo(44, 26); x.lineTo(35.5, 31); x.fill();
+      ell(x, DR.body, 32, 41, 5, 3.5);
+      x.fillStyle = DR.dark; x.fillRect(30, 41, 1.5, 1.5); x.fillRect(33, 41, 1.5, 1.5); x.fillRect(29, 43.5, 7, 1);
+      x.fillStyle = DR.eye; x.fillRect(27.5, 34, 3, 2.5); x.fillRect(34.5, 34, 3, 2.5);
+      x.fillStyle = "#000"; x.fillRect(28.5, 34, 1, 2.5); x.fillRect(35.5, 34, 1, 2.5);
+    } else {
+      spikes(x, [[25, 42, 2.5], [32, 40], [39, 42, 2.5]]);
+      // back of the head, past the shoulders
+      x.fillStyle = DR.body; x.fillRect(29, 34, 6, 6);
+      ell(x, DR.body, 32, 33, 6, 5);
+      x.fillStyle = DR.horn;
+      x.beginPath(); x.moveTo(27.5, 32); x.lineTo(22, 26); x.lineTo(29.5, 30); x.fill();
+      x.beginPath(); x.moveTo(36.5, 32); x.lineTo(42, 26); x.lineTo(34.5, 30); x.fill();
+      spikes(x, [[32, 30, 2]]);
+    }
+    x.translate(0, -bob);
+    drLeg(x, 23, 50, step, false); drLeg(x, 41, 50, -step, false);
+  }
+}
+
+const ART = { owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }], dragon: [dragon, 2.3, true] };
 export function critterSheet(kind) {
   if (!cache.has(kind)) { const [fn, scale, native, line] = ART[kind]; cache.set(kind, Promise.resolve(sheetFrom(fn, scale, native, line))); }
   return cache.get(kind);

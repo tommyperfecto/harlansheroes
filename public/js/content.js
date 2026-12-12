@@ -125,7 +125,7 @@ export const MONSTERS = {
   bogking:  { name: "The Bog King", hp: 5200, speed: 46, dmg: 30, xp: 300, scale: 2.0, boss: true, final: true, regen: 0.005, layers: [L("body", { body: "dark_green" }), L("head_troll", { body: "dark_green" }), L("pants", { cloth: "forest" }), L("belt_leather"), L("cape", { cloth: "forest" }), L("mace")] },
   hangman:  { name: "The Hangman", hp: 2400, speed: 66, dmg: 24, xp: 160, scale: 1.7, boss: true, layers: [L("body_skeleton"), L("head_skeleton"), L("hood", { cloth: "black" }), L("cape", { cloth: "black" }), L("tool_axe")] },
   priest:   { name: "High Priest of the Wyrm", hp: 2800, speed: 58, dmg: 26, xp: 180, scale: 1.6, boss: true, layers: [L("body", { body: "dark_green" }), L("head_orc_m", { body: "dark_green" }), L("pants", { cloth: "red" }), L("cape", { cloth: "red" }), L("hood", { cloth: "red" }), L("crystal")] },
-  dragon:   { name: "Scorchgullet the Red", hp: 7500, speed: 60, dmg: 28, xp: 600, scale: 2.6, boss: true, final: true, breath: true, layers: [L("body", { body: "red" }), L("head_lizard_m", { body: "red" }), L("wings_dragon", { body: "red" }), L("tail_lizard", { body: "red" })] },
+  dragon:   { name: "Scorchgullet the Red", hp: 7500, speed: 60, dmg: 28, xp: 600, scale: 2.3, boss: true, final: true, breath: true, critter: "dragon", layers: [] },
   vlord:    { name: "The Vampire Lord", hp: 6000, speed: 70, dmg: 30, xp: 400, scale: 1.8, boss: true, final: true, layers: [L("body", { body: "porcelain" }), L("head_vampire", { body: "porcelain" }), L("wings_bat"), L("cape", { cloth: "maroon" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "black" }), L("amulet_star")] },
 };
 // Spawn table by minute: [monster, weight]. Elites appear every 75s, bosses at fixed times.
@@ -143,7 +143,8 @@ export const WAVES = [
 ];
 export const BOSSES = [{ at: 300, id: "minotaur" }, { at: 600, id: "vlord" }];
 export const spawnRate = (t) => 1.4 + t / 36;         // monsters per second
-export const hpScale = (t) => 1 + (t / 60) * 0.3;
+// Monster HP: +30% per minute, plus a curve from minute 4 so the late run keeps up with a strong build. Levels off at 8:00.
+export const hpScale = (t) => { const m = Math.min(8, t / 60); return 1 + m * 0.3 + 0.1 * Math.max(0, m - 4) ** 2; };
 export const maxMonsters = 300;
 export const xpForLevel = (lvl) => Math.round(5 + lvl * 4 + lvl * lvl * 0.45); // in-run levels
 

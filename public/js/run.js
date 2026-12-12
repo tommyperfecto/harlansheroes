@@ -76,7 +76,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   await loadTiles();
   const monsterSheets = {};
   const used = new Set([...WAVES.flat().map((w) => w[0]), ...BOSSES.flatMap((b) => [b.id, b.escort].filter(Boolean))]);
-  await Promise.all(Object.entries(MONSTERS).filter(([id]) => used.has(id)).map(async ([id, m]) => { monsterSheets[id] = await buildSpec({ layers: m.layers, scale: m.scale }); }));
+  await Promise.all(Object.entries(MONSTERS).filter(([id]) => used.has(id)).map(async ([id, m]) => { monsterSheets[id] = m.critter ? await critterSheet(m.critter, m.scale) : await buildSpec({ layers: m.layers, scale: m.scale }); }));
   overlay.classList.add("hidden");
 
   // ---------- state ----------
@@ -84,7 +84,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     t: 0, kills: 0, gold: 0, xpTotal: 0, level: 1, xp: 0, xpNeed: xpForLevel(1), hp: 0, maxHp: 0,
     relics: {}, rerolls: up.reroll || 0, revives: up.revival || 0, paused: false, over: false, victory: false,
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
-    nextSpawn: 0, nextElite: 75, formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1, lordDead: false,
+    nextSpawn: 0, nextElite: 75, nextRing: 240, formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1, lordDead: false,
   };
   const bench2 = bench.slice();
   const mods = () => {
@@ -233,11 +233,13 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   // ---------- enemies ----------
   function spawn(id, opts = {}) {
     const def = MONSTERS[id], lead = leader();
-    const a = opts.angle ?? rnd(Math.PI * 2), R = viewR() + 30;
-    const hpM = (def.boss ? 1.5 + S.members.length * 0.25 : hpScale(S.t) * (opts.elite ? 9 : 1)) * CH.diff;
+    const a = opts.angle ?? rnd(Math.PI * 2), R = opts.radius ?? viewR() + 30;
+    // Veteran parties face tougher regular monsters (+3% per average hero level), so a leveled party can't just stand still.
+    const vet = def.boss ? 1 : 1 + 0.03 * (S.members.reduce((a, m) => a + m.level, 0) / S.members.length - 1);
+    const hpM = (def.boss ? 1.5 + S.members.length * 0.25 : hpScale(S.t) * (opts.elite ? 9 : 1)) * CH.diff * vet;
     const e = {
       id, def, x: lead.x + Math.cos(a) * R, y: lead.y + Math.sin(a) * R, hp: def.hp * hpM, maxHp: def.hp * hpM,
-      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + S.t / 600) * (opts.elite ? 1.5 : 1) * (0.5 + CH.diff / 2), breathT: 4,
+      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + S.t / 420) * (opts.elite ? 1.5 : 1) * (0.5 + CH.diff / 2), breathT: 4,
       r: 11 * def.scale * (opts.elite ? 1.3 : 1), sheet: monsterSheets[id], zoom: opts.elite ? 1.3 : 1, elite: !!opts.elite, boss: !!def.boss,
       kx: 0, ky: 0, slow: 0, stun: 0, flash: 0, frame: rnd(8), dir: "down", hitAt: new Map(), touch: 0,
     };
@@ -659,6 +661,13 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       S.nextSpawn -= dt * spawnRate(S.t) * (CH.spawn || 1);
       const live = S.enemies.length;
       while (S.nextSpawn <= 0) { S.nextSpawn += 1; if (live < maxMonsters) spawn(rollWave(S.t)); }
+      // From minute 4, the horde surrounds the party every minute: no parking in one spot.
+      if (S.t >= S.nextRing && S.t < RUN_SECONDS - 10) {
+        S.nextRing += 60;
+        const n = Math.round(14 + S.t / 20 + CH.id * 2), R0 = viewR() * 0.8, a0 = rnd(6);
+        for (let i = 0; i < n; i++) spawn(rollWave(S.t), { angle: a0 + (i / n) * Math.PI * 2, radius: R0 });
+        S.banner = { text: "⚠️ They're surrounding you!", t: 2 };
+      }
       if (S.t >= S.nextElite && S.t < RUN_SECONDS) { S.nextElite += 75; spawn(rollWave(S.t), { elite: true }); S.banner = { text: "An elite approaches!", t: 2 }; }
       const b = BOSSES[S.bossIdx];
       if (b && S.t >= b.at) { S.bossIdx++; spawn(b.id); S.banner = { text: `${MONSTERS[b.id].name} has arrived!`, t: 3 }; S.shake = 0.5; if (b.escort) for (let i = 0; i < 24; i++) spawn(b.escort, { angle: (i / 24) * Math.PI * 2 }); }
@@ -674,7 +683,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       if (e.def.regen && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.def.regen * dt);
       if (e.def.breath && (e.breathT -= dt) <= 0 && d < 300) {
         e.breathT = rnd(4.5, 6);
-        S.fx.push({ kind: "breath", x: e.x, y: e.y - 10, a: Math.atan2(dy, dx), len: 270, arc: 0.6, t: 1.6, max: 1.6, warn: 1.0, dmg: e.dmg * 1.3, struck: false });
+        const ba = Math.atan2(dy, dx); // starts at the dragon's head end, not its feet
+        S.fx.push({ kind: "breath", x: e.x + Math.cos(ba) * 50, y: e.y - 10 + Math.sin(ba) * 25, a: ba, len: 250, arc: 0.6, t: 1.6, max: 1.6, warn: 1.0, dmg: e.dmg * 1.3, struck: false });
         S.banner = { text: "🔥 Scorchgullet breathes deep… MOVE!", t: 1.2 };
       }
       if (d > R * 2.2 && !e.boss) { const a = Math.atan2(lead.y - e.y, lead.x - e.x) + rnd(-0.5, 0.5); e.x = lead.x + Math.cos(a) * (R + 20); e.y = lead.y + Math.sin(a) * (R + 20); continue; }
