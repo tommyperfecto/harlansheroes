@@ -4,7 +4,7 @@ import { loadTiles, tileImg, drawProp } from "./map.js";
 import { HERITAGES, HAIR, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, cleanLook } from "./looks.js";
 import {
   CLASS_KIT, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, WAVES, BOSSES, RUN_SECONDS,
-  MAX_PARTY, spawnRate, hpScale, maxMonsters, xpForLevel, heroBonus,
+  MAX_PARTY, POWERS, spawnRate, hpScale, maxMonsters, xpForLevel, heroBonus,
 } from "./content.js";
 
 const SPACING = 24;
@@ -63,6 +63,7 @@ function hashf(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 21474
 export async function startRun({ root, party, bench = [], up = {}, formation = "wedge" }) {
   root.innerHTML = `<canvas class="run-canvas"></canvas>
     <div class="run-top"><button class="btn small run-form" aria-label="Change formation"></button><button class="btn small run-pause" aria-label="Pause">⏸</button></div>
+    <div class="powers"></div>
     <div class="run-overlay hidden"></div>`;
   const canvas = root.querySelector("canvas"), ctx = canvas.getContext("2d");
   const overlay = root.querySelector(".run-overlay");
@@ -137,12 +138,13 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     const m = {
       uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, level: h.level || 1, atk: CLASS_KIT[cls].atk,
       alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (S.members.length ? up.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: await buildSheet(look),
-      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0,
+      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: POWERS[cls].cd * 0.5, guardUntil: 0, rageUntil: 0,
     };
     const lead = S.members.length ? leader() : null;
     if (lead) { m.x = lead.x; m.y = lead.y; }
     S.members.push(m);
     recomputeHp();
+    buildPowerBar();
     return m;
   }
   for (const h of party) await addMember(h);
@@ -157,6 +159,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) { e.preventDefault(); e.type === "keydown" ? keys.add(k) : keys.delete(k); }
     if (e.type === "keydown" && (k === "escape" || k === "p")) togglePause();
     if (e.type === "keydown" && k === "f" && !S.paused) nextFormation();
+    if (e.type === "keydown" && /^[1-6]$/.test(k) && S.members[+k - 1]) usePower(S.members[+k - 1]);
   };
   window.addEventListener("keydown", onKey); window.addEventListener("keyup", onKey);
   canvas.addEventListener("pointerdown", (e) => { if (joy.on) return; joy.on = true; joy.id = e.pointerId; joy.sx = joy.x = e.clientX; joy.sy = joy.y = e.clientY; canvas.setPointerCapture(e.pointerId); });
@@ -224,7 +227,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       id, def, x: lead.x + Math.cos(a) * R, y: lead.y + Math.sin(a) * R, hp: def.hp * hpM, maxHp: def.hp * hpM,
       speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * (1 + S.t / 900) * (opts.elite ? 1.5 : 1),
       r: 11 * def.scale * (opts.elite ? 1.3 : 1), sheet: monsterSheets[id], zoom: opts.elite ? 1.3 : 1, elite: !!opts.elite, boss: !!def.boss,
-      kx: 0, ky: 0, slow: 0, flash: 0, frame: rnd(8), dir: "down", hitAt: new Map(), touch: 0,
+      kx: 0, ky: 0, slow: 0, stun: 0, flash: 0, frame: rnd(8), dir: "down", hitAt: new Map(), touch: 0,
     };
     S.enemies.push(e);
     return e;
@@ -237,7 +240,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     amt = Math.max(1, Math.round(amt * rnd(0.9, 1.1)));
     e.hp -= amt; e.flash = 0.1;
     if (opts.kx) { const res = e.boss ? 0.08 : e.elite ? 0.4 : 1; e.kx += opts.kx * res; e.ky += opts.ky * res; }
-    if (opts.slow) e.slow = Math.max(e.slow, opts.slow);
+    if (opts.slow) { e.slow = Math.max(e.slow, opts.slow); e.slowK = opts.slowK || 0.5; }
+    if (opts.stun && !e.boss) e.stun = Math.max(e.stun || 0, opts.stun);
     if (S.nums.length < 70) S.nums.push({ x: e.x + rnd(-6, 6), y: e.y - 30 * e.def.scale, v: amt, t: 0.7, big: amt >= 40 });
     if (e.hp <= 0) kill(e);
   }
@@ -265,7 +269,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   // ---------- attacks ----------
   function stats(m) {
     const s = attackStats(m.atk, m.alvl);
-    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg);
+    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1);
     if (s.area) s.area *= M.area;
     s.cd *= M.cd;
     if (PROJECTILE_ATKS.has(m.atk) && s.count) s.count += M.proj;
@@ -349,6 +353,74 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       case "wave":
         S.fx.push({ kind: "wave", x: cx, y: cy, r: s.area, t: 0.4, max: 0.4, dmg: s.dmg, knock: s.knock, hit: new Set() });
         break;
+    }
+  }
+
+  // ---------- class powers ----------
+  function powerDmg(m, base) { return base * M.dmg * (1 + heroBonus(m.level).dmg) * (1 + 0.15 * (m.alvl - 1)); }
+  function crowdCenter(m, r) {
+    let best = null, bn = -1;
+    for (const e of S.enemies) { if (e.dead || (e.x - m.x) ** 2 + (e.y - m.y) ** 2 > 320 * 320) continue; let n = 0; near(e.x, e.y, r, () => n++); if (n > bn) { bn = n; best = e; } }
+    return best;
+  }
+  function usePower(m) {
+    if (m.down || m.pcd > 0 || S.paused || S.over) return;
+    const P = POWERS[m.cls], cx = m.x, cy = m.y - 14;
+    switch (m.cls) {
+      case "fighter": m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.6); m.guardUntil = S.t + 6; S.fx.push({ kind: "heal", x: m.x, y: m.y, t: 0.8, max: 0.8 }); break;
+      case "barbarian": m.rageUntil = S.t + 8; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 60, color: "#ff5a3c", t: 0.5, max: 0.5 }); break;
+      case "paladin": {
+        const t = S.members.slice().sort((a, b) => (a.down ? -1 : a.hp / a.maxHp) - (b.down ? -1 : b.hp / b.maxHp))[0];
+        if (t.down) { t.down = false; t.downT = 0; } t.hp = t.maxHp; S.fx.push({ kind: "heal", x: t.x, y: t.y, t: 1, max: 1 }); break;
+      }
+      case "cleric": for (const q of S.members) { if (q.down) { q.down = false; q.downT = 0; q.hp = 0; } q.hp = Math.min(q.maxHp, q.hp + q.maxHp * 0.35); S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 1, max: 1 }); } break;
+      case "wizard": {
+        const e = crowdCenter(m, 90); const x = e ? e.x : cx + m.fx * 120, y = e ? e.y : cy + m.fy * 120;
+        S.fx.push({ kind: "boom", x, y, r: 115 * M.area, t: 0.5, max: 0.5 }); S.shake = 0.3;
+        near(x, y, 115 * M.area, (q) => { const a = Math.atan2(q.y - y, q.x - x); damage(q, powerDmg(m, 90), { kx: Math.cos(a) * 200, ky: Math.sin(a) * 200 }); });
+        break;
+      }
+      case "sorcerer": {
+        let from = { x: cx, y: cy }, hit = new Set(), pts = [[cx, cy]];
+        for (let i = 0; i < 14; i++) { const e = nearest(from.x, from.y, i ? 140 : 320, hit); if (!e) break; hit.add(e); pts.push([e.x, e.y - 14]); damage(e, powerDmg(m, 55), { stun: 0.4 }); from = e; }
+        S.fx.push({ kind: "bolt", pts, t: 0.35, max: 0.35 }); break;
+      }
+      case "warlock": S.zones.push({ x: m.x, y: m.y, r: 95 * M.area, t: 6, tick: 0, tickEvery: 0.5, dmg: powerDmg(m, 9), slowFor: 0.6, slowK: 0.25, color: "#120818", edge: "#7b3fb0", dark: true }); break;
+      case "ranger": {
+        const pool = S.enemies.filter((e) => !e.dead && (e.x - cx) ** 2 + (e.y - cy) ** 2 < 300 * 300).sort(() => Math.random() - 0.5).slice(0, 20);
+        pool.forEach((e, i) => S.fx.push({ kind: "flame", x: e.x, y: e.y, r: 22, t: 0.45 + i * 0.03, max: 0.45 + i * 0.03, dmg: powerDmg(m, 45), struck: false }));
+        break;
+      }
+      case "rogue": S.dashUntil = S.t + 2; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 50, color: "#cfd8e8", t: 0.4, max: 0.4 }); break;
+      case "monk": near(cx, cy, 100 * M.area, (e) => damage(e, powerDmg(m, 25), { stun: 3 })); S.fx.push({ kind: "wave", x: cx, y: cy, r: 100 * M.area, t: 0.3, max: 0.3, dmg: 0, knock: 0, hit: new Set() }); break;
+      case "druid": S.zones.push({ x: m.x, y: m.y, r: 150 * M.area, t: 4, tick: 0, tickEvery: 0.5, dmg: powerDmg(m, 6), stun: 0.6 }); break;
+      case "bard": S.inspireUntil = S.t + 8; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 70, color: "#ffd84a", t: 0.6, max: 0.6 }); break;
+    }
+    m.pcd = P.cd * Math.sqrt(M.cd);
+    S.banner = { text: `${P.icon} ${m.name}: ${P.name}!`, t: 1.4 };
+    syncPowerBar(true);
+  }
+  // DOM bar of hero buttons: portrait, health, power cooldown.
+  function buildPowerBar() {
+    const bar_ = root.querySelector(".powers"); bar_.innerHTML = "";
+    S.members.forEach((m, i) => {
+      const b = document.createElement("button"); b.className = "pw"; b.title = `${POWERS[m.cls].name}: ${POWERS[m.cls].desc}`;
+      b.innerHTML = `<canvas width="44" height="44"></canvas><span class="pi">${POWERS[m.cls].icon}</span><span class="pk">${i + 1}</span><i class="hpb"><b></b></i><span class="cool"></span>`;
+      const c = b.querySelector("canvas").getContext("2d"); c.imageSmoothingEnabled = false; drawFrame(c, m.sheet, "down", 0, 22, 70, 1.4 / (m.sheet.scale || 1));
+      b.onpointerdown = (e) => { e.stopPropagation(); e.preventDefault(); usePower(m); };
+      m.btn = b; bar_.append(b);
+    });
+    syncPowerBar(true);
+  }
+  var lastSync = -1;
+  function syncPowerBar(force) {
+    if (!force && S.t - lastSync < 0.1) return; lastSync = S.t;
+    for (const m of S.members) {
+      if (!m.btn) continue;
+      const P = POWERS[m.cls], k = m.down ? 1 : m.pcd / (P.cd * Math.sqrt(M.cd));
+      m.btn.style.setProperty("--p", k.toFixed(3));
+      m.btn.classList.toggle("ready", !m.down && m.pcd <= 0); m.btn.classList.toggle("down", m.down);
+      m.btn.querySelector(".hpb b").style.width = (m.down ? 0 : (100 * m.hp) / m.maxHp).toFixed(0) + "%";
     }
   }
 
@@ -469,7 +541,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     // movement and the formation
     const [ix, iy] = inputVec();
     if (ix || iy) {
-      lead.x += ix * M.speed * dt; lead.y += iy * M.speed * dt;
+      const spd = M.speed * (S.dashUntil > S.t ? 2 : 1);
+      lead.x += ix * spd * dt; lead.y += iy * spd * dt;
       const d = Math.hypot(ix, iy); lead.fx = ix / d; lead.fy = iy / d;
       const last = S.trail[0];
       if (!last || Math.hypot(last.x - lead.x, last.y - lead.y) > 3) S.trail.unshift({ x: lead.x, y: lead.y });
@@ -498,7 +571,10 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       m.dir = Math.abs(m.fx) > Math.abs(m.fy) ? (m.fx > 0 ? "right" : "left") : (m.fy > 0 ? "down" : "up");
       m.frame = m.moving ? (m.frame + dt * 10) % 8 : 0;
       // attacks
-      m.cd -= dt;
+      m.cd -= dt * (S.inspireUntil > S.t ? 1.5 : 1);
+      m.pcd = Math.max(0, m.pcd - dt);
+      if (m.rageUntil > S.t && m.atk === "axes") m.orbit = Math.max(m.orbit, 0.2);
+      if (S.bot && m.pcd <= 0 && S.enemies.some((e) => (e.x - m.x) ** 2 + (e.y - m.y) ** 2 < 120 * 120)) usePower(m);
       if (m.cd <= 0) fire(m);
       if (m.orbit > 0) {
         m.orbit -= dt; m.orbitA += dt * 4.2;
@@ -531,7 +607,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       for (const m of S.members) { if (m.down) continue; const d = (m.x - e.x) ** 2 + (m.y - e.y) ** 2; if (d < bd) { bd = d; tgt = m; } }
       const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.sqrt(bd) || 1;
       if (d > R * 2.2 && !e.boss) { const a = Math.atan2(lead.y - e.y, lead.x - e.x) + rnd(-0.5, 0.5); e.x = lead.x + Math.cos(a) * (R + 20); e.y = lead.y + Math.sin(a) * (R + 20); continue; }
-      const sp = e.speed * (e.slow > 0 ? 0.5 : 1);
+      e.stun -= dt;
+      const sp = e.stun > 0 ? 0 : e.speed * (e.slow > 0 ? (e.slowK || 0.5) : 1);
       let vx = (dx / d) * sp, vy = (dy / d) * sp;
       // separation
       let sx = 0, sy = 0, n = 0;
@@ -546,7 +623,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         e.touch = 1.0;
         const dmg = Math.max(1, e.dmg - M.armor);
         if (!e.boss) { e.kx -= (dx / d) * 140; e.ky -= (dy / d) * 140; }
-        tgt.hp -= dmg; tgt.hurt = 0.2; if (tgt === lead) S.hurt = 0.25;
+        if (S.dashUntil > S.t) continue;
+        tgt.hp -= dmg * (tgt.guardUntil > S.t || tgt.rageUntil > S.t ? 0.5 : 1); tgt.hurt = 0.2; if (tgt === lead) S.hurt = 0.25;
         if (tgt.hp <= 0) { knockDown(tgt); if (S.over) return; }
       }
     }
@@ -581,7 +659,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     S.fx = S.fx.filter((f) => f.t > 0);
     for (const z of S.zones) {
       z.t -= dt; z.tick -= dt;
-      if (z.tick <= 0) { z.tick = z.tickEvery; near(z.x, z.y, z.r, (e) => damage(e, z.dmg, { slow: 0.6 })); }
+      if (z.tick <= 0) { z.tick = z.tickEvery; near(z.x, z.y, z.r, (e) => damage(e, z.dmg, { slow: z.slowFor || 0.6, slowK: z.slowK, stun: z.stun })); }
     }
     S.zones = S.zones.filter((z) => z.t > 0);
     S.enemies = S.enemies.filter((e) => !e.dead);
@@ -653,7 +731,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       drawProp(ctx, DECO[Math.floor(hashf(gx, gy, 5) * DECO.length)], gx * D + hashf(gx, gy, 9) * D, gy * D + hashf(gx, gy, 11) * D);
     }
     // zones
-    for (const z of S.zones) { ctx.globalAlpha = Math.min(1, z.t * 2) * 0.55; ctx.fillStyle = "#2d6a1f"; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.r, z.r * 0.7, 0, 0, 7); ctx.fill(); ctx.strokeStyle = "#8bd16a"; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+    for (const z of S.zones) { ctx.globalAlpha = Math.min(1, z.t * 2) * 0.55; ctx.fillStyle = z.color || "#2d6a1f"; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.r, z.r * 0.7, 0, 0, 7); ctx.fill(); ctx.strokeStyle = z.edge || "#8bd16a"; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+      if (z.dark) continue;
       for (let k = 0; k < 6; k++) { const a = k * 1.05 + z.x, rr = z.r * 0.6; ctx.fillStyle = "#a7e07a"; ctx.fillRect(z.x + Math.cos(a) * rr - 1, z.y + Math.sin(a) * rr * 0.7 - 5, 2, 6); } }
     // auras
     for (const m of S.members) if (m.atk === "aura") { const s = stats(m); ctx.globalAlpha = 0.18 + 0.06 * Math.sin(S.t * 5); ctx.fillStyle = "#ffe27a"; ctx.beginPath(); ctx.ellipse(m.x, m.y - 6, s.area, s.area * 0.75, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
@@ -676,6 +755,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         if (o.down) { ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText(`💤 ${Math.ceil(o.downT)}`, o.x, y); }
         else if (o.hp < o.maxHp) { ctx.fillStyle = "#200"; ctx.fillRect(o.x - 12, y, 24, 3); ctx.fillStyle = o.hp / o.maxHp < 0.3 ? "#e5484d" : "#3fbf6f"; ctx.fillRect(o.x - 12, y, (24 * o.hp) / o.maxHp, 3); }
       }
+      if (isE && o.stun > 0) { const im = emoji("💫", 12); ctx.drawImage(im, o.x - im.width / 2, o.y - 62 * sc); }
+      if (!isE && (o.guardUntil > S.t || o.rageUntil > S.t)) { ctx.strokeStyle = o.rageUntil > S.t ? "#ff5a3c" : "#9fd3ff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(o.x, o.y - 20 * sc, 16 * sc, 26 * sc, 0, 0, 7); ctx.stroke(); }
       if (isE && (o.boss || o.elite) && o.hp < o.maxHp) { const w = o.boss ? 60 : 34, y = o.y - 64 * sc - 4; ctx.fillStyle = "#200"; ctx.fillRect(o.x - w / 2, y, w, 4); ctx.fillStyle = "#e5484d"; ctx.fillRect(o.x - w / 2, y, (w * o.hp) / o.maxHp, 4); }
     }
     // orbiting axes
@@ -697,6 +778,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       else if (f.kind === "flame") { ctx.globalAlpha = Math.min(1, k * 2); ctx.fillStyle = f.struck ? "#ffcf4a" : "rgba(255,240,180,.5)"; const w = f.struck ? f.r : 6; ctx.fillRect(f.x - w / 2, f.y - 120, w, 120); ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.6, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else if (f.kind === "boom") { ctx.globalAlpha = k; ctx.fillStyle = "#ff8a2a"; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.2 - k * 0.5), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else if (f.kind === "wave") { const r = f.r * (1 - k); ctx.globalAlpha = k; ctx.strokeStyle = "#cfe8ff"; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(f.x, f.y, r, r * 0.75, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+      else if (f.kind === "bolt") { ctx.globalAlpha = k; ctx.strokeStyle = "#cfe9ff"; ctx.lineWidth = 3; ctx.beginPath(); f.pts.forEach(([x, y], i) => { const jx = i ? rnd(-4, 4) : 0; i ? ctx.lineTo(x + jx, y + jx) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1; }
+      else if (f.kind === "power") { ctx.globalAlpha = k; ctx.strokeStyle = f.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * (1.2 - k * 0.6), f.r * 0.75 * (1.2 - k * 0.6), 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
       else if (f.kind === "punch") { ctx.globalAlpha = k; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(f.x, f.y, 10 * (1.5 - k), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else if (f.kind === "heal") { ctx.globalAlpha = k; ctx.fillStyle = "#7dffa0"; for (let i = 0; i < 4; i++) { const im = emoji("✚", 10); ctx.drawImage(im, f.x - 20 + i * 12, f.y - 40 - (1 - k) * 30 - (i % 2) * 8); } ctx.globalAlpha = 1; }
     }
@@ -727,18 +810,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     ctx.fillStyle = "#fff"; ctx.fillText(`${Math.ceil(S.hp)} / ${S.maxHp}`, 12, top + 15);
     ctx.textAlign = "right";
     const gtxt = `💀 ${S.kills}   🪙 ${Math.round(S.gold)}`;
-    ctx.fillStyle = "#000"; ctx.fillText(gtxt, W - 49, top + 37); ctx.fillStyle = "#fff"; ctx.fillText(gtxt, W - 50, top + 36);
-    // party strip
-    ctx.textAlign = "left"; ctx.font = "bold 9px system-ui, sans-serif";
-    S.members.forEach((m, i) => {
-      const x = 8 + i * 30, y = top + 24;
-      ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(x, y, 27, 27);
-      if (m.down) ctx.globalAlpha = 0.35;
-      ctx.save(); ctx.beginPath(); ctx.rect(x, y, 27, 27); ctx.clip(); drawFrame(ctx, m.sheet, "down", 0, x + 13.5, y + 45, 0.9 / (m.sheet.scale || 1)); ctx.restore();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#ffd84a"; ctx.fillText(m.alvl, x + 2, y + 26);
-      bar(x, y + 28, 27, 4, m.down ? 0 : m.hp / m.maxHp, m.hp / m.maxHp < 0.3 ? "#e5484d" : "#3fbf6f");
-    });
+    ctx.fillStyle = "#000"; ctx.fillText(gtxt, W - 7, top + 55); ctx.fillStyle = "#fff"; ctx.fillText(gtxt, W - 8, top + 54);
     if (S.banner) { ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; const y = H * 0.27; ctx.globalAlpha = Math.min(1, S.banner.t * 2); const w = Math.min(W - 20, ctx.measureText(S.banner.text).width + 30); ctx.fillStyle = "rgba(20,10,5,.75)"; ctx.fillRect(W / 2 - w / 2, y - 18, w, 28); ctx.fillStyle = "#ffe9a8"; ctx.fillText(S.banner.text, W / 2, y + 1, W - 30); ctx.globalAlpha = 1; }
   }
 
@@ -748,7 +820,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     raf = requestAnimationFrame(frame);
     const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
     for (let i = 0; i < (S.speed || 1); i++) if (!S.paused && !S.over) update(dt);
-    if (!S.over) draw();
+    if (!S.over) { draw(); syncPowerBar(); }
   };
   raf = requestAnimationFrame(frame);
   // test hook

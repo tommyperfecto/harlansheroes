@@ -2,7 +2,7 @@
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
 import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
-import { CLASS_KIT, ATTACKS, UPGRADES, MAX_ROSTER, heroXpNeed, heroBonus, RUN_SECONDS, MAX_HERO_LEVEL } from "./content.js";
+import { CLASS_KIT, ATTACKS, POWERS, UPGRADES, MAX_ROSTER, heroXpNeed, heroBonus, RUN_SECONDS, MAX_HERO_LEVEL } from "./content.js";
 import { startRun, randomLook, FORMATIONS } from "./run.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -95,7 +95,7 @@ function heroRow(h) {
   return `<div class="hero-card ${i >= 0 ? "on" : ""}" data-pick="${h.id}">
     <canvas data-look='${esc(JSON.stringify(h.look))}' data-size="56"></canvas>
     <div class="grow"><h3>${esc(h.name)} <span class="lvl">Lv ${h.level}</span>${i === 0 ? ` <span class="pill lead">Heading out</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
-      <div class="small muted">${HERITAGES[h.look.heritage].name} ${CLASSES[h.look.cls].name} · ${A.icon} ${A.name}${b.startAtk > 1 ? ` (starts at ${b.startAtk})` : ""}</div>
+      <div class="small muted">${HERITAGES[h.look.heritage].name} ${CLASSES[h.look.cls].name} · ${A.icon} ${A.name}${b.startAtk > 1 ? ` (starts at ${b.startAtk})` : ""} · ${POWERS[h.look.cls].icon} ${POWERS[h.look.cls].name}</div>
       <div class="bar" title="${h.xp}/${need} XP"><i style="width:${pct}%"></i></div></div>
     <button class="btn small edit" data-edit="${h.id}" aria-label="Edit ${esc(h.name)}">✎</button>
   </div>`;
@@ -147,6 +147,7 @@ function guideTab() {
   <ul class="guide">
     <li>You start <b>alone</b> with the hero you pick. Each level-up can bring a companion: one of your other heroes from camp, or a wanderer met on the road. Up to 6 in all. They follow you in a line.</li>
     <li><b>Move</b> by dragging anywhere on the screen (or WASD / arrow keys).</li>
+    <li><b>Class powers:</b> each hero has a signature move on the buttons along the bottom of the screen (or keys 1 to 6). A glowing button is ready: tap it. Timing them is where you make the difference.</li>
     <li><b>Attacks are automatic.</b> Each hero's class has its own attack. Your job is positioning: kite the horde, grab gems, don't get surrounded.</li>
     <li>Every hero has their own <b>health</b>. A hero who drops to 0 is knocked down for 12 seconds, then gets back up. Healing speeds that up. The run ends only when the whole party is down.</li>
     <li><b>Formations</b> decide who takes the hits. Tough heroes go in the most exposed spots. Ring keeps your leader in the middle; Battle Line makes a wide front. Switch with the formation button or F.</li>
@@ -155,7 +156,7 @@ function guideTab() {
     <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Higher-level heroes hit harder, add more health, and start with stronger attacks.</li>
     <li>Spend gold on <b>camp upgrades</b>. Heroes waiting at camp still earn experience when they join you mid-run, so make a few!</li>
   </ul>
-  <h3>The classes</h3><div class="list">${Object.entries(CLASS_KIT).map(([c, k]) => `<div class="item small"><b>${CLASSES[c].name}</b> · ${ATTACKS[k.atk].icon} ${ATTACKS[k.atk].name} · ${k.hp} HP<br><span class="muted">${k.blurb}</span></div>`).join("")}</div>`;
+  <h3>The classes</h3><div class="list">${Object.entries(CLASS_KIT).map(([c, k]) => `<div class="item small"><b>${CLASSES[c].name}</b> · ${ATTACKS[k.atk].icon} ${ATTACKS[k.atk].name} · ${k.hp} HP<br><span class="muted">${k.blurb}</span><br>${POWERS[c].icon} <b>${POWERS[c].name}</b> <span class="muted">(every ${POWERS[c].cd}s): ${POWERS[c].desc}</span></div>`).join("")}</div>`;
 }
 
 // little campfire scene with the chosen party
@@ -218,8 +219,8 @@ function renderCreator() {
   const sws = (key, mat, opts) => `<div class="chips">${opts.map((o) => `<button class="sw ${L[key] === o ? "on" : ""}" style="background:${swatch(mat, o)}" title="${o.replace(/_/g, " ")}" data-k="${key}" data-v="${o}"></button>`).join("")}</div>`;
   const K = CLASSES[L.cls], kit = CLASS_KIT[L.cls], A = ATTACKS[kit.atk];
   let h = `<div class="opt"><b>Name</b><input id="cr-name" maxlength="18" value="${esc(draft.name)}" placeholder="e.g. Brannoc"></div>`;
-  if (!draft.id) h += `<div class="opt"><b>Class</b>${chips("cls", Object.keys(CLASSES), CLASSES)}<div class="classbox"><b>${A.icon} ${A.name}</b> · ${kit.hp} HP<br>${esc(kit.blurb)}</div><div class="small muted">Class can't be changed later.</div></div>`;
-  else h += `<div class="opt"><b>Class</b><div class="classbox"><b>${K.name}: ${A.icon} ${A.name}</b><br>${esc(kit.blurb)}</div></div>`;
+  if (!draft.id) h += `<div class="opt"><b>Class</b>${chips("cls", Object.keys(CLASSES), CLASSES)}<div class="classbox"><b>${A.icon} ${A.name}</b> · ${kit.hp} HP<br>${esc(kit.blurb)}<br><b>${POWERS[L.cls].icon} Power: ${POWERS[L.cls].name}</b><br>${esc(POWERS[L.cls].desc)}</div><div class="small muted">Class can't be changed later.</div></div>`;
+  else h += `<div class="opt"><b>Class</b><div class="classbox"><b>${K.name}: ${A.icon} ${A.name}</b><br>${esc(kit.blurb)}<br><b>${POWERS[L.cls].icon} Power: ${POWERS[L.cls].name}</b><br>${esc(POWERS[L.cls].desc)}</div></div>`;
   h += `<div class="opt"><b>Heritage</b>${chips("heritage", Object.keys(HERITAGES), HERITAGES)}</div>`;
   h += `<div class="opt"><b>Build</b>${chips("build", ["male", "female"], { male: "Broad", female: "Slender" })}</div>`;
   h += `<div class="opt"><b>Skin</b>${sws("skin", "body", H.skins)}</div>`;

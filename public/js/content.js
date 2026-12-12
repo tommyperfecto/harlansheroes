@@ -140,3 +140,19 @@ export function runRewards({ seconds, kills, gold, xp, victory, greed = 0, wisdo
 }
 // Hero level bonuses (persistent).
 export const heroBonus = (level) => ({ dmg: 0.04 * (level - 1), hp: 0.06 * (level - 1), startAtk: 1 + Math.floor(level / 5) });
+
+// Class powers: tap a hero's button (or keys 1-6) when charged. cd in seconds; runs start half charged.
+export const POWERS = {
+  fighter:   { name: "Second Wind",     icon: "💨", cd: 35, desc: "Heals the Fighter 60% and halves damage they take for 6s." },
+  barbarian: { name: "Rage",            icon: "😤", cd: 45, desc: "8s of fury: +60% damage, half damage taken, axes never stop." },
+  paladin:   { name: "Lay on Hands",    icon: "🤲", cd: 45, desc: "Fully heals the most wounded hero, even one who is down." },
+  cleric:    { name: "Mass Healing Word", icon: "🙏", cd: 50, desc: "Heals every hero 35% and gets downed heroes back up." },
+  wizard:    { name: "Fireball",        icon: "🔥", cd: 30, desc: "A huge explosion on the biggest crowd nearby." },
+  sorcerer:  { name: "Chain Lightning", icon: "⚡", cd: 28, desc: "Lightning leaps between up to 14 foes." },
+  warlock:   { name: "Hunger of Hadar", icon: "🌑", cd: 40, desc: "A sphere of darkness: foes inside crawl and take damage for 6s." },
+  ranger:    { name: "Hail of Arrows",  icon: "🎯", cd: 30, desc: "Arrows rain down on up to 20 nearby foes." },
+  rogue:     { name: "Cunning Action",  icon: "🌀", cd: 20, desc: "The party dashes at double speed and can't be hit for 2s." },
+  monk:      { name: "Stunning Strike", icon: "💫", cd: 30, desc: "Stuns every foe close by for 3s." },
+  druid:     { name: "Entangle",        icon: "🌱", cd: 35, desc: "Vines root every foe in a wide circle for 4s." },
+  bard:      { name: "Inspiration",     icon: "🎶", cd: 40, desc: "Every hero attacks 50% faster for 8s." },
+};
