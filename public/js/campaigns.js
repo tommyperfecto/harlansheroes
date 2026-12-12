@@ -72,7 +72,7 @@ export const CAMPAIGNS = {
           },
           forest: {
             place: "{forest}", floor: "grass", ground: "saturate(0.85) brightness(0.78)", tint: "rgba(0,30,10,0.14)", deco: PINES, decoDensity: 0.6,
-            waves: [[["goblin", 3]], [["goblin", 3], ["wolfb", 1]], [["goblin", 3], ["wolfb", 2]], [["goblin", 2], ["wolfb", 2], ["bear", 1]], [["goblin", 3], ["wolfb", 2], ["bear", 1]], [["goblin", 3], ["wolfb", 3], ["bear", 2]]],
+            waves: [[["goblin", 3]], [["goblin", 3], ["wolfb", 1]], [["goblin", 3], ["garcher", 1], ["wolfb", 2]], [["goblin", 2], ["garcher", 1], ["wolfb", 2], ["bear", 1]], [["goblin", 3], ["garcher", 2], ["wolfb", 2], ["bear", 1]], [["goblin", 3], ["garcher", 2], ["wolfb", 3], ["bear", 2]]],
             bosses: [{ at: 150, id: "snagtooth", escort: "goblin", n: 14, ends: true }],
             after: [
               { say: [null, "{goblinLt} hits the dirt, and a crude map falls out of his belt: a cave, marked with a skull. And a smiley face. Goblins."] },
@@ -86,8 +86,8 @@ export const CAMPAIGNS = {
           },
           mouth: { place: "{lair}", floor: "dirt", deco: ["rocks", "rock_big", "bush", "pine4", "boulder"], props: [["cliff", -70, -40, 1.2], ["cave", 0, -30, 1.6], ["cliff", 70, -40, 1.2], ["stream", 0, -10]] },
           cave: {
-            place: "{lair}", floor: "cave", dark: 0.72, deco: CAVE, decoDensity: 0.35,
-            waves: [[["goblin", 3], ["rat", 1]], [["goblin", 3], ["wolfb", 1]], [["goblin", 3], ["wolfb", 2]], [["goblin", 3], ["wolfb", 2], ["bugbear", 1]], [["goblin", 3], ["wolfb", 3], ["bugbear", 1]], [["goblin", 3], ["wolfb", 3], ["bugbear", 2]]],
+            place: "{lair}", floor: "cave", dark: 0.72, deco: [...CAVE, "torch", "shroom"], decoDensity: 0.35,
+            waves: [[["goblin", 3], ["rat", 1]], [["goblin", 3], ["wolfb", 1]], [["goblin", 3], ["wolfb", 2]], [["goblin", 3], ["wolfb", 2], ["bugbear", 1]], [["goblin", 3], ["garcher", 1], ["wolfb", 3], ["bugbear", 1]], [["goblin", 3], ["garcher", 2], ["wolfb", 3], ["bugbear", 2]]],
             bosses: [{ at: 150, id: "grukk", escort: "wolfb", n: 12, ends: true }],
             events: [{
               at: 90, steps: [
@@ -182,7 +182,7 @@ export const CAMPAIGNS = {
         stages: {
           trail: {
             place: "The north trail", floor: "grass", road: { y: 0, w: 60 }, ground: "saturate(0.8) brightness(0.85)", deco: [...PINES, "rocks", "boulder"], decoDensity: 0.45,
-            waves: [[["goblin", 3], ["wolfb", 1]], [["goblin", 3], ["wolfb", 2]], [["hobgoblin", 2], ["goblin", 2]], [["hobgoblin", 2], ["wolfb", 2], ["bear", 1]], [["hobgoblin", 3], ["goblin", 2], ["bear", 1]], [["hobgoblin", 3], ["wolfb", 3], ["bear", 2]]],
+            waves: [[["goblin", 3], ["wolfb", 1]], [["goblin", 3], ["wolfb", 2]], [["hobgoblin", 2], ["goblin", 2], ["garcher", 1]], [["hobgoblin", 2], ["garcher", 2], ["wolfb", 2], ["bear", 1]], [["hobgoblin", 3], ["goblin", 2], ["bear", 1]], [["hobgoblin", 3], ["wolfb", 3], ["bear", 2]]],
             bosses: [{ at: 150, id: "gnasher", escort: "wolfb", n: 10, ends: true }],
             after: [
               { say: [null, "{owlbearBoss} gives one last furious HOO and lies still. Over the trees ahead rise the broken towers of {castle}, flying goblin flags. Upside down."] },
@@ -192,7 +192,7 @@ export const CAMPAIGNS = {
           },
           keep: {
             place: "{castle}", floor: "stone", ground: "brightness(0.9)", deco: ["rocks", "rock_big", "barrel", "crate", "banner_red", "boulder"], decoDensity: 0.3,
-            waves: [[["goblin", 3], ["hobgoblin", 1]], [["goblin", 2], ["hobgoblin", 2]], [["hobgoblin", 3], ["bugbear", 1]], [["hobgoblin", 3], ["wolfb", 2], ["bugbear", 1]], [["hobgoblin", 3], ["bugbear", 2]], [["hobgoblin", 3], ["bugbear", 2], ["wolfb", 2]]],
+            waves: [[["goblin", 3], ["hobgoblin", 1]], [["goblin", 2], ["garcher", 2], ["hobgoblin", 2]], [["hobgoblin", 3], ["bugbear", 1]], [["hobgoblin", 3], ["wolfb", 2], ["bugbear", 1]], [["hobgoblin", 3], ["bugbear", 2]], [["hobgoblin", 3], ["bugbear", 2], ["wolfb", 2]]],
             bosses: [{ at: 150, id: "brakka", escort: "hobgoblin", n: 16, ends: true }],
             events: [{
               at: 90, steps: [
@@ -273,9 +273,13 @@ export const CAMPAIGNS = {
           { banner: "⛏️ The tunnels of {mine}" },
         ],
         stages: {
-          mineMouth: { place: "{mine}", floor: "dirt", deco: ["rocks", "rock_big", "boulder", "pine4", "log"], props: [["cliff", -80, -40, 1.3], ["cave", 0, -30, 1.8], ["cliff", 80, -40, 1.3], ["cart", 90, 40, 0.9], ["woodpile", -90, 40]] },
+          mineMouth: {
+            place: "{mine}", floor: "mine", deco: ["rocks", "rock_big", "boulder", "pine4", "ore:iron"],
+            props: [["rails", 0, 50, 700], ["cliff", -150, -50, 1.3], ["mineentrance", 0, -10], ["cliff", 150, -50, 1.3], ["torch", -62, 0], ["torch", 62, 0], ["minecart", 110, 54, "gold"], ["ore", -110, 30, "gold"], ["barrel", -175, 36]],
+          },
           tunnels: {
-            place: "{mine}", floor: "cave", dark: 0.7, deco: [...CAVE, "crate", "log"], decoDensity: 0.35,
+            place: "{mine}", floor: "mine", dark: 0.72, tint: "rgba(40,20,10,0.12)", deco: ["beam", "torch", "ore:gold", "ore:iron", "ore:blue", "crystal", "shroom", "rocks", "barrel", "minecart:iron"], decoDensity: 0.42,
+            props: [["rails", 0, 80, 900], ["minecart", -120, 86, "gold"], ["torch", -40, -50], ["beam", 60, -60]],
             waves: [[["zombie", 3], ["skeleton", 1]], [["skeleton", 3], ["zombie", 2]], [["skeleton", 3], ["drow", 1]], [["skeleton", 2], ["drow", 2], ["bugbear", 1]], [["skeleton", 3], ["drow", 2], ["bugbear", 1]], [["drow", 3], ["skeleton", 3], ["bugbear", 2]]],
             bosses: [{ at: 150, id: "cinderskull", escort: "skeleton", n: 14, ends: true }],
             events: [{
@@ -296,8 +300,8 @@ export const CAMPAIGNS = {
             ],
           },
           forge: {
-            place: "{forge}", floor: "cave", dark: 0.55, tint: "rgba(30,120,60,0.14)", deco: ["rocks", "rock_big", "anvil", "spikes", "boulder"], decoDensity: 0.3,
-            props: [["forgeglow", 0, -160]],
+            place: "{forge}", floor: "cave", dark: 0.55, tint: "rgba(30,120,60,0.14)", deco: ["rocks", "rock_big", "anvil", "crystal", "ore:blue", "torch", "beam", "shroom"], decoDensity: 0.34,
+            props: [["forgeglow", 0, -160], ["lava", 0, 120, 700], ["lava", 0, -300, 500], ["torch", -90, -120], ["torch", 90, -120]],
             waves: [[["drow", 3], ["skeleton", 2]], [["drow", 3], ["skeleton", 2], ["bugbear", 1]], [["drow", 3], ["vspawn", 1], ["bugbear", 1]], [["drow", 3], ["vspawn", 2], ["bugbear", 2]], [["drow", 4], ["vspawn", 2], ["troll", 1]], [["drow", 4], ["vspawn", 3], ["troll", 1]]],
             bosses: [{ at: 150, id: "vexa", escort: "drow", n: 18, ends: true }],
             final: true,

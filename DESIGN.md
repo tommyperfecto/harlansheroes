@@ -52,7 +52,11 @@ Story-driven, like an old RPG. A chapter is one run: an intro cut scene, then fi
 | 4 | The Ashes of Ashgrove | Ruins (Ugrash Skullsplitter) → the Broken Tower (Thornjaw the Green, poison breath) | Fennel the druid points the way |
 | 5 | The Echoing Mine | Tunnels (Cinderskull, caster) → the Spellforge (Vexa Nightweb, caster with bolt rings) | Durrik found mid-fight and joins |
 
-New monsters: wolf and bear (drawn in `critters.js`), Crimson Cloak cutthroats and thugs, hobgoblins, bugbears, Night Weaver blades, and the bosses above. The green dragon is the red dragon recolored.
+New monsters: wolf and bear (drawn in `critters.js`), Crimson Cloak cutthroats and thugs, hobgoblins, bugbears, goblin archers, Night Weaver blades, and the bosses above. The green dragon is the red dragon recolored.
+
+Drawn-in-code creatures (`critters.js`, from the inspiration images): goblins, goblin archers (they hang back at bow range and shoot arrows), the goblin lieutenant (Snagtooth, Grizzlenose), bugbears (Grukk), the crowned bugbear king (Brakka), hobgoblins, Night Weaver blades, the drow mage (Vexa), the flaming skull (Cinderskull), and meaner bears and wolves. Most humanoids share one body kit, `humanoid(P)`, with hooks for the head, armor, weapon, offhand and cape. A monster's `critter` names the art; `cscale` sets its drawn size separately from `scale` (the hit size).
+
+Mine scenery (drawn in `run.js` `drawScenery`): the `mine` floor, `rails`, `minecart`, `torch`, `beam`, `ore` (gold, iron or blue), `crystal`, `shroom`, `lava` and `mineentrance`. Torches, lava, crystals and mushrooms glow through cave darkness. Deco lists can name these too, with an option after a colon, e.g. `"ore:blue"`.
 
 To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its names to names.js. The server and camp UI read the list.
 

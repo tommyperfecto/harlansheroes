@@ -89,7 +89,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   await loadTiles();
   const monsterSheets = {};
   const used = STORY ? chapterMonsters(CHAP) : new Set(CHAPTERS.flatMap((c) => [...c.waves.flat().map((w) => w[0]), ...c.bosses.flatMap((b) => [b.id, b.escort].filter(Boolean))]));
-  await Promise.all(Object.entries(MONSTERS).filter(([id]) => used.has(id)).map(async ([id, m]) => { monsterSheets[id] = m.critter ? await critterSheet(m.critter, m.scale) : await buildSpec({ layers: m.layers, scale: m.scale, build: m.build }); }));
+  await Promise.all(Object.entries(MONSTERS).filter(([id]) => used.has(id)).map(async ([id, m]) => { monsterSheets[id] = m.critter ? await critterSheet(m.critter, m.cscale || m.scale) : await buildSpec({ layers: m.layers, scale: m.scale, build: m.build }); }));
   overlay.classList.add("hidden");
 
   // ---------- state ----------
@@ -732,13 +732,15 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         const a0 = Math.atan2(dy, dx), ring = C.ring && Math.random() < 0.3, n = ring ? C.ring * 3 : C.count;
         for (let i = 0; i < n; i++) {
           const a = ring ? (i / n) * Math.PI * 2 : a0 + (i - (n - 1) / 2) * C.spread;
-          S.eshots.push({ x: e.x, y: e.y - 20 * e.def.scale, vx: Math.cos(a) * C.speed, vy: Math.sin(a) * C.speed, dmg: e.dmg * C.dmg * 0.8, life: 3.5, color: C.color });
+          S.eshots.push({ x: e.x, y: e.y - 20 * e.def.scale, vx: Math.cos(a) * C.speed, vy: Math.sin(a) * C.speed, dmg: e.dmg * C.dmg * 0.8, life: 3.5, color: C.color, arrow: C.arrow });
         }
       }
       if (d > R * 2.2 && !e.boss) { const a = Math.atan2(lead.y - e.y, lead.x - e.x) + rnd(-0.5, 0.5); e.x = lead.x + Math.cos(a) * (R + 20); e.y = lead.y + Math.sin(a) * (R + 20); continue; }
       e.stun -= dt;
       const sp = e.stun > 0 ? 0 : e.speed * (e.slow > 0 ? (e.slowK || 0.5) : 1);
-      let vx = (dx / d) * sp, vy = (dy / d) * sp;
+      // archers hang back at bow range instead of closing in
+      const k = e.def.kite && !S.cutting ? (d < e.def.kite * 0.8 ? -0.6 : d < e.def.kite ? 0 : 1) : 1;
+      let vx = (dx / d) * sp * k, vy = (dy / d) * sp * k;
       // separation
       let sx = 0, sy = 0, n = 0;
       near(e.x, e.y, e.r, (o) => { if (o === e || n > 5) return; const ox = e.x - o.x, oy = e.y - o.y, od = Math.hypot(ox, oy) || 0.1; const push = (e.r + o.r - od) / (e.r + o.r); if (push > 0) { sx += (ox / od) * push; sy += (oy / od) * push; n++; } });
@@ -865,6 +867,15 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   function makeFloor(kind, filter) {
     const c = document.createElement("canvas"); c.width = c.height = 256;
     const x = c.getContext("2d");
+    if (kind === "mine") {
+      // packed rosy-brown earth of a dug mine, pebbles and cart ruts
+      const R = (i, j, k) => hashf(i, j, k);
+      x.fillStyle = "#8c5c4a"; x.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 70; i++) { x.fillStyle = R(i, 1, 31) < 0.5 ? "#96654f" : "#7e5040"; x.beginPath(); x.ellipse(R(i, 2, 32) * 256, R(i, 3, 33) * 256, 8 + R(i, 4, 34) * 24, 5 + R(i, 5, 35) * 12, R(i, 6, 36) * 3, 0, 7); x.fill(); }
+      for (let i = 0; i < 220; i++) { const v = R(i, 7, 37); x.fillStyle = v < 0.4 ? "#6a4234" : v < 0.8 ? "#a87862" : "#5a5550"; x.fillRect(Math.floor(R(i, 8, 38) * 256), Math.floor(R(i, 9, 39) * 256), v > 0.8 ? 3 : 2, 2); }
+      for (let i = 0; i < 14; i++) { const px = Math.floor(R(i, 10, 40) * 250), py = Math.floor(R(i, 11, 41) * 250); x.fillStyle = "#4e4a48"; x.fillRect(px, py, 5, 4); x.fillStyle = "#7a7470"; x.fillRect(px + 1, py, 3, 2); }
+      return ctx.createPattern(c, "repeat");
+    }
     if (kind === "cave" || kind === "stone") {
       const R = (i, j, k) => hashf(i, j, k);
       if (kind === "cave") {
@@ -902,9 +913,70 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     else if (kind === "stream") { ctx.fillStyle = "rgba(70,130,190,0.55)"; ctx.beginPath(); ctx.moveTo(-8, -20); ctx.quadraticCurveTo(20, 60, -10, 140); ctx.lineTo(14, 140); ctx.quadraticCurveTo(40, 60, 8, -20); ctx.fill(); ctx.fillStyle = "rgba(220,240,255,0.5)"; for (let i = 0; i < 6; i++) ctx.fillRect(6 + Math.sin(S.t * 2 + i) * 4, i * 22 + ((S.t * 30) % 22), 4, 1); }
     else if (kind === "house_ruin") { ctx.fillStyle = "#5a554e"; ctx.fillRect(-60, -40, 14, 40); ctx.fillRect(-60, -10, 120, 10); ctx.fillRect(36, -26, 14, 26); ctx.fillStyle = "#3e3a35"; ctx.fillRect(-60, -40, 14, 4); ctx.fillRect(36, -26, 14, 4); ctx.fillStyle = "#1e1b18"; ctx.fillRect(-20, -14, 30, 4); ctx.fillStyle = "#2a2622"; for (let i = 0; i < 5; i++) ctx.fillRect(-40 + i * 18, -4 + (i % 2) * 3, 8, 5); }
     else if (kind === "forgeglow") { const p = 0.5 + 0.5 * Math.sin(S.t * 2); const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 120); g.addColorStop(0, `rgba(140,255,170,${0.5 + p * 0.3})`); g.addColorStop(1, "rgba(40,160,80,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 120, 80, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#3a3632"; ctx.fillRect(-40, -30, 80, 34); ctx.fillStyle = "#24211e"; ctx.fillRect(-30, -20, 60, 14); ctx.fillStyle = `rgba(150,255,170,${0.6 + p * 0.4})`; ctx.fillRect(-24, -17, 48, 8); }
+    else if (kind === "rails") { // a straight stretch of mine track, opt = length
+      const L = opt || 400; ctx.fillStyle = "#4a2e1a"; for (let i = -L / 2; i < L / 2; i += 14) { ctx.fillRect(i, -9, 8, 18); ctx.fillStyle = "#5e3c22"; ctx.fillRect(i, -9, 8, 3); ctx.fillStyle = "#4a2e1a"; }
+      ctx.fillStyle = "#3a3c42"; ctx.fillRect(-L / 2, -7, L, 3); ctx.fillRect(-L / 2, 4, L, 3); ctx.fillStyle = "#9aa0aa"; ctx.fillRect(-L / 2, -7, L, 1); ctx.fillRect(-L / 2, 4, L, 1);
+    }
+    else if (kind === "lava") { // a glowing channel of molten rock, opt = length
+      const L = opt || 300, t = S.t;
+      ctx.fillStyle = "#3a2420"; ctx.fillRect(-L / 2 - 4, -16, L + 8, 32);
+      ctx.fillStyle = "#c8361a"; ctx.fillRect(-L / 2, -11, L, 22);
+      ctx.fillStyle = "#f07a22"; for (let i = 0; i < L / 24; i++) { const ox = ((i * 37 + t * 22) % L) - L / 2; ctx.fillRect(ox, -6 + Math.sin(i + t) * 3, 14, 4); }
+      ctx.fillStyle = "#ffd04a"; for (let i = 0; i < L / 40; i++) { const ox = ((i * 53 + t * 30) % L) - L / 2; ctx.fillRect(ox, -2 + Math.cos(i * 2 + t) * 4, 5, 2); }
+      ctx.fillStyle = "#5a3a30"; for (let i = -L / 2; i < L / 2; i += 18) { ctx.fillRect(i, -16, 10, 4); ctx.fillRect(i + 8, 12, 10, 4); }
+      for (let i = -L / 2 + 40; i < L / 2; i += 120) lights.push([x + i, y, 70, "255,110,40"]);
+    }
+    else if (kind === "ore") { // a heap of ore: opt "gold", "iron" or "blue"
+      const C = { gold: ["#8a5a1a", "#e8a830", "#ffd86a"], iron: ["#3e3c40", "#76747a", "#b0aeb4"], blue: ["#1e3a6a", "#3a7ad8", "#9ad0ff"] }[opt || "gold"];
+      ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.ellipse(0, 2, 20, 6, 0, 0, 7); ctx.fill();
+      const pts = [[-12, 0, 7], [0, -2, 9], [12, 0, 7], [-6, -8, 7], [6, -8, 7], [0, -14, 6]];
+      for (const [px, py, r] of pts) { ctx.fillStyle = C[0]; ctx.beginPath(); ctx.moveTo(px - r, py); ctx.lineTo(px - r * 0.4, py - r); ctx.lineTo(px + r * 0.6, py - r * 0.8); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r * 0.4); ctx.fill(); ctx.fillStyle = C[1]; ctx.fillRect(px - r * 0.4, py - r * 0.7, r * 0.8, r * 0.5); ctx.fillStyle = C[2]; ctx.fillRect(px - r * 0.2, py - r * 0.7, 2, 2); }
+    }
+    else if (kind === "crystal") { // blue crystal cluster with a soft glow
+      const p = 0.6 + 0.4 * Math.sin(S.t * 2 + x);
+      const sh = [[-7, 0, 5, 20, -0.35], [0, 0, 6, 30, 0], [8, 0, 5, 18, 0.4], [-2, 2, 4, 12, -0.15]];
+      for (const [px, py, w, h, a] of sh) { ctx.save(); ctx.translate(px, py); ctx.rotate(a); ctx.fillStyle = "#1e3a7a"; ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(-w, -h * 0.75); ctx.lineTo(0, -h); ctx.lineTo(w, -h * 0.75); ctx.lineTo(w, 0); ctx.fill(); ctx.fillStyle = "#4a9aef"; ctx.fillRect(-w + 1, -h * 0.72, w - 1, h * 0.7); ctx.fillStyle = `rgba(200,235,255,${0.6 + p * 0.4})`; ctx.fillRect(-w + 2, -h * 0.7, 1.5, h * 0.5); ctx.restore(); }
+      lights.push([x, y - 12, 46, "90,160,255", 0.5 * p]);
+    }
+    else if (kind === "shroom") { // a little patch of glowing cave mushrooms
+      for (const [px, py, r, c] of [[-6, 0, 4, "#c84a8a"], [3, -2, 5, "#e0608a"], [9, 2, 3, "#b03a7a"]]) { ctx.fillStyle = "#e8dcc8"; ctx.fillRect(px - 1, py - r, 2, r); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(px, py - r, r, r * 0.6, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#ffd0e8"; ctx.fillRect(px - 1, py - r - 2, 1, 1); }
+      lights.push([x, y - 4, 28, "255,110,180", 0.35]);
+    }
+    else if (kind === "beam") { // a timber support frame holding up the tunnel
+      ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(-30, -2, 60, 5);
+      for (const px of [-28, 20]) { ctx.fillStyle = "#4a2c16"; ctx.fillRect(px, -58, 9, 58); ctx.fillStyle = "#7a4e2a"; ctx.fillRect(px + 1, -58, 4, 58); ctx.fillStyle = "#3a2010"; ctx.fillRect(px + 2, -40, 4, 1); ctx.fillRect(px + 3, -18, 3, 1); }
+      ctx.fillStyle = "#4a2c16"; ctx.fillRect(-34, -66, 68, 10); ctx.fillStyle = "#8a5a30"; ctx.fillRect(-34, -66, 68, 3); ctx.fillStyle = "#9a9aa0"; ctx.fillRect(-26, -62, 2, 2); ctx.fillRect(24, -62, 2, 2);
+    }
+    else if (kind === "minecart") { // an ore cart; opt picks the ore
+      const C = { gold: ["#e8a830", "#ffd86a"], iron: ["#76747a", "#b0aeb4"], blue: ["#3a7ad8", "#9ad0ff"] }[opt || "gold"];
+      ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(0, 1, 22, 5, 0, 0, 7); ctx.fill();
+      for (const px of [-13, 13]) { ctx.fillStyle = "#26262a"; ctx.beginPath(); ctx.arc(px, -4, 5, 0, 7); ctx.fill(); ctx.fillStyle = "#6a6a72"; ctx.fillRect(px - 1, -5, 2, 2); }
+      ctx.fillStyle = "#3e2a1a"; ctx.beginPath(); ctx.moveTo(-21, -26); ctx.lineTo(21, -26); ctx.lineTo(17, -6); ctx.lineTo(-17, -6); ctx.fill();
+      ctx.fillStyle = "#6a4426"; ctx.fillRect(-18, -23, 36, 6); ctx.fillRect(-16, -15, 32, 6);
+      ctx.fillStyle = "#4a4c54"; ctx.fillRect(-21, -27, 42, 3); ctx.fillRect(-19, -16, 3, 10); ctx.fillRect(16, -16, 3, 10);
+      for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? C[0] : C[1]; ctx.beginPath(); ctx.arc(-14 + i * 4.6, -28 - (i % 3) * 2, 4, 0, 7); ctx.fill(); }
+    }
+    else if (kind === "torch") { // a torch on an iron stand, flickering
+      const fl = Math.sin(S.t * 13 + x) * 0.5 + Math.sin(S.t * 7.3 + y) * 0.5;
+      ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(0, 1, 8, 3, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#2c2c30"; ctx.fillRect(-1.5, -34, 3, 34); ctx.fillRect(-7, -2, 14, 3); ctx.fillStyle = "#4a2c16"; ctx.fillRect(-3, -40, 6, 8);
+      ctx.fillStyle = "#e85a1a"; ctx.beginPath(); ctx.moveTo(-5, -40); ctx.quadraticCurveTo(-5, -50, fl * 2, -56 - fl * 2); ctx.quadraticCurveTo(5, -50, 5, -40); ctx.fill();
+      ctx.fillStyle = "#ffc23a"; ctx.beginPath(); ctx.moveTo(-3, -40); ctx.quadraticCurveTo(-2.5, -47, fl, -50); ctx.quadraticCurveTo(3, -47, 3, -40); ctx.fill();
+      lights.push([x, y - 46, 90 + fl * 6, "255,170,70"]);
+    }
+    else if (kind === "mineentrance") { // a timber-framed mouth into the dark
+      ctx.fillStyle = "#4a3a32"; ctx.beginPath(); ctx.moveTo(-90, 0); ctx.lineTo(-70, -90); ctx.lineTo(-20, -110); ctx.lineTo(40, -106); ctx.lineTo(80, -84); ctx.lineTo(95, 0); ctx.fill();
+      ctx.fillStyle = "#5e4a40"; ctx.beginPath(); ctx.moveTo(-70, -90); ctx.lineTo(-20, -110); ctx.lineTo(40, -106); ctx.lineTo(10, -96); ctx.lineTo(-40, -90); ctx.fill();
+      ctx.fillStyle = "#0c0806"; ctx.fillRect(-36, -74, 72, 74);
+      ctx.fillStyle = "#4a2c16"; ctx.fillRect(-44, -76, 10, 76); ctx.fillRect(34, -76, 10, 76); ctx.fillRect(-50, -86, 100, 12);
+      ctx.fillStyle = "#8a5a30"; ctx.fillRect(-42, -76, 4, 76); ctx.fillRect(36, -76, 4, 76); ctx.fillRect(-50, -86, 100, 3);
+      ctx.fillStyle = "#3a3c42"; ctx.fillRect(-20, -6, 3, 6); ctx.fillRect(17, -6, 3, 6);
+    }
     ctx.restore();
   }
+  const UPRIGHT = new Set(["house", "house_ruin", "beam", "minecart", "torch", "crystal", "mineentrance"]);
   // Props and buildings stand in the world; things north of their base pass behind them.
+  const lights = [];
   const sceneryBase = (p) => (p[0] === "house" ? p[2] + (p[3].wallH || 3) * 32 : p[2]);
   function draw() {
     const lead = leader();
@@ -925,6 +997,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       ctx.fillStyle = roadPat || "#7a5a3a"; ctx.fillRect(camX - vw - 2, y0, vw * 2 + 4, road.w);
       ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.fillRect(camX - vw - 2, y0, vw * 2 + 4, 3); ctx.fillRect(camX - vw - 2, y0 + road.w - 3, vw * 2 + 4, 3);
     }
+    lights.length = 0;
     const D = 96, DECO = ST.deco || ["bush"], dens = ST.decoDensity ?? 0.45;
     for (let gx = Math.floor((camX - vw) / D) - 1; gx <= Math.floor((camX + vw) / D) + 1; gx++) for (let gy = Math.floor((camY - vh) / D) - 1; gy <= Math.floor((camY + vh) / D) + 2; gy++) {
       const h = hashf(gx, gy, 3); if (h > dens) continue;
@@ -932,10 +1005,11 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       // keep the road, the scene's props and the spot where a scene starts clear
       if (road && Math.abs(py - road.y) < road.w / 2 + 24) continue;
       if (S.props.length && (px * px + py * py < 260 * 260 || S.props.some((p) => (p[1] - px) ** 2 + (p[2] - py) ** 2 < 120 * 120))) continue;
-      drawProp(ctx, DECO[Math.floor(hashf(gx, gy, 5) * DECO.length)], px, py);
+      const dk = DECO[Math.floor(hashf(gx, gy, 5) * DECO.length)], [kd, ko] = dk.split(":");
+      drawScenery(kd, px, py, ko);
     }
-    // flat scenery (tracks, map cases, streams) under everyone's feet
-    for (const p of S.props) if (!PROPS[p[0]] && p[0] !== "house" && p[0] !== "house_ruin") drawScenery(p[0], p[1], p[2], p[3]);
+    // flat scenery (tracks, map cases, streams, rails, lava) under everyone's feet
+    for (const p of S.props) if (!PROPS[p[0]] && !UPRIGHT.has(p[0])) drawScenery(p[0], p[1], p[2], p[3]);
     // zones
     for (const z of S.zones) { ctx.globalAlpha = Math.min(1, z.t * 2) * 0.55; ctx.fillStyle = z.color || "#2d6a1f"; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.r, z.r * 0.7, 0, 0, 7); ctx.fill(); ctx.strokeStyle = z.edge || "#8bd16a"; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
       if (z.dark) continue;
@@ -951,7 +1025,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       const im = emoji(PICK[p.kind], p.kind === "chest" ? 22 : 14); ctx.drawImage(im, p.x - im.width / 2, p.y - im.height / 2 + bob);
     }
     // sprites, y-sorted
-    const upright = S.props.filter((p) => PROPS[p[0]] || p[0] === "house" || p[0] === "house_ruin").map((p) => ({ scenery: p, y: sceneryBase(p) }));
+    const upright = S.props.filter((p) => PROPS[p[0]] || UPRIGHT.has(p[0])).map((p) => ({ scenery: p, y: sceneryBase(p) }));
     const list = [...S.enemies, ...S.members, ...S.actors, ...upright].sort((a, b) => a.y - b.y);
     for (const o of list) {
       if (o.scenery) { drawScenery(o.scenery[0], o.scenery[1], o.scenery[2], o.scenery[3]); continue; }
@@ -991,6 +1065,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
     // enemy bolts
     for (const p of S.eshots) {
+      if (p.arrow) { const a = Math.atan2(p.vy, p.vx); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a); ctx.fillStyle = "#6a4420"; ctx.fillRect(-9, -0.8, 14, 1.6); ctx.fillStyle = "#e8e0d0"; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(4, -2.6); ctx.lineTo(4, 2.6); ctx.fill(); ctx.fillStyle = "#c83a2a"; ctx.fillRect(-10, -2.2, 3, 1.4); ctx.fillRect(-10, 0.8, 3, 1.4); ctx.restore(); continue; }
       ctx.globalAlpha = 0.35; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, 7); ctx.fill();
       ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
     }
@@ -1046,6 +1121,17 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       const g = ctx.createRadialGradient(cx, cy, r * 0.22, cx, cy, r);
       g.addColorStop(0, "rgba(10,6,4,0)"); g.addColorStop(1, `rgba(6,4,3,${ST.dark})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    // torches, lava and crystals glow through the gloom
+    if (lights.length) {
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      for (const [lx, ly, lr, rgb, a = 0.4] of lights) {
+        const sx = (lx - camX) * zoom + W / 2, sy = (ly - camY) * zoom + H / 2, r = lr * zoom;
+        if (sx < -r || sy < -r || sx > W + r || sy > H + r) continue;
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = g; ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+      }
+      ctx.restore();
     }
     // hurt vignette
     if (S.hurt > 0) { ctx.fillStyle = `rgba(200,0,0,${S.hurt * 0.6})`; ctx.fillRect(0, 0, W, 6); ctx.fillRect(0, H - 6, W, 6); ctx.fillRect(0, 0, 6, H); ctx.fillRect(W - 6, 0, 6, H); }

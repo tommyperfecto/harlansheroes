@@ -301,8 +301,9 @@ function dragon(x, dir, f) {
 }
 
 // ---- Beasts on four legs: a bear and a wolf, from one parameterized drawing. Native 64px.
-const BEAR = { body: "#6b4426", belly: "#8f5f36", dark: "#3e2614", shade: "#553519", nose: "#1a1010", eye: "#120a06", bw: 19, bh: 12, leg: 12, lw: 8, head: 8.5, ears: "round", snout: 5.5, tail: 0 };
-const WOLF = { body: "#7d8088", belly: "#c4c6cc", dark: "#44464e", shade: "#62656d", nose: "#141418", eye: "#e8c050", bw: 15, bh: 7.5, leg: 13, lw: 4.5, head: 6.5, ears: "point", snout: 6.5, tail: 1 };
+// Both snarl: open jaws, white teeth, an angry brow. The bear has a big shoulder hump and carries its head low.
+const BEAR = { body: "#8a5530", belly: "#a86a3a", dark: "#3e2010", shade: "#6a3e20", nose: "#140808", eye: "#200808", bw: 19, bh: 12, leg: 12, lw: 8, head: 8.5, ears: "round", snout: 5.5, tail: 0, snarl: true, hump: 1.35, low: 3 };
+const WOLF = { body: "#555862", belly: "#c8cad0", dark: "#2c2e36", shade: "#44464f", nose: "#101014", eye: "#e03a22", bw: 15, bh: 7.5, leg: 13, lw: 4.5, head: 6.5, ears: "point", snout: 6.5, tail: 1, tailUp: true, snarl: true, low: 1 };
 function beast(P) {
   const legRect = (x, X, Y, len, w, a, c) => { x.save(); x.translate(X, Y); x.rotate(a); x.fillStyle = c; x.beginPath(); x.roundRect(-w / 2, 0, w, len, w / 2.2); x.fill(); x.restore(); };
   const ears = (x, hx, hy, r, c, inner) => {
@@ -318,17 +319,28 @@ function beast(P) {
     if (dir === "left" || dir === "right") {
       const cx = 29, back = cx - P.bw * 0.62, front = cx + P.bw * 0.58;
       legRect(x, back + 3, by + 2, P.leg + 1, P.lw, step * 0.4, P.dark); legRect(x, front + 3, by + 2, P.leg + 1, P.lw, -step * 0.4, P.dark);
-      if (P.tail) { x.strokeStyle = P.body; x.lineCap = "round"; x.lineWidth = 5; x.beginPath(); x.moveTo(cx - P.bw + 2, by - 2 + bob); x.quadraticCurveTo(cx - P.bw - 8, by + 2, cx - P.bw - 10, by + 9 + step); x.stroke(); x.strokeStyle = P.belly; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx - P.bw - 9, by + 6); x.lineTo(cx - P.bw - 10, by + 9 + step); x.stroke(); x.lineCap = "butt"; }
+      if (P.tail && P.tailUp) { x.strokeStyle = P.body; x.lineCap = "round"; x.lineWidth = 5; x.beginPath(); x.moveTo(cx - P.bw + 2, by - 2 + bob); x.quadraticCurveTo(cx - P.bw - 9, by - 6, cx - P.bw - 6, by - 15 + step); x.stroke(); x.strokeStyle = P.belly; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx - P.bw - 6.5, by - 12); x.lineTo(cx - P.bw - 6, by - 15 + step); x.stroke(); x.lineCap = "butt"; }
+      else if (P.tail) { x.strokeStyle = P.body; x.lineCap = "round"; x.lineWidth = 5; x.beginPath(); x.moveTo(cx - P.bw + 2, by - 2 + bob); x.quadraticCurveTo(cx - P.bw - 8, by + 2, cx - P.bw - 10, by + 9 + step); x.stroke(); x.strokeStyle = P.belly; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx - P.bw - 9, by + 6); x.lineTo(cx - P.bw - 10, by + 9 + step); x.stroke(); x.lineCap = "butt"; }
       else ell(x, P.body, cx - P.bw + 1, by - P.bh * 0.3 + bob, 3, 3);
       x.translate(0, bob);
       ell(x, P.body, cx, by, P.bw, P.bh); ell(x, P.belly, cx + 1, by + P.bh * 0.45, P.bw * 0.8, P.bh * 0.45); ell(x, P.shade, cx - 2, by - P.bh * 0.45, P.bw * 0.8, P.bh * 0.35);
-      if (P.ears === "round") ell(x, P.body, front - 1, by - P.bh * 0.55, P.bw * 0.45, P.bh * 0.75); // a bear's shoulder hump
-      const hx = cx + P.bw + P.head * 0.15, hy = by - P.bh * 0.55 - P.head * 0.25;
+      if (P.ears === "round") { ell(x, P.body, front - 1, by - P.bh * 0.55, P.bw * 0.45 * (P.hump || 1), P.bh * 0.75 * (P.hump || 1)); ell(x, P.shade, front - 3, by - P.bh * 0.9, P.bw * 0.3, P.bh * 0.35); } // a bear's shoulder hump
+      // hackles along the back
+      x.fillStyle = P.dark; for (let k = 0; k < 4; k++) { const sx = cx - P.bw * 0.5 + k * P.bw * 0.3, sy = by - P.bh * (P.ears === "round" ? 0.95 + (k > 1 ? 0.35 : 0) : 0.95); x.beginPath(); x.moveTo(sx - 2, sy + 1); x.lineTo(sx + 1, sy - 2.5); x.lineTo(sx + 2.5, sy + 1); x.fill(); }
+      const hx = cx + P.bw + P.head * 0.15, hy = by - P.bh * 0.55 - P.head * 0.25 + (P.low || 0);
       ears(x, hx - 2, hy, P.head, P.dark, P.belly);
       ell(x, P.body, hx, hy, P.head, P.head * 0.9);
       ell(x, P.belly, hx + P.head * 0.75, hy + P.head * 0.3, P.snout, P.head * 0.45);
       ell(x, P.nose, hx + P.head * 0.75 + P.snout - 1, hy + P.head * 0.12, 1.8, 1.5);
-      x.fillStyle = P.eye; x.fillRect(hx + P.head * 0.2, hy - P.head * 0.35, 2, 2); x.fillStyle = "#fff"; x.fillRect(hx + P.head * 0.2, hy - P.head * 0.35, 1, 1);
+      if (P.snarl) {
+        // open jaws with fangs
+        const mx = hx + P.head * 0.35, my = hy + P.head * 0.42, tx = hx + P.head * 0.75 + P.snout;
+        x.fillStyle = "#5a0c0c"; x.beginPath(); x.moveTo(mx, my); x.lineTo(tx, my - 0.5); x.lineTo(tx - 1.5, my + 3.5); x.lineTo(mx + 1, my + 2.5); x.fill();
+        x.fillStyle = "#fff"; for (let k = 0; k < 3; k++) { x.fillRect(mx + 2 + k * 2.4, my - 0.2, 1, 1.6); x.fillRect(mx + 2.8 + k * 2.4, my + 1.8, 1, 1.4); }
+        x.fillStyle = P.belly; x.fillRect(mx + 1, my + 3, tx - mx - 3, 1.4);
+      }
+      x.fillStyle = P.eye; x.fillRect(hx + P.head * 0.2, hy - P.head * 0.35, 2, 2); x.fillStyle = P.snarl ? "#ffb0a0" : "#fff"; x.fillRect(hx + P.head * 0.2, hy - P.head * 0.35, 1, 1);
+      if (P.snarl) { x.fillStyle = P.dark; x.fillRect(hx + P.head * 0.05, hy - P.head * 0.55, 3.5, 1); }
       x.translate(0, -bob);
       legRect(x, back, by + 2, P.leg + 1, P.lw, -step * 0.4, P.body); legRect(x, front, by + 2, P.leg + 1, P.lw, step * 0.4, P.body);
       x.fillStyle = P.nose; x.fillRect(back + Math.sin(-step * 0.4) * -P.leg - 2, G - 1, P.lw * 0.8, 1.5); x.fillRect(front + Math.sin(step * 0.4) * -P.leg - 2, G - 1, P.lw * 0.8, 1.5);
@@ -349,12 +361,353 @@ function beast(P) {
       if (front) {
         ell(x, P.belly, 32, hy + hr * 0.45, hr * 0.5, hr * 0.42);
         ell(x, P.nose, 32, hy + hr * 0.3, 2, 1.5);
+        if (P.snarl) { ell(x, "#5a0c0c", 32, hy + hr * 0.62, hr * 0.38, hr * 0.2); x.fillStyle = "#fff"; x.fillRect(32 - hr * 0.3, hy + hr * 0.5, 1, 1.5); x.fillRect(32 + hr * 0.3 - 1, hy + hr * 0.5, 1, 1.5); }
         x.fillStyle = P.eye; x.fillRect(32 - hr * 0.45 - 1, hy - hr * 0.2, 2, 2); x.fillRect(32 + hr * 0.45 - 1, hy - hr * 0.2, 2, 2);
+        if (P.snarl) { x.fillStyle = P.dark; x.beginPath(); x.moveTo(32 - hr * 0.75, hy - hr * 0.5); x.lineTo(32 - 1, hy - hr * 0.2); x.lineTo(32 - hr * 0.75, hy - hr * 0.3); x.fill(); x.beginPath(); x.moveTo(32 + hr * 0.75, hy - hr * 0.5); x.lineTo(32 + 1, hy - hr * 0.2); x.lineTo(32 + hr * 0.75, hy - hr * 0.3); x.fill(); }
       } else ell(x, P.shade, 32, hy + 1, hr * 0.6, hr * 0.5);
       x.translate(0, -bob);
     }
   };
 }
+// ---- Humanoids drawn in code: goblins, bugbears, hobgoblins, the Night Weaver's drow; plus a flaming skull.
+// One body kit (legs, torso, arms, head) with per-creature colors and hooks for heads, armor and weapons.
+// Native 64px; feet on y=61. Views: "front" (walking down), "side" (walking right; left is mirrored), "back".
+function fillPoly(x, c, pts) { x.fillStyle = c; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); }
+function limb(x, c, x0, y0, len, w, a) { x.save(); x.translate(x0, y0); x.rotate(a); x.fillStyle = c; x.beginPath(); x.roundRect(-w / 2, 0, w, len, w / 2.2); x.fill(); x.restore(); }
+const tip = (x0, y0, len, a) => [x0 - Math.sin(a) * len, y0 + Math.cos(a) * len];
+function humanoid(P) {
+  return (x, dir, f) => {
+    const walk = f > 0, ph = walk ? (f / 8) * Math.PI * 2 : 0, s = Math.sin(ph), bob = walk ? -Math.abs(Math.cos(ph)) * 1.2 : 0;
+    if (dir === "left") { x.translate(64, 0); x.scale(-1, 1); }
+    const view = dir === "down" ? "front" : dir === "up" ? "back" : "side";
+    const G = 61, hipY = G - P.legH, shY = hipY - P.bodyH + bob, cx = view === "side" ? 30 : 32;
+    const hunch = view === "side" ? P.hunch || 0 : 0;
+    const headX = cx + hunch + (view === "side" ? P.headR * 0.15 : 0), headY = shY - P.headR * (P.neck ?? 0.7);
+    const T = { x, view, s, ph, f, cx, hipY, shY, headX, headY, G, bob, P };
+    if (P.behind) P.behind(T);
+    if (view === "side") {
+      // far arm, far leg, body, near leg, head, near arm
+      const fa = -s * 0.5 + (P.armRest || 0), na = s * 0.5 + (P.armRest || 0);
+      const shx = cx + hunch * 0.6;
+      limb(x, P.skinD || P.skin, shx - 1, shY + 2, P.armL, P.armW, fa);
+      limb(x, P.legD || P.legC, cx - 1, hipY - 1, P.legH + 1, P.legW, s * 0.45);
+      if (P.boot) { const [bx, by] = tip(cx - 1, hipY - 1, P.legH - 1, s * 0.45); x.fillStyle = P.bootD || P.boot; x.fillRect(bx - P.legW / 2, by - 3, P.legW + 2, 4); }
+      body(T);
+      limb(x, P.legC, cx + 1, hipY - 1, P.legH + 1, P.legW, -s * 0.45);
+      if (P.boot) { const [bx, by] = tip(cx + 1, hipY - 1, P.legH - 1, -s * 0.45); x.fillStyle = P.boot; x.fillRect(bx - P.legW / 2, by - 3, P.legW + 2, 4); }
+      if (P.skirt) P.skirt(T);
+      P.head(x, view, headX, headY, P.headR, T);
+      const [hx, hy] = tip(shx + 1, shY + 2, P.armL - 1, na);
+      if (P.weapon) P.weapon(x, view, hx, hy, T);
+      limb(x, P.skin, shx + 1, shY + 2, P.armL, P.armW, na);
+      if (P.hand) P.hand(x, view, hx, hy, T);
+      if (P.offhand) P.offhand(x, view, ...tip(shx - 1, shY + 2, P.armL - 1, fa), T);
+    } else {
+      const lift = (k) => (walk ? Math.max(0, k * s) * 2.5 : 0);
+      const lx = cx - P.legW * 0.62 - (P.legGap || 0), rx = cx + P.legW * 0.62 + (P.legGap || 0);
+      const ax = P.bodyW / 2 + P.armW / 2 - 1.5, sw = s * 0.12;
+      // the weapon hand is the figure's right: viewer's left from the front, viewer's right from behind
+      const wx = view === "front" ? cx - ax : cx + ax, ox = view === "front" ? cx + ax : cx - ax;
+      if (view === "back" && P.weapon) P.weapon(x, view, ...tip(wx, shY + 2, P.armL - 1, sw * (view === "front" ? 1 : -1)), T);
+      for (const [lx2, k] of [[lx, 1], [rx, -1]]) {
+        limb(x, P.legC, lx2, hipY - 1, P.legH + 1 - lift(k), P.legW, 0);
+        if (P.boot) { x.fillStyle = P.boot; x.fillRect(lx2 - P.legW / 2 - 0.5, G - 3 - lift(k), P.legW + 1, 3.5); }
+      }
+      if (P.skirt) P.skirt(T);
+      limb(x, P.skinD || P.skin, ox, shY + 2, P.armL, P.armW, -sw * (view === "front" ? 1 : -1));
+      body(T);
+      limb(x, P.skin, wx, shY + 2, P.armL, P.armW, sw * (view === "front" ? 1 : -1));
+      if (P.over) P.over(T);
+      P.head(x, view, headX, headY, P.headR, T);
+      const wh = tip(wx, shY + 2, P.armL - 1, sw * (view === "front" ? 1 : -1)), oh = tip(ox, shY + 2, P.armL - 1, -sw * (view === "front" ? 1 : -1));
+      if (view === "front" && P.weapon) P.weapon(x, view, ...wh, T);
+      if (P.hand) P.hand(x, view, ...wh, T);
+      if (view === "front" && P.offhand) P.offhand(x, view, ...oh, T);
+    }
+  };
+  function body(T) {
+    const { x, view, cx, hipY, shY } = T, P = T.P;
+    const w = view === "side" ? P.bodyW * 0.62 : P.bodyW, h = hipY - shY + 2, hx = view === "side" ? (P.hunch || 0) * 0.6 : 0;
+    fillPoly(x, P.bodyC, [[cx - w / 2 + hx, shY], [cx + w / 2 + hx, shY], [cx + w / 2 * (P.taper ?? 0.9), hipY + 2], [cx - w / 2 * (P.taper ?? 0.9), hipY + 2]]);
+    x.fillStyle = P.bodyD; x.fillRect(cx - w / 2 + hx + (view === "side" ? 0 : 1), shY + 1, view === "side" ? 2 : 2, h - 3);
+    if (P.belt) { x.fillStyle = P.belt; x.fillRect(cx - w / 2 * 0.92, hipY - 2, w * 0.92, 2.5); }
+    if (P.torso) P.torso(T, w, hx);
+  }
+}
+
+// ---- goblins
+const GOB = { skin: "#86c63c", skinD: "#5a9228", dark: "#2c4a14" };
+function goblinHead(opts = {}) {
+  return (x, view, hx, hy, r) => {
+    const C = { ...GOB, ...opts.colors };
+    if (view === "side") {
+      fillPoly(x, C.skinD, [[hx - r * 0.5, hy - r * 0.2], [hx - r * 2.3, hy - r * 0.9], [hx - r * 0.4, hy + r * 0.35]]); // long ear swept back
+      ell(x, C.skin, hx, hy, r, r * 0.9);
+      fillPoly(x, C.skin, [[hx + r * 0.6, hy - r * 0.2], [hx + r * 1.55, hy + r * 0.25], [hx + r * 0.6, hy + r * 0.35]]); // long nose
+      x.fillStyle = "#3a0808"; x.fillRect(hx + r * 0.05, hy + r * 0.45, r * 0.9, r * 0.32); x.fillStyle = "#fff"; for (let k = 0; k < 3; k++) x.fillRect(hx + r * 0.15 + k * 2, hy + r * 0.45, 1, 1.2);
+      x.fillStyle = "#e01818"; x.fillRect(hx + r * 0.35, hy - r * 0.3, 2, 2); x.fillStyle = C.dark; x.fillRect(hx + r * 0.1, hy - r * 0.55, 3.5, 1);
+    } else if (view === "front") {
+      for (const k of [-1, 1]) fillPoly(x, C.skinD, [[hx + k * r * 0.7, hy - r * 0.35], [hx + k * r * 2.3, hy - r * 0.8], [hx + k * r * 0.75, hy + r * 0.25]]);
+      for (const k of [-1, 1]) fillPoly(x, "#c86a6a", [[hx + k * r * 0.95, hy - r * 0.3], [hx + k * r * 1.8, hy - r * 0.62], [hx + k * r * 0.95, hy]]);
+      ell(x, C.skin, hx, hy, r, r * 0.92);
+      x.fillStyle = C.dark; x.fillRect(hx - r * 0.75, hy - r * 0.42, r * 0.6, 1); x.fillRect(hx + r * 0.15, hy - r * 0.42, r * 0.6, 1);
+      x.fillStyle = "#e01818"; x.fillRect(hx - r * 0.5, hy - r * 0.25, 2, 2); x.fillRect(hx + r * 0.5 - 2, hy - r * 0.25, 2, 2);
+      x.fillStyle = C.skinD; x.fillRect(hx - 1, hy - r * 0.05, 2, r * 0.35);
+      x.fillStyle = "#3a0808"; x.beginPath(); x.ellipse(hx, hy + r * 0.48, r * 0.62, r * 0.22, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = "#fff"; for (let k = -2; k <= 2; k++) x.fillRect(hx + k * 2 - 0.5, hy + r * 0.32, 1, 1.4);
+    } else {
+      for (const k of [-1, 1]) fillPoly(x, C.skinD, [[hx + k * r * 0.7, hy - r * 0.35], [hx + k * r * 2.3, hy - r * 0.8], [hx + k * r * 0.75, hy + r * 0.25]]);
+      ell(x, C.skinD, hx, hy, r, r * 0.92); ell(x, C.skin, hx, hy - r * 0.2, r * 0.7, r * 0.55);
+    }
+    if (opts.helmet) {
+      const R = r * 1.05;
+      x.fillStyle = "#8a8e96"; x.beginPath(); x.ellipse(hx, hy - r * 0.15, R, R * 0.8, 0, Math.PI, Math.PI * 2); x.fill();
+      x.fillStyle = "#c4c8d0"; x.fillRect(hx - R * 0.6, hy - r * 0.75, R * 0.5, 1.2);
+      x.fillStyle = "#5a5e66"; x.fillRect(hx - R, hy - r * 0.2, R * 2, 2);
+      fillPoly(x, "#c4c8d0", [[hx - 1.2, hy - r * 0.9], [hx, hy - r * 1.55], [hx + 1.2, hy - r * 0.9]]);
+      if (view !== "back") { x.fillStyle = "#5a5e66"; x.fillRect(hx + (view === "side" ? r * 0.55 : -0.7), hy - r * 0.2, 1.4, r * 0.55); }
+    }
+    if (opts.hood) {
+      x.fillStyle = opts.hood; x.beginPath(); x.ellipse(hx - (view === "side" ? r * 0.2 : 0), hy - r * 0.15, r * 1.08, r * 0.95, 0, Math.PI * 0.95, Math.PI * 2.05); x.fill();
+      if (view === "back") ell(x, opts.hood, hx, hy, r, r * 0.9);
+    }
+  };
+}
+const meatClub = (x, view, hx, hy, T) => {
+  const sw = T.s * 0.2, a = view === "side" ? -0.9 + sw : view === "front" ? 0.5 : -0.5;
+  x.save(); x.translate(hx, hy); x.rotate(a);
+  x.fillStyle = "#f0e8d8"; x.fillRect(-1, -2, 2.4, 7); ell(x, "#f0e8d8", 0.2, 5.5, 1.8, 1.4);
+  ell(x, "#8a3a1e", 0.2, -6, 4.2, 5.2); ell(x, "#b85a34", -0.6, -7, 2.6, 3.2); ell(x, "#f0a8a0", 0.2, -1.8, 3.2, 1.4);
+  x.restore();
+};
+const scimitar = (x, view, hx, hy, T) => {
+  const a = view === "side" ? -2.3 + T.s * 0.15 : view === "front" ? 2.7 : -2.7;
+  x.save(); x.translate(hx, hy); x.rotate(a);
+  x.fillStyle = "#6a4020"; x.fillRect(-1.2, -1, 2.4, 5); x.fillStyle = "#c8a040"; x.fillRect(-3, 3.5, 6, 1.5);
+  x.fillStyle = "#d8dce4"; x.beginPath(); x.moveTo(-1.5, 5); x.quadraticCurveTo(-2.5, 12, 1, 18); x.quadraticCurveTo(4.5, 12, 1.8, 5); x.fill();
+  x.fillStyle = "#fff"; x.fillRect(0.6, 7, 0.8, 7);
+  x.restore();
+};
+const roundShield = (arrows) => (x, view, hx, hy, T) => {
+  if (view === "back") return;
+  const sx = view === "side" ? hx + 2 : hx + 1;
+  ell(x, "#3a2410", sx, hy - 2, view === "side" ? 3.5 : 6.5, 6.5); ell(x, "#7a5028", sx, hy - 2, view === "side" ? 2.6 : 5.5, 5.5);
+  x.fillStyle = "#c8a040"; x.fillRect(sx - 1, hy - 3, 2, 2);
+  if (arrows) { x.strokeStyle = "#5a3a18"; x.lineWidth = 1; for (const [dx, dy, a] of [[2, -5, 0.6], [-2, 1, -0.4]]) { x.beginPath(); x.moveTo(sx + dx, hy + dy); x.lineTo(sx + dx + Math.cos(a) * 7, hy + dy + Math.sin(a) * 7 - 3); x.stroke(); x.fillStyle = "#e8e0d0"; x.fillRect(sx + dx + Math.cos(a) * 7 - 1, hy + dy + Math.sin(a) * 7 - 4, 2, 2); } }
+};
+const bow = (x, view, hx, hy, T) => {
+  if (view === "back") return;
+  const flip = view === "front" ? -1 : 1, ox = hx - 3 * flip;
+  x.save(); x.translate(ox, hy - 3); x.scale(flip, 1);
+  x.strokeStyle = "#3a2010"; x.lineWidth = 3.2; x.beginPath(); x.arc(0, 0, 10, -1.15, 1.15); x.stroke();
+  x.strokeStyle = "#a8703a"; x.lineWidth = 1.6; x.beginPath(); x.arc(0, 0, 10, -1.1, 1.1); x.stroke();
+  x.strokeStyle = "#f0e6cc"; x.lineWidth = 0.8; x.beginPath(); x.moveTo(Math.cos(-1.15) * 10, Math.sin(-1.15) * 10); x.lineTo(Math.cos(1.15) * 10, Math.sin(1.15) * 10); x.stroke();
+  x.restore();
+};
+const GOBLIN = { ...GOB, legC: "#86c63c", legD: "#5a9228", bodyC: "#7aba36", bodyD: "#5a9228", legH: 10, legW: 4.2, bodyH: 11, bodyW: 12, armL: 10, armW: 3.6, headR: 7, hunch: 2.5, neck: 0.55,
+  head: goblinHead(), weapon: meatClub,
+  skirt: (T) => { const { x, cx, hipY } = T; fillPoly(x, "#8a5a2a", [[cx - 6, hipY - 1], [cx + 6, hipY - 1], [cx + 5, hipY + 5], [cx + 1, hipY + 3], [cx - 2, hipY + 6], [cx - 5, hipY + 4]]); },
+  torso: (T, w) => { const { x, cx, shY, hipY } = T; ell(x, "#a8d868", cx + (T.view === "side" ? 1 : 0), (shY + hipY) / 2 + 1, w * 0.3, (hipY - shY) * 0.3); } };
+const GOBLIN_ARCHER = { ...GOBLIN, head: goblinHead({ hood: "#6a4a2a" }), weapon: null, hand: bow, behind: (T) => { const { x, cx, shY } = T; if (T.view !== "front") { x.fillStyle = "#5a3a1a"; x.fillRect(cx - 5, shY - 2, 3, 12); x.fillStyle = "#e8e0d0"; x.fillRect(cx - 5, shY - 4, 1, 3); x.fillRect(cx - 3, shY - 4, 1, 3); } } };
+const GOBLIN_LT = { ...GOBLIN, legC: "#5a3a22", legD: "#3e2614", boot: "#3a2414", bodyC: "#8a8e96", bodyD: "#5a5e66", belt: "#6a4020", legH: 12, bodyH: 13, bodyW: 13, armL: 11, hunch: 1.5,
+  head: goblinHead({ helmet: true }), weapon: scimitar, offhand: roundShield(true), skirt: null,
+  torso: (T, w, hx) => { const { x, cx, shY, hipY } = T; x.fillStyle = "#a8acb4"; for (let yy = shY + 2; yy < hipY - 2; yy += 2.5) for (let xx = -w / 2 + 2; xx < w / 2 - 1; xx += 2.5) x.fillRect(cx + xx + hx * 0.5, yy, 1, 1); x.strokeStyle = "#6a4020"; x.lineWidth = 1.6; x.beginPath(); x.moveTo(cx - w / 2 + 1, shY + 1); x.lineTo(cx + w / 2 - 1, hipY - 3); x.stroke(); } };
+
+// ---- bugbears: huge, shaggy, orange-skinned brutes with spiked clubs
+const BUG = { skin: "#e3935a", skinD: "#b8653a" };
+function shag(x, cx, cy, rx, ry, c, n = 9, a0 = Math.PI * 0.95, a1 = Math.PI * 2.05) {
+  x.fillStyle = c; x.beginPath();
+  for (let k = 0; k <= n; k++) { const a = a0 + ((a1 - a0) * k) / n, r = k % 2 ? 1 : 1.28; x.lineTo(cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r); }
+  x.lineTo(cx, cy + ry * 0.4); x.closePath(); x.fill();
+}
+function bugbearHead(opts = {}) {
+  return (x, view, hx, hy, r, T) => {
+    if (view === "side") {
+      shag(x, hx - r * 0.3, hy - r * 0.1, r * 1.15, r * 1.05, "#6a4a30", 8, Math.PI * 0.55, Math.PI * 1.75);
+      ell(x, BUG.skin, hx + r * 0.1, hy + r * 0.05, r * 0.85, r * 0.85);
+      fillPoly(x, BUG.skin, [[hx + r * 0.5, hy - r * 0.1], [hx + r * 1.25, hy + r * 0.15], [hx + r * 1.15, hy + r * 0.8], [hx + r * 0.3, hy + r * 0.85]]); // heavy jaw
+      x.fillStyle = "#3a0a08"; x.fillRect(hx + r * 0.45, hy + r * 0.38, r * 0.75, r * 0.3); x.fillStyle = "#fff"; x.fillRect(hx + r * 0.6, hy + r * 0.3, 1.2, 2); x.fillRect(hx + r * 1.0, hy + r * 0.62, 1.2, -2);
+      x.fillStyle = "#5a2a10"; x.fillRect(hx + r * 0.2, hy - r * 0.4, r * 0.8, 1.5); x.fillStyle = "#1a0a04"; x.fillRect(hx + r * 0.5, hy - r * 0.2, 2, 2);
+      fillPoly(x, "#6a4a30", [[hx - r * 0.3, hy - r * 0.6], [hx - r * 0.2, hy - r * 1.6], [hx + r * 0.3, hy - r * 0.7]]);
+    } else if (view === "front") {
+      shag(x, hx, hy - r * 0.05, r * 1.25, r * 1.1, "#6a4a30", 10);
+      for (const k of [-1, 1]) { fillPoly(x, "#6a4a30", [[hx + k * r * 0.6, hy - r * 0.5], [hx + k * r * 1.5, hy - r * 1.5], [hx + k * r * 1.1, hy - r * 0.2]]); fillPoly(x, "#c88a60", [[hx + k * r * 0.8, hy - r * 0.55], [hx + k * r * 1.3, hy - r * 1.2], [hx + k * r * 1.05, hy - r * 0.35]]); }
+      ell(x, BUG.skin, hx, hy + r * 0.1, r * 0.85, r * 0.9);
+      x.fillStyle = "#5a2a10"; x.fillRect(hx - r * 0.7, hy - r * 0.35, r * 1.4, 1.8);
+      x.fillStyle = "#1a0a04"; x.fillRect(hx - r * 0.45, hy - r * 0.15, 2, 2); x.fillRect(hx + r * 0.45 - 2, hy - r * 0.15, 2, 2);
+      ell(x, BUG.skinD, hx, hy + r * 0.18, r * 0.22, r * 0.16);
+      x.fillStyle = "#3a0a08"; x.beginPath(); x.ellipse(hx, hy + r * 0.6, r * 0.55, r * 0.26, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = "#fff"; x.fillRect(hx - r * 0.42, hy + r * 0.62, 1.4, -2.4); x.fillRect(hx + r * 0.42 - 1.4, hy + r * 0.62, 1.4, -2.4); x.fillRect(hx - r * 0.2, hy + r * 0.38, 1.2, 1.6); x.fillRect(hx + r * 0.2 - 1.2, hy + r * 0.38, 1.2, 1.6);
+    } else {
+      for (const k of [-1, 1]) fillPoly(x, "#6a4a30", [[hx + k * r * 0.6, hy - r * 0.5], [hx + k * r * 1.5, hy - r * 1.5], [hx + k * r * 1.1, hy - r * 0.2]]);
+      shag(x, hx, hy, r * 1.15, r * 1.1, "#6a4a30", 12, 0, Math.PI * 2);
+      ell(x, "#8a6a48", hx, hy - r * 0.2, r * 0.6, r * 0.5);
+    }
+    if (opts.crown && view !== "back") {
+      const cy = hy - r * 0.85, w = r * 1.2, ox = view === "side" ? hx - r * 0.1 : hx;
+      x.fillStyle = "#e8b830"; x.fillRect(ox - w / 2, cy, w, 3);
+      for (let k = 0; k < 4; k++) fillPoly(x, "#e8b830", [[ox - w / 2 + k * w / 3 - 1.2, cy], [ox - w / 2 + k * w / 3, cy - 3.5], [ox - w / 2 + k * w / 3 + 1.2, cy]]);
+      x.fillStyle = "#c02828"; x.fillRect(ox - 1, cy + 0.8, 2, 1.4);
+    } else if (opts.crown) { x.fillStyle = "#e8b830"; x.fillRect(hx - r * 0.6, hy - r * 0.85, r * 1.2, 3); }
+  };
+}
+const spikedClub = (x, view, hx, hy, T) => {
+  const a = view === "side" ? 2.45 + T.s * 0.15 : view === "front" ? 2.85 : -2.85;
+  x.save(); x.translate(hx, hy); x.rotate(a);
+  x.fillStyle = "#4a2c14"; x.fillRect(-1.6, -2, 3.2, 8);
+  fillPoly(x, "#7a5232", [[-2, 5], [2, 5], [4.2, 20], [-4.2, 20]]); ell(x, "#7a5232", 0, 20, 4.4, 2.6);
+  x.fillStyle = "#9a7048"; x.fillRect(-1, 7, 1.5, 12);
+  x.fillStyle = "#f0e6cc"; for (const [sx, sy, d] of [[-4.5, 18, -1], [4.5, 16, 1], [-3.6, 12, -1], [3.8, 10, 1], [0, 22.5, 0], [-2, 21.5, -1], [2.5, 21, 1]]) fillPoly(x, "#f0e6cc", [[sx, sy - 1], [sx + d * 2.5 + (d ? 0 : 0), sy + (d ? 0 : 3)], [sx, sy + 1]]);
+  x.restore();
+};
+const furCollar = (T, w, hx) => { const { x, cx, shY } = T; for (let k = -2; k <= 2; k++) ell(x, k % 2 ? "#e8e0d0" : "#cfc6b4", cx + hx + k * (w / 5), shY + 1.5, w / 6, 3); };
+const BUGBEAR = { ...BUG, legC: "#e3935a", legD: "#b8653a", boot: "#5a3a22", bodyC: "#6a4a30", bodyD: "#4a3020", belt: "#3a2414",
+  legH: 12, legW: 6.5, legGap: 1, bodyH: 17, bodyW: 22, taper: 0.8, armL: 15, armW: 6.5, headR: 8, hunch: 2.5, neck: 0.5,
+  head: bugbearHead(), weapon: spikedClub,
+  torso: (T, w, hx) => { const { x, cx, shY, hipY } = T; fillPoly(x, "#3e2c20", [[cx - w * 0.28, hipY - 8], [cx + w * 0.28, hipY - 8], [cx + w * 0.22, hipY + 3], [cx - w * 0.22, hipY + 3]]); x.strokeStyle = "#a8a090"; x.lineWidth = 1; x.beginPath(); x.moveTo(cx - 2, hipY - 5); x.lineTo(cx + 2, hipY); x.moveTo(cx + 2, hipY - 5); x.lineTo(cx - 2, hipY); x.stroke(); furCollar(T, w, hx); },
+  skirt: (T) => { const { x, cx, hipY } = T; fillPoly(x, "#5a3e28", [[cx - 9, hipY], [cx + 9, hipY], [cx + 8, hipY + 6], [cx + 3, hipY + 4], [cx, hipY + 7], [cx - 4, hipY + 4], [cx - 8, hipY + 6]]); } };
+const BUGBEAR_KING = { ...BUGBEAR, head: bugbearHead({ crown: true }),
+  behind: (T) => { const { x, cx, shY, G, view } = T; if (view === "back") return; fillPoly(x, "#5a2070", [[cx - 11, shY], [cx + 11, shY], [cx + 14, G - 4 + Math.sin(T.ph) * 1.5], [cx - 14, G - 4 - Math.sin(T.ph) * 1.5]]); },
+  over: (T) => { const { x, cx, shY, G, view } = T; if (view !== "back") return; fillPoly(x, "#6a2884", [[cx - 11, shY], [cx + 11, shY], [cx + 14, G - 4], [cx - 14, G - 4]]); x.fillStyle = "#4a1860"; x.fillRect(cx - 1, shY + 2, 2, G - shY - 8); } };
+
+// ---- hobgoblin: orange-brown skin, grey topknot, lamellar armor, red tabard, spear
+function hobHead(x, view, hx, hy, r) {
+  const S = "#c46a3c", D = "#94482a", hair = "#a8a8ae";
+  if (view === "side") {
+    ell(x, hair, hx - r * 0.75, hy - r * 0.9, r * 0.5, r * 0.45); fillPoly(x, hair, [[hx - r * 1.1, hy - r * 0.8], [hx - r * 1.9, hy + r * 0.6], [hx - r * 1.3, hy + r * 0.9], [hx - r * 0.7, hy - r * 0.4]]);
+    ell(x, S, hx, hy, r * 0.9, r * 0.95); ell(x, hair, hx - r * 0.3, hy - r * 0.6, r * 0.7, r * 0.45);
+    fillPoly(x, S, [[hx - r * 0.35, hy - r * 0.15], [hx - r * 1.2, hy - r * 0.75], [hx - r * 0.5, hy + r * 0.2]]);
+    x.fillStyle = "#1a0a04"; x.fillRect(hx + r * 0.35, hy - r * 0.15, 2, 1.6); x.fillStyle = D; x.fillRect(hx + r * 0.15, hy - r * 0.38, 3.5, 1);
+    x.fillStyle = "#fff"; x.fillRect(hx + r * 0.55, hy + r * 0.35, 1, -2.2);
+    x.fillStyle = "#e8b830"; x.fillRect(hx - r * 0.75, hy + r * 0.15, 1.4, 1.6);
+  } else if (view === "front") {
+    for (const k of [-1, 1]) fillPoly(x, S, [[hx + k * r * 0.7, hy - r * 0.2], [hx + k * r * 1.55, hy - r * 0.6], [hx + k * r * 0.8, hy + r * 0.3]]);
+    ell(x, S, hx, hy, r * 0.9, r); ell(x, hair, hx, hy - r * 0.75, r * 0.8, r * 0.35); ell(x, hair, hx + r * 0.2, hy - r * 1.15, r * 0.45, r * 0.38);
+    x.fillStyle = "#1a0a04"; x.fillRect(hx - r * 0.5, hy - r * 0.1, 2, 1.6); x.fillRect(hx + r * 0.5 - 2, hy - r * 0.1, 2, 1.6);
+    x.fillStyle = D; x.fillRect(hx - r * 0.7, hy - r * 0.32, r * 0.55, 1); x.fillRect(hx + r * 0.15, hy - r * 0.32, r * 0.55, 1); x.fillRect(hx - 1.5, hy + r * 0.5, 3, 1);
+    x.fillStyle = "#fff"; x.fillRect(hx - r * 0.45, hy + r * 0.55, 1, -2); x.fillRect(hx + r * 0.45 - 1, hy + r * 0.55, 1, -2);
+  } else {
+    for (const k of [-1, 1]) fillPoly(x, S, [[hx + k * r * 0.7, hy - r * 0.2], [hx + k * r * 1.55, hy - r * 0.6], [hx + k * r * 0.8, hy + r * 0.3]]);
+    ell(x, hair, hx, hy - r * 0.05, r * 0.92, r); ell(x, "#8a8a92", hx, hy - r * 1.1, r * 0.45, r * 0.38); fillPoly(x, hair, [[hx - 2, hy - r], [hx + 2, hy - r], [hx + 1.5, hy + r * 1.4], [hx - 1.5, hy + r * 1.4]]);
+  }
+}
+const spear = (x, view, hx, hy, T) => {
+  const a = view === "side" ? Math.PI + 0.15 + T.s * 0.04 : Math.PI;
+  x.save(); x.translate(hx, hy); x.rotate(a);
+  x.fillStyle = "#6a4420"; x.fillRect(-0.9, -12, 1.8, 40); x.fillStyle = "#e8b830"; x.fillRect(-1.3, 22, 2.6, 1.4);
+  fillPoly(x, "#d8dce4", [[-2, 27], [2, 27], [0, 34]]); x.fillStyle = "#fff"; x.fillRect(-0.4, 28, 0.8, 4);
+  fillPoly(x, "#a82a20", [[0.9, 18], [0.9, 25], [7, 22 + Math.sin(T.ph) * 1.2]]);
+  x.restore();
+};
+const HOBGOBLIN = { skin: "#c46a3c", skinD: "#94482a", legC: "#6a4628", legD: "#4a3018", boot: "#4a2e18", bodyC: "#9298a2", bodyD: "#62666e", belt: "#6a4020",
+  legH: 13, legW: 4.8, bodyH: 15, bodyW: 15, armL: 12, armW: 4.2, headR: 6.8, hunch: 0.5, neck: 0.65, head: hobHead, weapon: spear,
+  behind: (T) => { const { x, cx, shY, hipY, view } = T; if (view === "back") return; fillPoly(x, "#8a2a20", [[cx - 7, shY], [cx + 7, shY], [cx + 9, hipY + 8], [cx - 9, hipY + 8]]); },
+  over: (T) => { const { x, cx, shY, hipY, view } = T; if (view !== "back") return; fillPoly(x, "#9a3226", [[cx - 7, shY], [cx + 7, shY], [cx + 9, hipY + 8], [cx - 9, hipY + 8]]); },
+  torso: (T, w, hx) => { const { x, cx, shY, hipY } = T; for (let yy = shY + 2; yy < hipY - 2; yy += 3) { x.fillStyle = "#b8bec8"; x.fillRect(cx - w / 2 + 1 + hx, yy, w - 2, 1.2); x.fillStyle = "#62666e"; x.fillRect(cx - w / 2 + 1 + hx, yy + 1.8, w - 2, 0.8); } if (T.view !== "back") { x.fillStyle = "#e8b830"; x.fillRect(cx - 1.5 + hx, shY + 3, 3, 3); } },
+  skirt: (T) => { const { x, cx, hipY, view } = T; fillPoly(x, "#a82a20", [[cx - 4.5, hipY], [cx + 4.5, hipY], [cx + 4, hipY + 9], [cx - 4, hipY + 9]]); x.fillStyle = "#e8b830"; x.fillRect(cx - 4, hipY + 8, 8, 1); fillPoly(x, "#9298a2", [[cx - 7, hipY], [cx - 4.5, hipY], [cx - 4.5, hipY + 5], [cx - 7.5, hipY + 4]]); fillPoly(x, "#9298a2", [[cx + 7, hipY], [cx + 4.5, hipY], [cx + 4.5, hipY + 5], [cx + 7.5, hipY + 4]]); } };
+
+// ---- the Night Weaver's drow: grey-violet skin, white hair, red eyes, deep blue hooded cloaks
+const DROW = { skin: "#7c7e98", skinD: "#5c5e76", cloak: "#2c3f80", cloakD: "#1c2856", cloakL: "#4a62a8" };
+function drowHead(hoodC) {
+  return (x, view, hx, hy, r) => {
+    const C = DROW, H = hoodC || C.cloak;
+    if (view === "back") { ell(x, H, hx, hy - 0.5, r * 1.25, r * 1.2); fillPoly(x, H, [[hx - r * 0.3, hy - r * 1.1], [hx + r * 0.2, hy - r * 1.9], [hx + r * 0.7, hy - r * 0.9]]); return; }
+    ell(x, H, hx - (view === "side" ? r * 0.35 : 0), hy - 0.5, r * 1.25, r * 1.2);
+    fillPoly(x, H, [[hx - r * 0.5, hy - r * 1.0], [hx - (view === "side" ? r * 0.6 : 0), hy - r * 1.95], [hx + r * 0.4, hy - r * 1.0]]);
+    const fx = view === "side" ? hx + r * 0.25 : hx;
+    ell(x, "#0e1226", fx, hy + 0.3, r * (view === "side" ? 0.65 : 0.85), r * 0.95);
+    ell(x, C.skin, fx + (view === "side" ? 0.6 : 0), hy + 0.8, r * (view === "side" ? 0.5 : 0.62), r * 0.75);
+    x.fillStyle = "#f0f0f6"; x.fillRect(fx - r * 0.65, hy - r * 0.55, view === "side" ? 2 : r * 1.3, 1.6); x.fillRect(fx - r * 0.7, hy - r * 0.3, 1.2, r * 1.3); if (view === "front") x.fillRect(fx + r * 0.6, hy - r * 0.3, 1.2, r * 1.3);
+    x.fillStyle = "#ff3a2a"; if (view === "side") x.fillRect(fx + r * 0.3, hy + r * 0.05, 1.6, 1.2); else { x.fillRect(fx - r * 0.38, hy + r * 0.05, 1.6, 1.2); x.fillRect(fx + r * 0.38 - 1.6, hy + r * 0.05, 1.6, 1.2); }
+    if (view === "side") fillPoly(x, C.skin, [[fx + r * 0.1, hy], [fx - r * 0.2, hy - r * 0.9], [fx + r * 0.4, hy - r * 0.1]]);
+  };
+}
+function cloakBehind(len, C = DROW) {
+  return (T) => {
+    const { x, cx, shY, G, view, ph } = T, w = 7, sway = Math.sin(ph) * 1.6, bottom = Math.min(G + 1, shY + len);
+    if (view === "back") return;
+    const pts = [[cx - w, shY - 1], [cx + w, shY - 1]];
+    const n = 5, half = view === "side" ? 6 : 13;
+    for (let k = 0; k <= n; k++) { const xx = cx + half - (k / n) * half * 2 + (view === "side" ? -5 + sway : sway * (k / n - 0.5)); pts.push([xx, bottom - (k % 2 ? 4 : 0)]); }
+    fillPoly(x, C.cloakD, pts);
+  };
+}
+function cloakOver(len, C = DROW) {
+  return (T) => {
+    const { x, cx, shY, G, view, ph } = T, sway = Math.sin(ph) * 1.6, bottom = Math.min(G + 1, shY + len);
+    if (view === "back") {
+      const pts = [[cx - 8, shY - 2], [cx + 8, shY - 2]];
+      for (let k = 0; k <= 6; k++) pts.push([cx + 13 - (k / 6) * 26 + sway * 0.5, bottom - (k % 2 ? 4 : 0)]);
+      fillPoly(x, C.cloak, pts); x.strokeStyle = C.cloakL; x.lineWidth = 1; for (const dx of [-5, 0, 5]) { x.beginPath(); x.moveTo(cx + dx * 0.5, shY + 2); x.lineTo(cx + dx * 1.6 + sway * 0.4, bottom - 3); x.stroke(); }
+    } else if (view === "front") {
+      for (const k of [-1, 1]) fillPoly(x, C.cloak, [[cx + k * 3, shY - 1], [cx + k * 9, shY], [cx + k * 13 + sway * 0.5, bottom - 2], [cx + k * 7, bottom], [cx + k * 6, shY + 8]]);
+      x.strokeStyle = C.cloakL; x.lineWidth = 1; for (const k of [-1, 1]) { x.beginPath(); x.moveTo(cx + k * 8, shY + 2); x.lineTo(cx + k * 11 + sway * 0.4, bottom - 3); x.stroke(); }
+    } else {
+      fillPoly(x, C.cloak, [[cx - 6, shY - 1], [cx + 3, shY - 1], [cx + 1, shY + 10], [cx - 4 + sway, bottom - 1], [cx - 10 + sway, bottom - 5]]);
+    }
+  };
+}
+const spellbook = (x, view, hx, hy, T) => {
+  if (view === "back") return;
+  const g = 0.6 + 0.4 * Math.sin(T.f * 1.3);
+  x.save(); x.globalAlpha = 0.22 * g; ell(x, "#ff3020", hx + (view === "side" ? 5 : 0), hy - 4, 5.5, 4.5); x.restore();
+  const bx = view === "side" ? hx + 1 : hx - 5;
+  fillPoly(x, "#6a4020", [[bx - 1, hy - 1], [bx + 11, hy - 1], [bx + 10, hy + 2], [bx, hy + 2]]);
+  fillPoly(x, "#f0e2c0", [[bx, hy - 3], [bx + 5, hy - 2], [bx + 5, hy + 1], [bx, hy]]); fillPoly(x, "#e2d0a8", [[bx + 5, hy - 2], [bx + 10, hy - 3], [bx + 10, hy], [bx + 5, hy + 1]]);
+  x.fillStyle = "#ff4a30"; x.fillRect(bx + 4, hy - 6 - (T.f % 3), 2, 2); x.fillStyle = "#ffd0a0"; x.fillRect(bx + 5, hy - 4, 1, 1);
+};
+const twinBlade = (x, view, hx, hy, T) => {
+  x.save(); x.translate(hx, hy); x.rotate(view === "side" ? -1.9 + T.s * 0.2 : view === "front" ? 0.3 : -0.3);
+  x.fillStyle = "#2a2a3a"; x.fillRect(-1, -1, 2, 3); x.fillStyle = "#b080ff"; x.fillRect(-2, 1.5, 4, 1);
+  fillPoly(x, "#c8d0e8", [[-1, 2.5], [1, 2.5], [0.3, 13], [-0.3, 13]]);
+  x.restore();
+};
+const DROW_MAGE = { ...DROW, legC: "#6e9a9c", legD: "#4e7a7c", boot: "#262c3c", bootD: "#1a1e2c", bodyC: "#1e2a5a", bodyD: "#141c40", belt: "#6a4020",
+  legH: 15, legW: 4.4, bodyH: 15, bodyW: 12, armL: 12, armW: 3.4, headR: 6.4, neck: 0.75,
+  head: drowHead(), hand: spellbook, behind: cloakBehind(44), over: cloakOver(44),
+  torso: (T, w, hx) => { const { x, cx, shY } = T; if (T.view !== "back") { x.fillStyle = "#3a4a8a"; fillPoly(x, "#3a4a8a", [[cx - 3 + hx, shY + 2], [cx + 3 + hx, shY + 2], [cx + hx, shY + 7]]); } } };
+const DROW_BLADE = { ...DROW, legC: "#3a4660", legD: "#2a3448", boot: "#1a1e2c", bodyC: "#283458", bodyD: "#1a2240", belt: "#4a3020",
+  legH: 13, legW: 4, bodyH: 13, bodyW: 11, armL: 11, armW: 3.2, headR: 6, neck: 0.75,
+  head: drowHead("#1e2a52"), weapon: twinBlade, offhand: twinBlade, behind: cloakBehind(26, { ...DROW, cloakD: "#141c3a" }), over: cloakOver(26, { ...DROW, cloak: "#1e2a52", cloakL: "#34467a" }) };
+
+// ---- Cinderskull: a skull wreathed in flame, trailing fire as it flies
+const FIRE = ["#d8401c", "#ee7a2a", "#f5b52e", "#f8dc7a"];
+function flameskull(x, dir, f) {
+  const fl = (k) => Math.sin(f * 1.7 + k * 2.1), bob = Math.sin((f / 8) * Math.PI * 2) * 1.5;
+  if (dir === "left") { x.translate(64, 0); x.scale(-1, 1); }
+  const side = dir === "left" || dir === "right", cx = side ? 36 : 32, cy = 30 + bob;
+  // shadow-free: it floats; flames first
+  if (side) {
+    for (let i = 0; i < 4; i++) {
+      const c = FIRE[i], r = 15 - i * 3.2;
+      x.fillStyle = c; x.beginPath();
+      x.moveTo(cx + r * 0.9, cy - r * 0.6); x.quadraticCurveTo(cx + r * 1.2, cy, cx + r * 0.9, cy + r * 0.6);
+      x.quadraticCurveTo(cx - r * 0.2, cy + r * 1.0, cx - r * 1.6 - 6 + fl(i) * 2, cy + r * 0.3 + fl(i + 1));
+      x.lineTo(cx - r * 1.0, cy + 1); x.lineTo(cx - r * 2.1 - 4 + fl(i + 2) * 2, cy - r * 0.45);
+      x.quadraticCurveTo(cx - r * 0.3, cy - r * 1.15, cx + r * 0.9, cy - r * 0.6); x.fill();
+    }
+    for (let k = 0; k < 3; k++) { const px = cx - 22 - k * 4 + fl(k) * 2, py = cy - 6 + k * 5 + fl(k + 3) * 2; x.fillStyle = FIRE[(k + f) % 3 + 1]; x.fillRect(px, py, 2.5, 2.5); }
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const c = FIRE[i], r = 15 - i * 3.2; x.fillStyle = c; x.beginPath();
+      x.moveTo(cx - r, cy + r * 0.3); x.quadraticCurveTo(cx - r * 1.05, cy + r, cx, cy + r);
+      x.quadraticCurveTo(cx + r * 1.05, cy + r, cx + r, cy + r * 0.3);
+      for (let k = 0; k <= 4; k++) { const tx = cx + r - (k / 4) * r * 2, ty = cy - r * (k % 2 ? 0.9 : 1.5) - (k % 2 ? 0 : 4 + fl(k + i) * 2); x.lineTo(tx, ty); }
+      x.closePath(); x.fill();
+    }
+  }
+  if (dir === "up") { ell(x, "#d8d2c0", cx, cy + 1, 7, 7.5); ell(x, "#f4efe2", cx, cy - 1, 6, 5.5); return; }
+  // the skull
+  const sx = cx + (side ? 2 : 0), sy = cy + 1;
+  x.fillStyle = "#2a1208"; x.beginPath(); x.roundRect(sx - 8.5, sy - 9, 17, 15, 6); x.fill();
+  x.fillStyle = "#f4efe2"; x.beginPath(); x.roundRect(sx - 7.5, sy - 8, 15, 13, 5.5); x.fill();
+  x.fillStyle = "#d8d2c0"; x.fillRect(sx - 7, sy - 4, 3, 7);
+  x.fillStyle = "#f4efe2"; x.fillRect(sx - 5, sy + 4, 10, 4); x.fillStyle = "#2a1208"; x.fillRect(sx - 5, sy + 7.5, 10, 1.2); for (let k = -1; k <= 1; k++) x.fillRect(sx + k * 3 - 0.5, sy + 4.5, 1, 3);
+  const ex = side ? sx + 1 : sx;
+  x.fillStyle = "#2a1208"; x.fillRect(ex - 5.5, sy - 3, 4.5, 4); x.fillRect(ex + 1.5, sy - 3, 4.5, 4); fillPoly(x, "#2a1208", [[ex - 1, sy + 3], [ex + 1, sy + 3], [ex, sy + 1]]);
+  const g = f % 2 ? "#ff9a3a" : "#ffc24a"; x.fillStyle = g; x.fillRect(ex - 3.5, sy - 1.5, 1.6, 1.6); x.fillRect(ex + 3.5, sy - 1.5, 1.6, 1.6);
+}
+
 // Recolor a finished sheet pixel by pixel (canvas filters aren't reliable on every phone).
 function remap(sheet, fn) {
   const c = document.createElement("canvas"); c.width = sheet.canvas.width; c.height = sheet.canvas.height;
@@ -370,6 +723,9 @@ const toGreen = (r, g, b) => [r * 0.22 + g * 0.3, r * 0.6 + g * 0.2, b * 0.4 + r
 const ART = {
   owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }], dragon: [dragon, 2.3, true],
   dragon_green: [dragon, 2.2, true, null, toGreen], bear: [beast(BEAR), 1.0, true], wolf: [beast(WOLF), 0.9, true],
+  goblin: [humanoid(GOBLIN), 0.8, true], goblin_archer: [humanoid(GOBLIN_ARCHER), 0.8, true], goblin_lt: [humanoid(GOBLIN_LT), 1.45, true],
+  bugbear: [humanoid(BUGBEAR), 1.2, true], bugbear_king: [humanoid(BUGBEAR_KING), 2.0, true], hobgoblin: [humanoid(HOBGOBLIN), 1.0, true],
+  drow_mage: [humanoid(DROW_MAGE), 1.7, true], drow: [humanoid(DROW_BLADE), 0.95, true], flameskull: [flameskull, 1.6, true, { color: [60, 16, 6] }],
 };
 export function critterSheet(kind, scaleOver) {
   const key = kind + "|" + (scaleOver || "");
