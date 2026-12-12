@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "dev": "node dev-server.mjs",
-    "test": "node tools/sim.mjs"
+    "test": "echo \"see DESIGN.md: e2e tests run with Playwright\""
   },
   "keywords": [],
   "author": "",

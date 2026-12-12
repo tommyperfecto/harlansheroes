@@ -54,19 +54,24 @@ function recolor(img, specs, colors) {
 }
 
 // Returns {canvas (full walk sheet 576x256), scale}
-export async function buildSheet(look) {
+export function buildSheet(look) {
+  const { layers, scale } = layersFor(look);
+  return buildSpec({ layers, scale, build: look.build });
+}
+// Composite any layer list: {layers:[{id, colors}], scale, build}
+export async function buildSpec(spec) {
   await loadManifest();
-  const key = JSON.stringify(look);
+  const key = JSON.stringify(spec);
   if (sheetCache.has(key)) return sheetCache.get(key);
   const p = (async () => {
-    const { layers, scale } = layersFor(look);
-    const build = look.build === "female" ? "female" : "male";
+    const { layers, scale = 1 } = spec;
+    const build = spec.build === "female" ? "female" : "male";
     const parts = [];
     for (const l of layers) {
       const def = manifest.layers[l.id]; if (!def) continue;
       for (const sub of def.layers) {
         const f = sub.files[build]; if (!f) continue;
-        parts.push({ z: sub.z, src: BASE + f, recolor: def.recolor, colors: l.colors });
+        parts.push({ z: sub.z, src: BASE + f, recolor: def.recolor, colors: l.colors || {} });
       }
     }
     parts.sort((a, b) => a.z - b.z);

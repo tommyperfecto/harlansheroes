@@ -54,6 +54,13 @@ export const LAYERS = {
   crystal: ["weapons/magic/weapon_magic_crystal", "purple"], quiver: ["torso/backpack/quiver"],
   shield_round: ["weapons/shields/shield_round", "brown"], shield_crusader: ["weapons/shields/engrailed/shield_crusader"],
   tool_axe: ["tools/tool_axe"], tool_pickaxe: ["tools/tool_pickaxe"],
+  // monsters
+  body_skeleton: ["body/special/body_skeleton"], body_zombie: ["body/special/body_zombie", "zombie"],
+  head_skeleton: ["head/heads/undead/heads_skeleton"], head_zombie: ["head/heads/undead/heads_zombie"],
+  head_goblin: ["head/heads/fantasy/heads_goblin"], head_troll: ["head/heads/fantasy/heads_troll"],
+  head_wolf: ["head/heads/beast/heads_wolf_male"], head_rat: ["head/heads/farm/heads_rat"],
+  head_boar: ["head/heads/beast/heads_boarman"], head_minotaur: ["head/heads/beast/heads_minotaur"],
+  head_vampire: ["head/heads/undead/heads_vampire"], wings_bat: ["body/wings/wings_bat", "black"], tail_wolf: ["body/tails/tail_wolf", "black"],
 };
 
 function treeHas(path) { try { git("cat-file", "-e", `HEAD:spritesheets/${path}`); return true; } catch { return false; } }

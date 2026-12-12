@@ -1,10 +1,10 @@
 import { getStore } from "@netlify/blobs";
 import { handle } from "./lib/handler.mjs";
 
-const KEY = "town";
+const KEY = "camp";
 
 function blobStore() {
-  const store = getStore({ name: "harlans-heroes", consistency: "strong" });
+  const store = getStore({ name: "hh-horde", consistency: "strong" });
   return {
     async load() {
       const r = await store.getWithMetadata(KEY, { type: "json" });

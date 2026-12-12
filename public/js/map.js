@@ -126,3 +126,4 @@ export function drawOak(ctx, fx, fy, variant = "oak_top") {
   drawProp(ctx, "oak_trunk", fx, fy);
   drawProp(ctx, variant, fx, fy - 40);
 }
+export const tileImg = (k) => img[k];

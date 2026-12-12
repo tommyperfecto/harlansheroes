@@ -25,7 +25,7 @@ async function mutate(store, fn) {
     if (await store.save(state, loaded ? loaded.etag : null)) return { state, result, now };
     await new Promise((r) => setTimeout(r, 50 + Math.random() * 150));
   }
-  throw new Error("The town is busy. Try again in a moment.");
+  throw new Error("The camp is busy. Try again in a moment.");
 }
 
 export async function handle(req, store, townCode) {
@@ -38,7 +38,7 @@ export async function handle(req, store, townCode) {
     if (route === "join" && req.method === "POST") {
       const body = await req.json();
       if (!townCode) return json({ error: "The server has no TOWN_CODE set." }, 500);
-      if (!codeOk(body.code, townCode)) return json({ error: "That isn't the town password." }, 403);
+      if (!codeOk(body.code, townCode)) return json({ error: "That isn't the camp password." }, 403);
       const token = randomBytes(24).toString("base64url");
       await mutate(store, (state, now) => { join(state, body.name, hashToken(token), now); });
       return json({ token });
