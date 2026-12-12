@@ -3,13 +3,13 @@ import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSE
 import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
 import { CLASS_KIT, ATTACKS, UPGRADES, MAX_ROSTER, heroXpNeed, heroBonus, RUN_SECONDS, MAX_HERO_LEVEL } from "./content.js";
-import { startRun, randomLook } from "./run.js";
+import { startRun, randomLook, FORMATIONS } from "./run.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
-const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", picked: JSON.parse(localStorage.getItem("hh-party") || "[]") };
+const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", picked: JSON.parse(localStorage.getItem("hh-party") || "[]"), formation: localStorage.getItem("hh-formation") || "wedge" };
 const me = () => S.view.me;
 
 // ---------- API ----------
@@ -72,6 +72,7 @@ function openCamp() {
 }
 $("#camp-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; S.tab = b.dataset.tab; renderCamp(); };
 function renderCamp() {
+  if (!FORMATIONS[S.formation]) S.formation = "wedge";
   validPicked();
   $("#camp-who").textContent = me().name;
   $("#camp-gold").textContent = `🪙 ${me().gold}`;
@@ -106,6 +107,8 @@ function partyTab() {
     <p class="small muted">You start alone. Each level-up can bring a companion: your other heroes from camp, or a wanderer met on the road. Up to 6 in all.</p>
     <div class="roster">${heroes.map(heroRow).join("")}
       ${heroes.length < MAX_ROSTER ? `<button class="hero-card new" id="new-hero">＋ Recruit a new hero <span class="small muted">(${heroes.length}/${MAX_ROSTER})</span></button>` : ""}</div>
+    <h3>Formation</h3><div class="forms">${Object.entries(FORMATIONS).map(([f, F]) => `<button class="chip ${S.formation === f ? "on" : ""}" data-form="${f}">${F.icon} ${F.name}</button>`).join("")}</div>
+    <p class="small muted">${FORMATIONS[S.formation].desc} Change it any time during a run with the ${FORMATIONS[S.formation].icon} button (or F).</p>
     <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>🌙 Into the night${lead ? ` with ${esc(lead.name)}` : ""}</button>
     ${me().best ? `<p class="small muted center">Your best: ${me().best.victory ? "🏆 Victory" : fmtTime(me().best.seconds)} · ${me().best.kills} foes</p>` : ""}`;
 }
@@ -119,6 +122,7 @@ function wireParty(body) {
   });
   body.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openCreator(me().heroes.find((h) => h.id === b.dataset.edit)));
   const nh = $("#new-hero"); if (nh) nh.onclick = () => openCreator();
+  body.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => { S.formation = b.dataset.form; localStorage.setItem("hh-formation", S.formation); renderCamp(); });
   $("#go").onclick = beginRun;
 }
 function shopTab() {
@@ -144,7 +148,8 @@ function guideTab() {
     <li>You start <b>alone</b> with the hero you pick. Each level-up can bring a companion: one of your other heroes from camp, or a wanderer met on the road. Up to 6 in all. They follow you in a line.</li>
     <li><b>Move</b> by dragging anywhere on the screen (or WASD / arrow keys).</li>
     <li><b>Attacks are automatic.</b> Each hero's class has its own attack. Your job is positioning: kite the horde, grab gems, don't get surrounded.</li>
-    <li>The party shares one <b>health bar</b>. Every hero in the party adds to it.</li>
+    <li>Every hero has their own <b>health</b>. A hero who drops to 0 is knocked down for 12 seconds, then gets back up. Healing speeds that up. The run ends only when the whole party is down.</li>
+    <li><b>Formations</b> decide who takes the hits. Tough heroes go in the most exposed spots. Ring keeps your leader in the middle; Battle Line makes a wide front. Switch with the formation button or F.</li>
     <li>Collect <b>experience gems</b> to level up. Each level lets you pick one: upgrade a hero's attack (up to level 8), recruit another hero (up to 6), or take a relic.</li>
     <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. The Minotaur arrives at 5:00. At 10:00 the <b>Vampire Lord</b> rises. Slay him to win.</li>
     <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Higher-level heroes hit harder, add more health, and start with stronger attacks.</li>
@@ -256,7 +261,7 @@ async function beginRun() {
   show("screen-run");
   const runId = Math.random().toString(36).slice(2, 12);
   let result;
-  try { result = await startRun({ root: $("#screen-run"), party, bench, up: me().up }); }
+  try { result = await startRun({ root: $("#screen-run"), party, bench, up: me().up, formation: S.formation }); }
   catch (e) { console.error(e); toast("The run broke: " + e.message, true); return openCamp(); }
   const payload = { type: "runEnd", runId, ...result };
   localStorage.setItem("hh-pending", JSON.stringify(payload));

@@ -8,6 +8,15 @@ import {
 } from "./content.js";
 
 const SPACING = 24;
+// Formation slots: [side, forward] offsets from the leader, rotated to the direction of travel.
+// Slot 1 and onward are filled toughest-first.
+export const FORMATIONS = {
+  column: { name: "Column", icon: "🐍", desc: "Single file behind the leader. Easy to steer, but the tail is exposed." },
+  wedge: { name: "Wedge", icon: "🔺", desc: "The leader at the point, the toughest heroes on the flanks.", slots: [[0, 0], [-24, -20], [24, -20], [-46, -40], [46, -40], [0, -36]] },
+  line: { name: "Battle Line", icon: "🛡️", desc: "Shoulder to shoulder, toughest on the ends. A wide front for melee.", slots: [[0, 0], [-52, 0], [52, 0], [-26, 0], [26, 0], [0, -26]] },
+  ring: { name: "Ring", icon: "⭕", desc: "Companions circle the leader and take the hits first.", slots: [[0, 0], ...Array.from({ length: 5 }, (_, i) => { const a = (i / 5) * Math.PI * 2 + Math.PI / 2; return [Math.cos(a) * 32, Math.sin(a) * 32]; })] },
+};
+const FORMATION_ORDER = Object.keys(FORMATIONS);
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -51,9 +60,9 @@ function hashf(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 21474
  * startRun({ root, party:[{id,name,look,level}], bench:[same], up:{upgradeId:rank} })
  * Resolves with { victory, seconds, kills, gold, xp, heroIds, level, quit }
  */
-export async function startRun({ root, party, bench = [], up = {} }) {
+export async function startRun({ root, party, bench = [], up = {}, formation = "wedge" }) {
   root.innerHTML = `<canvas class="run-canvas"></canvas>
-    <div class="run-top"><button class="btn small run-pause" aria-label="Pause">⏸</button></div>
+    <div class="run-top"><button class="btn small run-form" aria-label="Change formation"></button><button class="btn small run-pause" aria-label="Pause">⏸</button></div>
     <div class="run-overlay hidden"></div>`;
   const canvas = root.querySelector("canvas"), ctx = canvas.getContext("2d");
   const overlay = root.querySelector(".run-overlay");
@@ -69,7 +78,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     t: 0, kills: 0, gold: 0, xpTotal: 0, level: 1, xp: 0, xpNeed: xpForLevel(1), hp: 0, maxHp: 0,
     relics: {}, rerolls: up.reroll || 0, revives: up.revival || 0, paused: false, over: false, victory: false,
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
-    nextSpawn: 0, nextElite: 75, bossIdx: 0, pendingLevels: 0, shake: 0, banner: null, uid: 1, lordDead: false,
+    nextSpawn: 0, nextElite: 75, formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, shake: 0, banner: null, uid: 1, lordDead: false,
   };
   const bench2 = bench.slice();
   const mods = () => {
@@ -91,25 +100,54 @@ export async function startRun({ root, party, bench = [], up = {} }) {
   let M = mods();
   const memberHp = (m) => CLASS_KIT[m.cls].hp * (1 + heroBonus(m.level).hp);
   function recomputeHp() {
-    const old = S.maxHp; M = mods();
-    S.maxHp = Math.round(S.members.reduce((a, m) => a + memberHp(m), 0) * M.hp);
-    S.hp = clamp(S.hp + Math.max(0, S.maxHp - old), 0, S.maxHp);
+    M = mods();
+    for (const m of S.members) {
+      const max = Math.round(memberHp(m) * M.hp), gain = max - (m.maxHp || 0);
+      m.maxHp = max; if (!m.down) m.hp = clamp((m.hp ?? 0) + Math.max(0, gain), 0, max);
+    }
+    totals();
+  }
+  function totals() { S.hp = S.members.reduce((a, m) => a + (m.down ? 0 : m.hp), 0); S.maxHp = S.members.reduce((a, m) => a + m.maxHp, 0); }
+  const living = () => S.members.filter((m) => !m.down);
+  const leader = () => S.members.find((m) => !m.down) || S.members[0];
+  function healEach(amount, revive = 0) {
+    for (const m of S.members) {
+      if (m.down) { if (revive) { m.downT -= revive; } continue; }
+      m.hp = Math.min(m.maxHp, m.hp + amount * (m.maxHp / 100));
+    }
+  }
+  function knockDown(m) {
+    m.down = true; m.hp = 0; m.downT = 12; m.orbit = 0;
+    if (!living().length) {
+      if (S.revives > 0) {
+        S.revives--; for (const q of S.members) { q.down = false; q.hp = q.maxHp * 0.5; }
+        S.banner = { text: "🕊️ Second Wind! The party rises!", t: 2.5 };
+        const l = leader(); near(l.x, l.y, 180, (q) => { if (!q.boss) { const a = Math.atan2(q.y - l.y, q.x - l.x); q.kx += Math.cos(a) * 500; q.ky += Math.sin(a) * 500; } });
+      } else { totals(); finish(false); }
+      return;
+    }
+    S.banner = { text: `${m.name} is down! Back up in 12s.`, t: 2 };
+  }
+  function setFormation(f) {
+    S.formation = f; S.banner = { text: `${FORMATIONS[f].icon} ${FORMATIONS[f].name}`, t: 1.2 };
+    const b = root.querySelector(".run-form"); if (b) b.textContent = FORMATIONS[f].icon;
   }
   async function addMember(h, temp = false) {
     const look = cleanLook(h.look), cls = look.cls;
     const m = {
       uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, level: h.level || 1, atk: CLASS_KIT[cls].atk,
       alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (S.members.length ? up.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: await buildSheet(look),
-      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6),
+      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0,
     };
-    const lead = S.members[0];
+    const lead = S.members.length ? leader() : null;
     if (lead) { m.x = lead.x; m.y = lead.y; }
     S.members.push(m);
     recomputeHp();
     return m;
   }
   for (const h of party) await addMember(h);
-  S.hp = S.maxHp;
+  for (const m of S.members) m.hp = m.maxHp;
+  totals();
 
   // ---------- input ----------
   const keys = new Set();
@@ -118,6 +156,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) { e.preventDefault(); e.type === "keydown" ? keys.add(k) : keys.delete(k); }
     if (e.type === "keydown" && (k === "escape" || k === "p")) togglePause();
+    if (e.type === "keydown" && k === "f" && !S.paused) nextFormation();
   };
   window.addEventListener("keydown", onKey); window.addEventListener("keyup", onKey);
   canvas.addEventListener("pointerdown", (e) => { if (joy.on) return; joy.on = true; joy.id = e.pointerId; joy.sx = joy.x = e.clientX; joy.sy = joy.y = e.clientY; canvas.setPointerCapture(e.pointerId); });
@@ -140,7 +179,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
 
   // Test bot: flee nearby monsters, drift toward gems.
   function botVec() {
-    const l = S.members[0]; let x = 0, y = 0;
+    const l = leader(); let x = 0, y = 0;
     for (const e of S.enemies) { const dx = l.x - e.x, dy = l.y - e.y, d2 = dx * dx + dy * dy; if (d2 < 75 * 75) { const w = (e.boss ? 4 : 1) / Math.max(100, d2); x += dx * w; y += dy * w; } }
     const g = S.gems.length ? S.gems.reduce((b, q) => ((q.x - l.x) ** 2 + (q.y - l.y) ** 2 < (b.x - l.x) ** 2 + (b.y - l.y) ** 2 ? q : b)) : null;
     if (g) { const dx = g.x - l.x, dy = g.y - l.y, d = Math.hypot(dx, dy) || 1; const w = d < 260 ? 0.012 : 0.003; x += (dx / d) * w; y += (dy / d) * w; }
@@ -178,7 +217,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
 
   // ---------- enemies ----------
   function spawn(id, opts = {}) {
-    const def = MONSTERS[id], lead = S.members[0];
+    const def = MONSTERS[id], lead = leader();
     const a = opts.angle ?? rnd(Math.PI * 2), R = viewR() + 30;
     const hpM = def.boss ? 1 + S.members.length * 0.15 : hpScale(S.t) * (opts.elite ? 9 : 1);
     const e = {
@@ -254,7 +293,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
       case "axes": m.orbit = s.perm ? 9e9 : s.dur; break;
       case "aura":
         near(cx, cy, s.area, (e) => damage(e, s.dmg));
-        if (s.heal) S.hp = Math.min(S.maxHp, S.hp + s.heal);
+        if (s.heal) for (const q of living()) if ((q.x - m.x) ** 2 + (q.y - m.y) ** 2 < s.area * s.area * 1.5) q.hp = Math.min(q.maxHp, q.hp + s.heal);
         break;
       case "flame": {
         const used = new Set();
@@ -347,7 +386,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
       if (o.h) { bench2.splice(bench2.indexOf(o.h), 1); await addMember(o.h); }
       else await addMember({ name: pick(WANDERER_NAMES), look: randomLook(o.cls), level: Math.max(1, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1) }, true);
     } else if (o.kind === "gold") S.gold += 25;
-    else if (o.kind === "heal") S.hp = Math.min(S.maxHp, S.hp + S.maxHp * 0.4);
+    else if (o.kind === "heal") healEach(40, 99);
   }
   async function showLevelUp() {
     if (S.bot) {
@@ -393,13 +432,19 @@ export async function startRun({ root, party, bench = [], up = {} }) {
       const party = S.members.map((m) => `<li>${esc(m.name)}: ${ATTACKS[m.atk].icon} ${ATTACKS[m.atk].name} <b>${m.alvl}</b></li>`).join("");
       const rel = Object.entries(S.relics).map(([id, n]) => `<li>${RELICS[id].icon} ${RELICS[id].name} <b>${n}</b></li>`).join("") || "<li class='muted'>None yet</li>";
       overlay.innerHTML = `<div class="card paused"><h2>Paused</h2><div class="cols"><div><h3>Party</h3><ul>${party}</ul></div><div><h3>Relics</h3><ul>${rel}</ul></div></div>
+        <h3>Formation</h3><div class="forms">${FORMATION_ORDER.map((f) => `<button class="chip ${S.formation === f ? "on" : ""}" data-f="${f}">${FORMATIONS[f].icon} ${FORMATIONS[f].name}</button>`).join("")}</div>
+        <p class="small muted form-desc">${FORMATIONS[S.formation].desc}</p>
         <button class="btn resume">Resume</button> <button class="btn ghost quit">Retreat to camp</button></div>`;
       overlay.classList.remove("hidden");
       overlay.querySelector(".resume").onclick = togglePause;
+      overlay.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { setFormation(b.dataset.f); overlay.querySelectorAll("[data-f]").forEach((c) => c.classList.toggle("on", c === b)); overlay.querySelector(".form-desc").textContent = FORMATIONS[b.dataset.f].desc; });
       overlay.querySelector(".quit").onclick = () => { if (confirm("Retreat? You keep the gold and experience earned so far.")) finish(false, true); };
     } else { overlay.classList.add("hidden"); last = performance.now(); }
   }
   root.querySelector(".run-pause").onclick = togglePause;
+  const nextFormation = () => setFormation(FORMATION_ORDER[(FORMATION_ORDER.indexOf(S.formation) + 1) % FORMATION_ORDER.length]);
+  root.querySelector(".run-form").onclick = nextFormation;
+  root.querySelector(".run-form").textContent = FORMATIONS[S.formation].icon;
   function finish(victory, quit = false) {
     if (S.over) return;
     S.over = true; S.victory = victory;
@@ -420,8 +465,8 @@ export async function startRun({ root, party, bench = [], up = {} }) {
   // ---------- update ----------
   function update(dt) {
     S.t += dt;
-    const lead = S.members[0];
-    // movement and the party chain
+    const lead = leader();
+    // movement and the formation
     const [ix, iy] = inputVec();
     if (ix || iy) {
       lead.x += ix * M.speed * dt; lead.y += iy * M.speed * dt;
@@ -429,16 +474,27 @@ export async function startRun({ root, party, bench = [], up = {} }) {
       const last = S.trail[0];
       if (!last || Math.hypot(last.x - lead.x, last.y - lead.y) > 3) S.trail.unshift({ x: lead.x, y: lead.y });
       if (S.trail.length > 400) S.trail.length = 400;
+      const want = Math.atan2(lead.fy, lead.fx), da = Math.atan2(Math.sin(want - S.fa), Math.cos(want - S.fa));
+      S.fa += clamp(da, -3.5 * dt, 3.5 * dt);
     }
     const moving = !!(ix || iy);
-    for (let i = 0; i < S.members.length; i++) {
-      const m = S.members[i];
-      if (i > 0) {
-        let want = i * SPACING, acc = 0, px = lead.x, py = lead.y, tx = px, ty = py;
-        for (const p of S.trail) { const seg = Math.hypot(p.x - px, p.y - py); if (acc + seg >= want) { const k = (want - acc) / (seg || 1); tx = px + (p.x - px) * k; ty = py + (p.y - py) * k; acc = want; break; } acc += seg; px = p.x; py = p.y; tx = px; ty = py; }
+    const followers = living().filter((m) => m !== lead).sort((a, b) => CLASS_KIT[b.cls].hp - CLASS_KIT[a.cls].hp || a.uid - b.uid);
+    const F = FORMATIONS[S.formation], fx = Math.cos(S.fa), fy = Math.sin(S.fa);
+    for (const m of S.members) {
+      if (m.down) { m.downT -= dt; m.moving = false; m.frame = 0; if (m.downT <= 0) { m.down = false; m.hp = m.maxHp * 0.35; S.banner = { text: `${m.name} is back on their feet!`, t: 1.5 }; } continue; }
+      const i = followers.indexOf(m) + 1;
+      if (m !== lead) {
+        let tx, ty;
+        if (F.slots) { const [sx, sf] = F.slots[i] || [0, -SPACING * i]; tx = lead.x + fx * sf - fy * sx; ty = lead.y + fy * sf + fx * sx; }
+        else {
+          let want = i * SPACING, acc = 0, px = lead.x, py = lead.y; tx = px; ty = py;
+          for (const p of S.trail) { const seg = Math.hypot(p.x - px, p.y - py); if (acc + seg >= want) { const k = (want - acc) / (seg || 1); tx = px + (p.x - px) * k; ty = py + (p.y - py) * k; break; } acc += seg; px = p.x; py = p.y; tx = px; ty = py; }
+        }
         const dx = tx - m.x, dy = ty - m.y, dd = Math.hypot(dx, dy);
-        if (dd > 0.5) { const step = Math.min(dd, Math.max(M.speed * 1.4 * dt, dd * 0.25)); m.x += (dx / dd) * step; m.y += (dy / dd) * step; m.fx = dx / dd; m.fy = dy / dd; m.moving = true; } else m.moving = false;
+        if (dd > 0.5) { const step = Math.min(dd, Math.max(M.speed * 1.5 * dt, dd * 0.2)); m.x += (dx / dd) * step; m.y += (dy / dd) * step; if (dd > 3) { m.fx = dx / dd; m.fy = dy / dd; } else { m.fx = lead.fx; m.fy = lead.fy; } m.moving = dd > 2; } else { m.moving = false; m.fx = lead.fx; m.fy = lead.fy; }
       } else m.moving = moving;
+      m.hurt = Math.max(0, m.hurt - dt);
+      m.hp = Math.min(m.maxHp, m.hp + M.regen * dt);
       m.dir = Math.abs(m.fx) > Math.abs(m.fy) ? (m.fx > 0 ? "right" : "left") : (m.fy > 0 ? "down" : "up");
       m.frame = m.moving ? (m.frame + dt * 10) % 8 : 0;
       // attacks
@@ -452,9 +508,9 @@ export async function startRun({ root, party, bench = [], up = {} }) {
           near(ax, ay, 14, (e) => { const key = m.uid; if ((e.hitAt.get(key) || 0) <= S.t) { e.hitAt.set(key, S.t + s.hitcd); damage(e, s.dmg, { kx: Math.cos(a) * 60, ky: Math.sin(a) * 60 }); } });
         }
       }
-      if (m.atk === "flame") { m.healT -= dt; if (m.healT <= 0) { const s = stats(m); m.healT = s.healcd; S.hp = Math.min(S.maxHp, S.hp + s.heal * 2); S.fx.push({ kind: "heal", x: m.x, y: m.y, t: 0.6, max: 0.6 }); } }
+      if (m.atk === "flame") { m.healT -= dt; if (m.healT <= 0) { const s = stats(m); m.healT = s.healcd; healEach(s.heal * 2, 5); for (const q of living()) S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 0.6, max: 0.6 }); } }
     }
-    S.hp = Math.min(S.maxHp, S.hp + M.regen * dt);
+    totals();
 
     // spawning
     const R = viewR();
@@ -472,8 +528,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     for (const e of S.enemies) {
       if (e.dead) continue;
       let tgt = lead, bd = 9e9;
-      for (const m of S.members) { const d = (m.x - e.x) ** 2 + (m.y - e.y) ** 2; if (d < bd) { bd = d; tgt = m; } }
-      const hitsLeader = tgt === lead;
+      for (const m of S.members) { if (m.down) continue; const d = (m.x - e.x) ** 2 + (m.y - e.y) ** 2; if (d < bd) { bd = d; tgt = m; } }
       const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.sqrt(bd) || 1;
       if (d > R * 2.2 && !e.boss) { const a = Math.atan2(lead.y - e.y, lead.x - e.x) + rnd(-0.5, 0.5); e.x = lead.x + Math.cos(a) * (R + 20); e.y = lead.y + Math.sin(a) * (R + 20); continue; }
       const sp = e.speed * (e.slow > 0 ? 0.5 : 1);
@@ -489,13 +544,10 @@ export async function startRun({ root, party, bench = [], up = {} }) {
       e.frame = (e.frame + dt * 8 * (sp / 60)) % 8;
       if (d < e.r + 10 && e.touch <= 0) {
         e.touch = 1.0;
-        const dmg = Math.max(1, e.dmg - M.armor) * (hitsLeader ? 1 : 0.6);
+        const dmg = Math.max(1, e.dmg - M.armor);
         if (!e.boss) { e.kx -= (dx / d) * 140; e.ky -= (dy / d) * 140; }
-        S.hp -= dmg; S.hurt = 0.25;
-        if (S.hp <= 0) {
-          if (S.revives > 0) { S.revives--; S.hp = S.maxHp * 0.5; S.banner = { text: "🕊️ Second Wind!", t: 2.5 }; near(lead.x, lead.y, 160, (q) => { if (!q.boss) { const a = Math.atan2(q.y - lead.y, q.x - lead.x); q.kx += Math.cos(a) * 500; q.ky += Math.sin(a) * 500; } }); }
-          else { S.hp = 0; finish(false); return; }
-        }
+        tgt.hp -= dmg; tgt.hurt = 0.2; if (tgt === lead) S.hurt = 0.25;
+        if (tgt.hp <= 0) { knockDown(tgt); if (S.over) return; }
       }
     }
     // shots
@@ -548,7 +600,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
       if (d < 16) {
         p.got = true;
         if (p.kind === "gold") S.gold += p.v * M.gold;
-        else if (p.kind === "chicken") { S.hp = Math.min(S.maxHp, S.hp + S.maxHp * 0.3); S.fx.push({ kind: "heal", x: lead.x, y: lead.y, t: 0.6, max: 0.6 }); }
+        else if (p.kind === "chicken") { healEach(30, 99); for (const q of living()) S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 0.6, max: 0.6 }); }
         else if (p.kind === "magnet") S.gems.forEach((g) => g.pull = true);
         else if (p.kind === "chest") openChest(p.boss);
       }
@@ -584,7 +636,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
   }
   const DECO = ["flowers1", "flowers2", "flowers3", "bush", "bush2", "rocks", "rock_big", "flowers1", "flowers2"];
   function draw() {
-    const lead = S.members[0];
+    const lead = leader();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
     let camX = lead.x, camY = lead.y - 20;
@@ -615,8 +667,15 @@ export async function startRun({ root, party, bench = [], up = {} }) {
       const isE = !!o.def, sc = (o.sheet.scale || 1) * (o.zoom || 1);
       ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(o.x, o.y, 11 * sc, 4 * sc, 0, 0, 7); ctx.fill();
       if (isE && (o.elite || o.boss)) { ctx.strokeStyle = o.boss ? "#e5484d" : "#f5c542"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(o.x, o.y, 14 * sc, 5 * sc, 0, 0, 7); ctx.stroke(); }
-      const sheet = isE && o.flash > 0 ? flashOf(o.sheet) : o.sheet;
+      const sheet = (isE && o.flash > 0) || (!isE && o.hurt > 0.1) ? flashOf(o.sheet) : o.sheet;
+      if (!isE && o.down) ctx.globalAlpha = 0.4;
       drawFrame(ctx, sheet, o.dir, isE ? Math.floor(o.frame) + 1 : (o.moving ? Math.floor(o.frame) + 1 : 0), o.x, o.y, o.zoom || 1);
+      ctx.globalAlpha = 1;
+      if (!isE) {
+        const y = o.y - 54 * sc;
+        if (o.down) { ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText(`💤 ${Math.ceil(o.downT)}`, o.x, y); }
+        else if (o.hp < o.maxHp) { ctx.fillStyle = "#200"; ctx.fillRect(o.x - 12, y, 24, 3); ctx.fillStyle = o.hp / o.maxHp < 0.3 ? "#e5484d" : "#3fbf6f"; ctx.fillRect(o.x - 12, y, (24 * o.hp) / o.maxHp, 3); }
+      }
       if (isE && (o.boss || o.elite) && o.hp < o.maxHp) { const w = o.boss ? 60 : 34, y = o.y - 64 * sc - 4; ctx.fillStyle = "#200"; ctx.fillRect(o.x - w / 2, y, w, 4); ctx.fillStyle = "#e5484d"; ctx.fillRect(o.x - w / 2, y, (w * o.hp) / o.maxHp, 4); }
     }
     // orbiting axes
@@ -674,8 +733,11 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     S.members.forEach((m, i) => {
       const x = 8 + i * 30, y = top + 24;
       ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(x, y, 27, 27);
+      if (m.down) ctx.globalAlpha = 0.35;
       ctx.save(); ctx.beginPath(); ctx.rect(x, y, 27, 27); ctx.clip(); drawFrame(ctx, m.sheet, "down", 0, x + 13.5, y + 45, 0.9 / (m.sheet.scale || 1)); ctx.restore();
+      ctx.globalAlpha = 1;
       ctx.fillStyle = "#ffd84a"; ctx.fillText(m.alvl, x + 2, y + 26);
+      bar(x, y + 28, 27, 4, m.down ? 0 : m.hp / m.maxHp, m.hp / m.maxHp < 0.3 ? "#e5484d" : "#3fbf6f");
     });
     if (S.banner) { ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; const y = H * 0.27; ctx.globalAlpha = Math.min(1, S.banner.t * 2); const w = Math.min(W - 20, ctx.measureText(S.banner.text).width + 30); ctx.fillStyle = "rgba(20,10,5,.75)"; ctx.fillRect(W / 2 - w / 2, y - 18, w, 28); ctx.fillStyle = "#ffe9a8"; ctx.fillText(S.banner.text, W / 2, y + 1, W - 30); ctx.globalAlpha = 1; }
   }

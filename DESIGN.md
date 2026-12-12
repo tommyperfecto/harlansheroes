@@ -5,7 +5,8 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
 
 ## A run (10 minutes)
 - Drag anywhere (floating joystick) or use WASD to move. Followers trail the leader 24px apart.
-- One shared HP pool: the sum of each hero's class HP (×1.06 per hero level), times 1.3, times upgrades. Hits on followers deal 60% damage. Monsters are knocked back when they hit.
+- Each hero has their own HP: class HP × 1.06 per hero level × 1.3 × upgrades. A hero at 0 is knocked down for 12s (healing shortens it) and gets back up at 35%. The run ends when everyone is down. Monsters target the nearest standing hero and are knocked back when they hit.
+- Formations (Column, Wedge, Battle Line, Ring) set follower slots relative to the leader, rotated toward the direction of travel. Tougher classes fill the exposed slots first. You can switch mid-run (button or F) and set a default at camp.
 - Attacks are automatic. Each class has one attack with 8 levels (`ATTACKS` and `ATTACK_LEVELS` in `content.js`).
 - XP gems give level-ups. Each level-up offers 3 weighted choices:
   - upgrade a hero's attack;

@@ -119,3 +119,6 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .rewards { background: #fffaf0; border: 2px solid var(--parch2); border-radius: 8px; padding: .3em .8em; }
 .lvlup { color: #2e6a1f; font-weight: 700; }
 @media (max-width: 420px) { .paused .cols { grid-template-columns: 1fr; } }
+.forms { display: flex; flex-wrap: wrap; gap: .3em; margin: .3em 0; }
+.run-top { display: flex; gap: 6px; }
+.paused h3 { margin-top: .4em; }
