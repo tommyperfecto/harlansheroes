@@ -222,10 +222,10 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   function spawn(id, opts = {}) {
     const def = MONSTERS[id], lead = leader();
     const a = opts.angle ?? rnd(Math.PI * 2), R = viewR() + 30;
-    const hpM = def.boss ? 1 + S.members.length * 0.15 : hpScale(S.t) * (opts.elite ? 9 : 1);
+    const hpM = def.boss ? 1.5 + S.members.length * 0.25 : hpScale(S.t) * (opts.elite ? 9 : 1);
     const e = {
       id, def, x: lead.x + Math.cos(a) * R, y: lead.y + Math.sin(a) * R, hp: def.hp * hpM, maxHp: def.hp * hpM,
-      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * (1 + S.t / 900) * (opts.elite ? 1.5 : 1),
+      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + S.t / 600) * (opts.elite ? 1.5 : 1),
       r: 11 * def.scale * (opts.elite ? 1.3 : 1), sheet: monsterSheets[id], zoom: opts.elite ? 1.3 : 1, elite: !!opts.elite, boss: !!def.boss,
       kx: 0, ky: 0, slow: 0, stun: 0, flash: 0, frame: rnd(8), dir: "down", hitAt: new Map(), touch: 0,
     };
@@ -363,6 +363,21 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     for (const e of S.enemies) { if (e.dead || (e.x - m.x) ** 2 + (e.y - m.y) ** 2 > 320 * 320) continue; let n = 0; near(e.x, e.y, r, () => n++); if (n > bn) { bn = n; best = e; } }
     return best;
   }
+  // Auto-cast: each power waits for a moment that suits it.
+  function wantsPower(m) {
+    const count = (x, y, r) => { let n = 0, big = false; near(x, y, r, (e) => { n++; if (e.boss || e.elite) big = true; }); return big ? n + 8 : n; };
+    const hurt = (q) => q.down || q.hp / q.maxHp < 0.35;
+    const readyFor = (m.readyT = (m.readyT || 0) + 0.25);
+    switch (m.cls) {
+      case "fighter": return m.hp / m.maxHp < 0.5;
+      case "paladin": return S.members.some(hurt);
+      case "cleric": return S.members.some((q) => q.down) || S.members.filter((q) => q.hp / q.maxHp < 0.5).length >= 2 || S.hp / S.maxHp < 0.55;
+      case "rogue": { const l = leader(); return count(l.x, l.y, 80) >= 10 || (l.hp / l.maxHp < 0.35 && count(l.x, l.y, 60) >= 3); }
+      case "wizard": case "sorcerer": case "ranger": return count(m.x, m.y, 260) >= (readyFor > 15 ? 3 : 7);
+      case "bard": return count(m.x, m.y, 220) >= (readyFor > 15 ? 5 : 10);
+      default: return count(m.x, m.y, 110) >= (readyFor > 15 ? 4 : 8); // barbarian, warlock, monk, druid
+    }
+  }
   function usePower(m) {
     if (m.down || m.pcd > 0 || S.paused || S.over) return;
     const P = POWERS[m.cls], cx = m.x, cy = m.y - 14;
@@ -396,7 +411,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       case "druid": S.zones.push({ x: m.x, y: m.y, r: 150 * M.area, t: 4, tick: 0, tickEvery: 0.5, dmg: powerDmg(m, 6), stun: 0.6 }); break;
       case "bard": S.inspireUntil = S.t + 8; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 70, color: "#ffd84a", t: 0.6, max: 0.6 }); break;
     }
-    m.pcd = P.cd * Math.sqrt(M.cd);
+    m.pcd = P.cd * Math.sqrt(M.cd); m.readyT = 0; S.powerLog = S.powerLog || {}; S.powerLog[m.cls] = (S.powerLog[m.cls] || 0) + 1;
     S.banner = { text: `${P.icon} ${m.name}: ${P.name}!`, t: 1.4 };
     syncPowerBar(true);
   }
@@ -574,7 +589,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       m.cd -= dt * (S.inspireUntil > S.t ? 1.5 : 1);
       m.pcd = Math.max(0, m.pcd - dt);
       if (m.rageUntil > S.t && m.atk === "axes") m.orbit = Math.max(m.orbit, 0.2);
-      if (S.bot && m.pcd <= 0 && S.enemies.some((e) => (e.x - m.x) ** 2 + (e.y - m.y) ** 2 < 120 * 120)) usePower(m);
+      if (m.pcd <= 0 && (m.autoT = (m.autoT || 0) - dt) <= 0) { m.autoT = 0.25; if (wantsPower(m)) usePower(m); }
       if (m.cd <= 0) fire(m);
       if (m.orbit > 0) {
         m.orbit -= dt; m.orbitA += dt * 4.2;
