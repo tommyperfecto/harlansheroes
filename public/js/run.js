@@ -206,7 +206,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   const CELL = 64; let grid = new Map();
   function buildGrid() {
     grid = new Map();
-    for (const e of S.enemies) { const k = ((e.x / CELL) | 0) + "," + ((e.y / CELL) | 0); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(e); }
+    for (const e of S.enemies) { const k = Math.floor(e.x / CELL) + "," + Math.floor(e.y / CELL); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(e); }
   }
   function near(x, y, r, fn) {
     const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL), y0 = Math.floor((y - r) / CELL), y1 = Math.floor((y + r) / CELL);
@@ -262,7 +262,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
   }
   function dropGem(x, y, v) {
-    if (S.gems.length > 350) { const g = S.gems[(Math.random() * S.gems.length) | 0]; g.v += v; return; }
+    if (S.gems.length > 400) { let g = S.gems[0], bd = 9e9; for (const q of S.gems) { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; g = q; } } g.v += v; return; }
     S.gems.push({ x: x + rnd(-4, 4), y: y + rnd(-4, 4), v, pull: false });
   }
 
@@ -706,10 +706,18 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     S.parts = S.parts.filter((p) => p.t > 0);
     if (S.banner) { S.banner.t -= dt; if (S.banner.t <= 0) S.banner = null; }
     S.shake = Math.max(0, S.shake - dt); S.hurt = Math.max(0, (S.hurt || 0) - dt);
+    drainXp(dt);
     if (S.pendingLevels > 0 && !S.paused) showLevelUp();
   }
-  function gainXp(v) {
-    v *= M.xp; S.xp += v; S.xpTotal += v;
+  // XP goes into a bank that pays out at most about one level every 2s, so big pickups don't flood level-ups.
+  function gainXp(v) { v *= M.xp; S.xpBank = (S.xpBank || 0) + v; S.xpTotal += v; }
+  function drainXp(dt) {
+    if (!S.xpBank || S.pendingLevels > 0) return;
+    const move = Math.min(S.xpBank, Math.max(S.xpNeed * 0.45 * dt, 4 * dt));
+    S.xpBank -= move; addXp(move);
+  }
+  function addXp(v) {
+    S.xp += v;
     while (S.xp >= S.xpNeed) {
       S.xp -= S.xpNeed;
       if (S.pendingLevels === 0) S.level++;

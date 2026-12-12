@@ -126,8 +126,8 @@ export const WAVES = [
   [["vspawn", 3], ["troll", 2], ["orc", 2]],
 ];
 export const BOSSES = [{ at: 300, id: "minotaur" }, { at: 600, id: "vlord" }];
-export const spawnRate = (t) => 1.2 + t / 45;         // monsters per second
-export const hpScale = (t) => 1 + (t / 60) * 0.4;
+export const spawnRate = (t) => 1.4 + t / 36;         // monsters per second
+export const hpScale = (t) => 1 + (t / 60) * 0.25;
 export const maxMonsters = 300;
 export const xpForLevel = (lvl) => Math.round(5 + lvl * 3 + lvl * lvl * 0.3); // in-run levels
 
