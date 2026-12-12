@@ -8,7 +8,7 @@ export const MAX_HERO_LEVEL = 20;
 
 // Class stats and their automatic attack. Each attack has 8 levels.
 export const CLASS_KIT = {
-  fighter:   { hp: 110, atk: "cleave",    blurb: "Cleaves in a wide arc in front of the party." },
+  fighter:   { hp: 110, atk: "cleave",    blurb: "Cleaves in a wide arc at the closest foes." },
   barbarian: { hp: 125, atk: "axes",      blurb: "Axes whirl around them, chopping anything close." },
   paladin:   { hp: 115, atk: "aura",      blurb: "A holy aura burns nearby foes and later heals the party." },
   cleric:    { hp: 95,  atk: "flame",     blurb: "Calls down sacred flame on foes, and heals the party." },

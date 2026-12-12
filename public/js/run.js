@@ -141,7 +141,7 @@ export async function startRun({ root, party, bench = [], up = {} }) {
   // Test bot: flee nearby monsters, drift toward gems.
   function botVec() {
     const l = S.members[0]; let x = 0, y = 0;
-    for (const e of S.enemies) { const dx = l.x - e.x, dy = l.y - e.y, d2 = dx * dx + dy * dy; if (d2 < 130 * 130) { const w = (e.boss ? 4 : 1) / Math.max(100, d2); x += dx * w; y += dy * w; } }
+    for (const e of S.enemies) { const dx = l.x - e.x, dy = l.y - e.y, d2 = dx * dx + dy * dy; if (d2 < 75 * 75) { const w = (e.boss ? 4 : 1) / Math.max(100, d2); x += dx * w; y += dy * w; } }
     const g = S.gems.length ? S.gems.reduce((b, q) => ((q.x - l.x) ** 2 + (q.y - l.y) ** 2 < (b.x - l.x) ** 2 + (b.y - l.y) ** 2 ? q : b)) : null;
     if (g) { const dx = g.x - l.x, dy = g.y - l.y, d = Math.hypot(dx, dy) || 1; const w = d < 260 ? 0.012 : 0.003; x += (dx / d) * w; y += (dy / d) * w; }
     x += Math.cos(S.t * 0.3) * 0.002; y += Math.sin(S.t * 0.3) * 0.002;
@@ -242,7 +242,8 @@ export async function startRun({ root, party, bench = [], up = {} }) {
     const cx = m.x, cy = m.y - 14;
     switch (m.atk) {
       case "cleave": {
-        const dirs = [Math.atan2(m.fy, m.fx)]; if (s.back) dirs.push(dirs[0] + Math.PI);
+        const tgt = nearest(cx, cy, s.area + 50);
+        const dirs = [tgt ? Math.atan2(tgt.y - cy, tgt.x - cx) : Math.atan2(m.fy, m.fx)]; if (s.back) dirs.push(dirs[0] + Math.PI);
         for (const d of dirs) S.fx.push({ kind: "arc", x: cx, y: cy, a: d, arc: s.full ? Math.PI * 2 : s.arc, r: s.area, t: 0.18, max: 0.18 });
         near(cx, cy, s.area, (e) => {
           const ea = Math.atan2(e.y - cy, e.x - cx);
