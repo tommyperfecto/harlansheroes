@@ -830,7 +830,11 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     // gems and pickups
     for (const g of S.gems) { const c = g.v >= 25 ? "#e5484d" : g.v >= 5 ? "#3fbf6f" : "#4da3ff"; const s = g.v >= 25 ? 6 : g.v >= 5 ? 5 : 4; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(g.x, g.y - s); ctx.lineTo(g.x + s * 0.7, g.y); ctx.lineTo(g.x, g.y + s); ctx.lineTo(g.x - s * 0.7, g.y); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillRect(g.x - 1, g.y - s * 0.5, 1.5, 2); }
     const PICK = { gold: "🪙", chicken: "🍗", magnet: "📜", chest: "🎁" };
-    for (const p of S.pickups) { const im = emoji(PICK[p.kind], p.kind === "chest" ? 22 : 14); ctx.drawImage(im, p.x - im.width / 2, p.y - im.height / 2 + Math.sin(S.t * 4 + p.x) * 2); }
+    for (const p of S.pickups) {
+      const bob = Math.sin(S.t * 4 + p.x) * 2;
+      if (p.kind === "gold") { drawCoin(p.x, p.y + bob, S.t * 5 + p.x * 0.1); continue; }
+      const im = emoji(PICK[p.kind], p.kind === "chest" ? 22 : 14); ctx.drawImage(im, p.x - im.width / 2, p.y - im.height / 2 + bob);
+    }
     // sprites, y-sorted
     const list = [...S.enemies, ...S.members].sort((a, b) => a.y - b.y);
     for (const o of list) {
@@ -919,6 +923,14 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     if (joy.on) { const r = canvas.getBoundingClientRect(); const sx = joy.sx - r.left, sy = joy.sy - r.top; let dx = joy.x - joy.sx, dy = joy.y - joy.sy; const d = Math.hypot(dx, dy); if (d > 45) { dx *= 45 / d; dy *= 45 / d; }
       ctx.globalAlpha = 0.35; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(sx, sy, 48, 0, 7); ctx.fill(); ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(sx + dx, sy + dy, 20, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
     drawHud();
+  }
+  // Gold coins are drawn by hand (the coin emoji looks like a grey pebble on some phones). They spin.
+  function drawCoin(x, y, phase) {
+    const r = 5, w = Math.max(1.2, Math.abs(Math.cos(phase)) * r);
+    ctx.fillStyle = "#7a4a08"; ctx.beginPath(); ctx.ellipse(x, y, w + 1, r + 1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#f2b81c"; ctx.beginPath(); ctx.ellipse(x, y, w, r, 0, 0, 7); ctx.fill();
+    if (w > 2.5) { ctx.fillStyle = "#ffe27a"; ctx.beginPath(); ctx.ellipse(x - w * 0.25, y - r * 0.25, w * 0.45, r * 0.45, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#c98a10"; ctx.fillRect(x - 0.6, y - 2.5, 1.2, 5); }
+    ctx.fillStyle = "#fff"; ctx.fillRect(x - w * 0.5, y - r * 0.6, 1.2, 1.2);
   }
   function bar(x, y, w, h, k, fg, bg = "rgba(0,0,0,.55)") { ctx.fillStyle = bg; ctx.fillRect(x, y, w, h); ctx.fillStyle = fg; ctx.fillRect(x + 1, y + 1, Math.max(0, (w - 2) * clamp(k, 0, 1)), h - 2); }
   function drawHud() {
