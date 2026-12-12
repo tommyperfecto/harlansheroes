@@ -300,10 +300,86 @@ function dragon(x, dir, f) {
   }
 }
 
-const ART = { owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }], dragon: [dragon, 2.3, true] };
-export function critterSheet(kind) {
-  if (!cache.has(kind)) { const [fn, scale, native, line] = ART[kind]; cache.set(kind, Promise.resolve(sheetFrom(fn, scale, native, line))); }
-  return cache.get(kind);
+// ---- Beasts on four legs: a bear and a wolf, from one parameterized drawing. Native 64px.
+const BEAR = { body: "#6b4426", belly: "#8f5f36", dark: "#3e2614", shade: "#553519", nose: "#1a1010", eye: "#120a06", bw: 19, bh: 12, leg: 12, lw: 8, head: 8.5, ears: "round", snout: 5.5, tail: 0 };
+const WOLF = { body: "#7d8088", belly: "#c4c6cc", dark: "#44464e", shade: "#62656d", nose: "#141418", eye: "#e8c050", bw: 15, bh: 7.5, leg: 13, lw: 4.5, head: 6.5, ears: "point", snout: 6.5, tail: 1 };
+function beast(P) {
+  const legRect = (x, X, Y, len, w, a, c) => { x.save(); x.translate(X, Y); x.rotate(a); x.fillStyle = c; x.beginPath(); x.roundRect(-w / 2, 0, w, len, w / 2.2); x.fill(); x.restore(); };
+  const ears = (x, hx, hy, r, c, inner) => {
+    for (const s of [-1, 1]) {
+      if (P.ears === "round") { ell(x, c, hx + s * r * 0.62, hy - r * 0.72, r * 0.34, r * 0.34); ell(x, inner, hx + s * r * 0.62, hy - r * 0.68, r * 0.17, r * 0.17); }
+      else { x.fillStyle = c; x.beginPath(); x.moveTo(hx + s * r * 0.2, hy - r * 0.5); x.lineTo(hx + s * r * 0.55, hy - r * 1.55); x.lineTo(hx + s * r * 0.9, hy - r * 0.3); x.fill(); }
+    }
+  };
+  return (x, dir, f) => {
+    const ph = f === 0 ? 0 : (f / 8) * Math.PI * 2, step = Math.sin(ph), bob = f === 0 ? 0 : Math.abs(Math.cos(ph)) * -1.2;
+    if (dir === "left") { x.translate(64, 0); x.scale(-1, 1); }
+    const G = 61, by = G - P.leg - P.bh * 0.55;
+    if (dir === "left" || dir === "right") {
+      const cx = 29, back = cx - P.bw * 0.62, front = cx + P.bw * 0.58;
+      legRect(x, back + 3, by + 2, P.leg + 1, P.lw, step * 0.4, P.dark); legRect(x, front + 3, by + 2, P.leg + 1, P.lw, -step * 0.4, P.dark);
+      if (P.tail) { x.strokeStyle = P.body; x.lineCap = "round"; x.lineWidth = 5; x.beginPath(); x.moveTo(cx - P.bw + 2, by - 2 + bob); x.quadraticCurveTo(cx - P.bw - 8, by + 2, cx - P.bw - 10, by + 9 + step); x.stroke(); x.strokeStyle = P.belly; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx - P.bw - 9, by + 6); x.lineTo(cx - P.bw - 10, by + 9 + step); x.stroke(); x.lineCap = "butt"; }
+      else ell(x, P.body, cx - P.bw + 1, by - P.bh * 0.3 + bob, 3, 3);
+      x.translate(0, bob);
+      ell(x, P.body, cx, by, P.bw, P.bh); ell(x, P.belly, cx + 1, by + P.bh * 0.45, P.bw * 0.8, P.bh * 0.45); ell(x, P.shade, cx - 2, by - P.bh * 0.45, P.bw * 0.8, P.bh * 0.35);
+      if (P.ears === "round") ell(x, P.body, front - 1, by - P.bh * 0.55, P.bw * 0.45, P.bh * 0.75); // a bear's shoulder hump
+      const hx = cx + P.bw + P.head * 0.15, hy = by - P.bh * 0.55 - P.head * 0.25;
+      ears(x, hx - 2, hy, P.head, P.dark, P.belly);
+      ell(x, P.body, hx, hy, P.head, P.head * 0.9);
+      ell(x, P.belly, hx + P.head * 0.75, hy + P.head * 0.3, P.snout, P.head * 0.45);
+      ell(x, P.nose, hx + P.head * 0.75 + P.snout - 1, hy + P.head * 0.12, 1.8, 1.5);
+      x.fillStyle = P.eye; x.fillRect(hx + P.head * 0.2, hy - P.head * 0.35, 2, 2); x.fillStyle = "#fff"; x.fillRect(hx + P.head * 0.2, hy - P.head * 0.35, 1, 1);
+      x.translate(0, -bob);
+      legRect(x, back, by + 2, P.leg + 1, P.lw, -step * 0.4, P.body); legRect(x, front, by + 2, P.leg + 1, P.lw, step * 0.4, P.body);
+      x.fillStyle = P.nose; x.fillRect(back + Math.sin(-step * 0.4) * -P.leg - 2, G - 1, P.lw * 0.8, 1.5); x.fillRect(front + Math.sin(step * 0.4) * -P.leg - 2, G - 1, P.lw * 0.8, 1.5);
+    } else {
+      const front = dir === "down", a = step * 2.2;
+      // back legs peek out under the body, then body, then front legs and head
+      legRect(x, 32 - P.bw * 0.45, by, P.leg - 2 + Math.min(0, -a), P.lw, 0, P.dark); legRect(x, 32 + P.bw * 0.45, by, P.leg - 2 + Math.min(0, a), P.lw, 0, P.dark);
+      if (!front && P.tail) { x.strokeStyle = P.body; x.lineCap = "round"; x.lineWidth = 5; x.beginPath(); x.moveTo(32, by + 2); x.quadraticCurveTo(32 + step * 3, by + 10, 32 + step * 4, by + 14); x.stroke(); x.lineCap = "butt"; }
+      x.translate(0, bob);
+      ell(x, P.body, 32, by - 2, P.bw * 0.62, P.bh * 1.25);
+      if (front) ell(x, P.belly, 32, by + 1, P.bw * 0.4, P.bh * 0.85); else ell(x, P.shade, 32, by - 4, P.bw * 0.45, P.bh * 0.9);
+      x.translate(0, -bob);
+      if (front) for (const [lx, o] of [[32 - P.bw * 0.35, a], [32 + P.bw * 0.35, -a]]) { legRect(x, lx, by + 1 + Math.min(0, o), P.leg + 1, P.lw, 0, P.body); x.fillStyle = P.nose; x.fillRect(lx - P.lw * 0.4, G - 1 + Math.min(0, o), P.lw * 0.8, 1.5); }
+      x.translate(0, bob);
+      const hy = front ? by - P.bh * 0.9 : by - P.bh * 1.35, hr = P.head;
+      ears(x, 32, hy, hr * 1.05, P.dark, P.belly);
+      ell(x, P.body, 32, hy, hr, hr * 0.92);
+      if (front) {
+        ell(x, P.belly, 32, hy + hr * 0.45, hr * 0.5, hr * 0.42);
+        ell(x, P.nose, 32, hy + hr * 0.3, 2, 1.5);
+        x.fillStyle = P.eye; x.fillRect(32 - hr * 0.45 - 1, hy - hr * 0.2, 2, 2); x.fillRect(32 + hr * 0.45 - 1, hy - hr * 0.2, 2, 2);
+      } else ell(x, P.shade, 32, hy + 1, hr * 0.6, hr * 0.5);
+      x.translate(0, -bob);
+    }
+  };
+}
+// Recolor a finished sheet pixel by pixel (canvas filters aren't reliable on every phone).
+function remap(sheet, fn) {
+  const c = document.createElement("canvas"); c.width = sheet.canvas.width; c.height = sheet.canvas.height;
+  const x = c.getContext("2d"); x.drawImage(sheet.canvas, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { const [r, g, b] = fn(a[i], a[i + 1], a[i + 2]); a[i] = r; a[i + 1] = g; a[i + 2] = b; }
+  x.putImageData(d, 0, 0);
+  return { canvas: c, scale: sheet.scale };
+}
+// The green dragon is the red one with its reds and greens swapped, a little darker.
+const toGreen = (r, g, b) => [r * 0.22 + g * 0.3, r * 0.6 + g * 0.2, b * 0.4 + r * 0.14];
+
+const ART = {
+  owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }], dragon: [dragon, 2.3, true],
+  dragon_green: [dragon, 2.2, true, null, toGreen], bear: [beast(BEAR), 1.0, true], wolf: [beast(WOLF), 0.9, true],
+};
+export function critterSheet(kind, scaleOver) {
+  const key = kind + "|" + (scaleOver || "");
+  if (!cache.has(key)) {
+    const [fn, scale, native, line, recolor] = ART[kind];
+    let sheet = sheetFrom(fn, scaleOver || scale, native, line);
+    if (recolor) sheet = remap(sheet, recolor);
+    cache.set(key, Promise.resolve(sheet));
+  }
+  return cache.get(key);
 }
 // Matches sprites.portrait(): a small canvas of the critter facing down.
 export async function critterPortrait(kind, size = 64) {

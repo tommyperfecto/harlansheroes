@@ -1,6 +1,8 @@
 # Harlan's Heroes: Night of the Horde
 
-A survivors-style horde game for a D&D family. You build a party of heroes that follow your leader in a line, fight through a five-chapter campaign around Longsaddle that ends with a dragon. Rosters, gold, upgrades and campaign progress are shared on a family leaderboard. See `DESIGN.md`.
+A survivors-style horde game for a D&D family. You build a party of heroes that follow your leader in a line. Two ways to play: **free play** around Longsaddle (no clock, survive as long as you can) and **story campaigns** with cut scenes (the first is *The Lost Forge*, five chapters). Rosters, gold, upgrades, best nights and campaign progress are shared on a family leaderboard. See `DESIGN.md`.
+
+- **To rename story characters and places, edit `public/js/names.js`.** The story scripts are in `public/js/campaigns.js`.
 
 - `npm run dev`: local server on :8888 with an in-memory camp (password `test`)
 - Deployed on Netlify: static `public/` plus `netlify/functions/api.mjs` (Netlify Blobs store `hh-horde`). Set `TOWN_CODE` to the camp password.

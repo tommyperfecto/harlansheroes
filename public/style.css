@@ -143,3 +143,28 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .chapter .chn { font-weight: 700; min-width: 2.6em; }
 .story { font-size: 1.05rem; line-height: 1.55; margin: 12px 0 16px; }
 .pw.legend { box-shadow: 0 0 0 2px #f5c542 inset; }
+
+/* modes */
+.modes { display: grid; gap: 6px; margin: 6px 0 10px; }
+.mode { display: flex; gap: 10px; align-items: center; text-align: left; padding: 10px; border-radius: 12px; border: 2px solid var(--edge); background: #fffaf0; color: inherit; font: inherit; cursor: pointer; }
+.mode small { display: block; color: #5a4a36; } .mode small.muted { color: var(--muted); font-size: .8rem; }
+.mode.on { border-color: #6b2a12; background: #fff0cc; box-shadow: 0 0 0 2px #6b2a1233; }
+.mode .mi { font-size: 1.7rem; }
+
+/* cut scenes */
+.cutting .powers, .cutting .run-form { display: none; }
+.cut-catch { position: absolute; inset: 0; z-index: 3; }
+.cut-skip { position: absolute; left: 8px; top: calc(10px + env(safe-area-inset-top)); z-index: 6; background: #000a; color: #fff; border-color: #fff4; }
+.dlg { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(9vh + env(safe-area-inset-bottom)); width: min(560px, calc(100% - 16px)); z-index: 4;
+  display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 3px solid var(--edge); border-radius: 12px; background: #1d140ce8; color: #f3e6c4; box-shadow: 0 4px 18px #000a; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.dlg-face { width: 64px; height: 64px; flex: none; image-rendering: pixelated; background: #3b2a1a; border: 2px solid var(--edge); border-radius: 8px; }
+.dlg.narrator .dlg-face, .dlg.narrator .dlg-who { display: none; }
+.dlg.narrator .dlg-text { font-style: italic; }
+.dlg-body { flex: 1; min-width: 0; }
+.dlg-who { color: var(--gold); font-family: Georgia, serif; }
+.dlg-text { margin: 2px 0 4px; font-size: 1rem; line-height: 1.4; min-height: 2.8em; }
+.dlg-more { color: #c9b48a; font-size: .72rem; float: right; animation: pwglow 1.2s ease-in-out infinite; }
+.cut-title { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; color: #f3e6c4; text-shadow: 0 2px 8px #000; animation: titlein 2.8s ease both; }
+.cut-title small { font: 700 .9rem system-ui; letter-spacing: .25em; text-transform: uppercase; color: var(--gold); }
+.cut-title b { font: 700 2rem Georgia, serif; text-align: center; padding: 0 12px; }
+@keyframes titlein { 0% { opacity: 0; transform: translateY(8px); } 15%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }

@@ -1,11 +1,12 @@
 // The horde run: party chain, auto-attacks, monsters, level-ups.
 import { buildSheet, buildSpec, drawFrame } from "./sprites.js";
 import { critterSheet } from "./critters.js";
-import { loadTiles, tileImg, drawProp } from "./map.js";
+import { loadTiles, tileImg, drawProp, drawBuilding, PROPS } from "./map.js";
+import { campaignOf, chapterOfCampaign, chapterMonsters, fill, title } from "./campaigns.js";
 import { HERITAGES, HAIR, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, cleanLook } from "./looks.js";
 import {
-  CLASS_KIT, CLASS_NAMES, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS, RUN_SECONDS,
-  MAX_PARTY, POWERS, spawnRate, hpScale, maxMonsters, xpForLevel, heroBonus,
+  CLASS_KIT, CLASS_NAMES, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
+  MAX_PARTY, POWERS, spawnRate, hpScale, hpScaleOpen, maxMonsters, xpForLevel, heroBonus,
 } from "./content.js";
 
 const SPACING = 24;
@@ -62,12 +63,24 @@ function hashf(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 21474
  * startRun({ root, party:[{id,name,look,level}], bench:[same], up:{upgradeId:rank} })
  * Resolves with { victory, seconds, kills, gold, xp, heroIds, level, quit }
  */
-export async function startRun({ root, party, bench = [], up = {}, formation = "wedge", chapter = 1 }) {
-  const CH = CHAPTERS.find((c) => c.id === chapter) || CHAPTERS[0];
-  const WAVES = CH.waves, BOSSES = CH.bosses, DECO = CH.deco;
+export async function startRun({ root, party, bench = [], up = {}, formation = "wedge", mode = "endless", campaign = "lostforge", chapter = 1 }) {
+  // Two kinds of run. Free play: Longsaddle's five places come round every 5 minutes, harder each time, until the party falls.
+  // Story: a chapter of a campaign, its stages and cut scenes played in order.
+  const STORY = mode === "story";
+  const CAMP = STORY ? campaignOf(campaign) : null, CHAP = STORY ? chapterOfCampaign(campaign, chapter) : null;
+  const SEG = 300;
+  const segStage = (i) => {
+    const c = CHAPTERS[i % CHAPTERS.length];
+    return { place: c.place, floor: "grass", ground: c.ground, tint: c.tint, deco: c.deco, waves: c.waves, bosses: [{ at: 120, id: c.bosses[0].id }, { at: 270, id: c.bosses[1].id, escort: c.bosses[1].escort }] };
+  };
+  let ST = STORY ? { floor: "grass", deco: ["bush"] } : segStage(0);
   root.innerHTML = `<canvas class="run-canvas"></canvas>
     <div class="run-top"><button class="btn small run-form" aria-label="Change formation"></button><button class="btn small run-pause" aria-label="Pause">⏸</button></div>
     <div class="powers"></div>
+    <div class="cut-catch hidden"></div>
+    <div class="dlg hidden"><canvas class="dlg-face" width="64" height="64"></canvas><div class="dlg-body"><b class="dlg-who"></b><p class="dlg-text"></p><small class="dlg-more">Tap to continue ▸</small></div></div>
+    <div class="cut-title hidden"></div>
+    <button class="btn small cut-skip hidden">Skip ⏭</button>
     <div class="run-overlay hidden"></div>`;
   const canvas = root.querySelector("canvas"), ctx = canvas.getContext("2d");
   const overlay = root.querySelector(".run-overlay");
@@ -75,8 +88,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
 
   await loadTiles();
   const monsterSheets = {};
-  const used = new Set([...WAVES.flat().map((w) => w[0]), ...BOSSES.flatMap((b) => [b.id, b.escort].filter(Boolean))]);
-  await Promise.all(Object.entries(MONSTERS).filter(([id]) => used.has(id)).map(async ([id, m]) => { monsterSheets[id] = m.critter ? await critterSheet(m.critter, m.scale) : await buildSpec({ layers: m.layers, scale: m.scale }); }));
+  const used = STORY ? chapterMonsters(CHAP) : new Set(CHAPTERS.flatMap((c) => [...c.waves.flat().map((w) => w[0]), ...c.bosses.flatMap((b) => [b.id, b.escort].filter(Boolean))]));
+  await Promise.all(Object.entries(MONSTERS).filter(([id]) => used.has(id)).map(async ([id, m]) => { monsterSheets[id] = m.critter ? await critterSheet(m.critter, m.scale) : await buildSpec({ layers: m.layers, scale: m.scale, build: m.build }); }));
   overlay.classList.add("hidden");
 
   // ---------- state ----------
@@ -84,9 +97,15 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     t: 0, kills: 0, gold: 0, xpTotal: 0, level: 1, xp: 0, xpNeed: xpForLevel(1), hp: 0, maxHp: 0,
     relics: {}, rerolls: up.reroll || 0, revives: up.revival || 0, paused: false, over: false, victory: false,
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
-    nextSpawn: 0, nextElite: 75, nextRing: 240, formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1, lordDead: false,
+    nextSpawn: 0, nextElite: 75, nextRing: STORY ? 150 : 240, st: 0, seg: 0, eventIdx: 0, stageDone: false, afterAt: 0, cutting: 0, actors: [], props: [], eshots: [], formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1,
   };
   const bench2 = bench.slice();
+  // Difficulty: a story chapter has a fixed level; free play climbs with every place it passes through.
+  const diff = () => (STORY ? CHAP.diff : 1.2 + 0.2 * S.seg);
+  const local = () => (STORY ? S.st : S.t - S.seg * SEG);
+  const loop = () => Math.floor(S.seg / CHAPTERS.length);
+  // Monster toughness follows the clock. In a story the clock restarts each fight (plus 1:30 per fight already won), so the chapter's level sets the pace.
+  const mt = () => (STORY ? S.st + 90 * Math.max(0, (S.fights || 1) - 1) : S.t);
   const mods = () => {
     const r = S.relics;
     return {
@@ -169,6 +188,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   const onKey = (e) => {
     const k = e.key.toLowerCase();
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) { e.preventDefault(); e.type === "keydown" ? keys.add(k) : keys.delete(k); }
+    if (S.cutting) { if (e.type === "keydown" && (k === " " || k === "enter")) { e.preventDefault(); advance(); } if (e.type === "keydown" && k === "escape") flushCut(); return; }
     if (e.type === "keydown" && (k === "escape" || k === "p")) togglePause();
     if (e.type === "keydown" && k === "f" && !S.paused) nextFormation();
     if (e.type === "keydown" && /^[1-6]$/.test(k) && S.members[+k - 1]) usePower(S.members[+k - 1]);
@@ -236,18 +256,22 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     const a = opts.angle ?? rnd(Math.PI * 2), R = opts.radius ?? viewR() + 30;
     // Veteran parties face tougher regular monsters (+3% per average hero level), so a leveled party can't just stand still.
     const vet = def.boss ? 1 : 1 + 0.03 * (S.members.reduce((a, m) => a + m.level, 0) / S.members.length - 1);
-    const hpM = (def.boss ? 1.5 + S.members.length * 0.25 : hpScale(S.t) * (opts.elite ? 9 : 1)) * CH.diff * vet;
+    const hpM = (def.boss ? (STORY ? 1 + S.members.length * 0.2 : (1.5 + S.members.length * 0.25) * (1 + 0.5 * loop())) : (STORY ? hpScale(mt()) : hpScaleOpen(S.t)) * (opts.elite ? 9 : 1)) * diff() * vet;
     const e = {
       id, def, x: lead.x + Math.cos(a) * R, y: lead.y + Math.sin(a) * R, hp: def.hp * hpM, maxHp: def.hp * hpM,
-      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + S.t / 420) * (opts.elite ? 1.5 : 1) * (0.5 + CH.diff / 2), breathT: 4,
+      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + mt() / 420) * (opts.elite ? 1.5 : 1) * (0.5 + diff() / 2), breathT: 4, castT: 2.5,
       r: 11 * def.scale * (opts.elite ? 1.3 : 1), sheet: monsterSheets[id], zoom: opts.elite ? 1.3 : 1, elite: !!opts.elite, boss: !!def.boss,
       kx: 0, ky: 0, slow: 0, stun: 0, flash: 0, frame: rnd(8), dir: "down", hitAt: new Map(), touch: 0,
     };
     S.enemies.push(e);
     return e;
   }
-  function waveFor(t) { return WAVES[Math.min(WAVES.length - 1, Math.floor(t / 60))]; }
-  function rollWave(t) { const w = waveFor(t), tot = w.reduce((a, b) => a + b[1], 0); let r = rnd(tot); for (const [id, n] of w) { if ((r -= n) < 0) return id; } return w[0][0]; }
+  function waveFor() {
+    const W = ST.waves, i = Math.min(W.length - 1, Math.floor(local() / 30));
+    // After the first full night, free play keeps each place's toughest waves and mixes in the dragon's.
+    return !STORY && loop() > 0 ? [...W[Math.max(i, 6)], ...CHAPTERS[CHAPTERS.length - 1].waves[9]] : W[i];
+  }
+  function rollWave() { const w = waveFor(), tot = w.reduce((a, b) => a + b[1], 0); let r = rnd(tot); for (const [id, n] of w) { if ((r -= n) < 0) return id; } return w[0][0]; }
 
   function damage(e, amt, opts = {}) {
     if (e.dead) return;
@@ -272,7 +296,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     if (e.boss) {
       S.shake = 0.6;
       for (let i = 0; i < 12; i++) S.pickups.push({ kind: "gold", x: e.x + rnd(-50, 50), y: e.y + rnd(-50, 50), v: 5 });
-      if (e.def.final) { S.lordDead = true; S.banner = { text: `${e.def.name} falls!`, t: 3 }; setTimeout(() => finish(true), 2500); }
+      if (e.ends && !S.stageDone) { S.stageDone = true; S.banner = { text: `${e.def.name} falls!`, t: 3 }; S.afterAt = S.t + 2.5; }
     }
   }
   function dropGem(x, y, v) {
@@ -409,7 +433,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
   }
   function usePower(m) {
-    if (m.down || m.pcd > 0 || S.paused || S.over) return;
+    if (m.down || m.pcd > 0 || S.paused || S.over || S.cutting) return;
     const P = pw(m), cx = m.x, cy = m.y - 14;
     if (m.legend) say(m, LEGENDS[m.legend].say.power, 3);
     switch (m.legend || m.cls) {
@@ -522,7 +546,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     else if (o.kind === "relic") { S.relics[o.id] = (S.relics[o.id] || 0) + 1; recomputeHp(); }
     else if (o.kind === "recruit") {
       if (o.h) { bench2.splice(bench2.indexOf(o.h), 1); await addMember(o.h); }
-      else await addMember({ name: pick(WANDERER_NAMES), look: randomLook(o.cls), level: Math.max(1, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1) }, true);
+      else await addMember({ name: pick(WANDERER_NAMES.filter((n) => !S.members.some((m) => m.name === n))), look: randomLook(o.cls), level: Math.max(1, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1) }, true);
     } else if (o.kind === "gold") S.gold += 25;
     else if (o.kind === "heal") healEach(40, 99);
   }
@@ -588,9 +612,9 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     S.over = true; S.victory = victory;
     cleanup();
     resolveRun({
-      victory, quit, chapter: CH.id, seconds: Math.floor(S.t), kills: S.kills, gold: Math.round(S.gold), xp: Math.round(S.xpTotal), level: S.level,
+      victory, quit, mode: STORY ? "story" : "endless", campaign: STORY ? CAMP.id : null, chapter: STORY ? CHAP.id : null, seconds: Math.floor(S.t), kills: S.kills, gold: Math.round(S.gold), xp: Math.round(S.xpTotal), level: S.level,
       heroIds: S.members.filter((m) => m.id).map((m) => m.id),
-      party: S.members.map((m) => ({ name: m.name, cls: m.cls, legend: m.legend, alvl: m.alvl, temp: !m.id })),
+      party: S.members.map((m) => ({ name: m.name, cls: m.cls, legend: m.legend, npc: m.npc || null, alvl: m.alvl, temp: !m.id })),
     });
   }
   function cleanup() {
@@ -601,11 +625,9 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   }
 
   // ---------- update ----------
-  function update(dt) {
-    S.t += dt;
+  // Moves the leader by the input and the rest of the party into formation. Out of combat (cut scenes) nobody attacks.
+  function moveParty(dt, ix, iy, combat) {
     const lead = leader();
-    // movement and the formation
-    const [ix, iy] = inputVec();
     if (ix || iy) {
       const spd = M.speed * (S.dashUntil > S.t ? 2 : 1);
       lead.x += ix * spd * dt; lead.y += iy * spd * dt;
@@ -637,6 +659,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       m.hp = Math.min(m.maxHp, m.hp + M.regen * dt);
       m.dir = Math.abs(m.fx) > Math.abs(m.fy) ? (m.fx > 0 ? "right" : "left") : (m.fy > 0 ? "down" : "up");
       m.frame = m.moving ? (m.frame + dt * 10) % 8 : 0;
+      if (!combat) continue;
       // attacks
       m.cd -= dt * (S.inspireUntil > S.t ? 1.5 : 1);
       m.pcd = Math.max(0, m.pcd - dt);
@@ -653,24 +676,39 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       }
       if (m.atk === "flame") { m.healT -= dt; if (m.healT <= 0) { const s = stats(m); m.healT = s.healcd; healEach(s.heal * 2, 5); for (const q of living()) S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 0.6, max: 0.6 }); } }
     }
+  }
+  function update(dt) {
+    S.t += dt; if (STORY) S.st += dt;
+    if (!STORY) { const seg = Math.floor(S.t / SEG); if (seg > S.seg) enterSegment(seg); }
+    const lead = leader();
+    // movement and the formation
+    const [ix, iy] = inputVec();
+    moveParty(dt, ix, iy, true);
     totals();
 
     // spawning
     const R = viewR();
-    if (!S.lordDead) {
-      S.nextSpawn -= dt * spawnRate(S.t) * (CH.spawn || 1);
+    if (S.afterAt && S.t >= S.afterAt) { S.afterAt = 0; stageOver(); return; }
+    if (ST.waves && !S.stageDone) {
+      S.nextSpawn -= dt * spawnRate(S.t) * (STORY ? CHAP.spawn : 1.05 + 0.04 * S.seg);
       const live = S.enemies.length;
-      while (S.nextSpawn <= 0) { S.nextSpawn += 1; if (live < maxMonsters) spawn(rollWave(S.t)); }
-      // From minute 4, the horde surrounds the party every minute: no parking in one spot.
-      if (S.t >= S.nextRing && S.t < RUN_SECONDS - 10) {
+      while (S.nextSpawn <= 0) { S.nextSpawn += 1; if (live < maxMonsters) spawn(rollWave()); }
+      // The horde surrounds the party every minute (from 2:30 in a story, 4:00 in free play): no parking in one spot.
+      if (S.t >= S.nextRing) {
         S.nextRing += 60;
-        const n = Math.round(14 + S.t / 20 + CH.id * 2), R0 = viewR() * 0.8, a0 = rnd(6);
-        for (let i = 0; i < n; i++) spawn(rollWave(S.t), { angle: a0 + (i / n) * Math.PI * 2, radius: R0 });
+        const n = Math.round(14 + S.t / 20 + (STORY ? CHAP.id : S.seg) * 2), R0 = viewR() * 0.8, a0 = rnd(6);
+        for (let i = 0; i < n; i++) spawn(rollWave(), { angle: a0 + (i / n) * Math.PI * 2, radius: R0 });
         S.banner = { text: "⚠️ They're surrounding you!", t: 2 };
       }
-      if (S.t >= S.nextElite && S.t < RUN_SECONDS) { S.nextElite += 75; spawn(rollWave(S.t), { elite: true }); S.banner = { text: "An elite approaches!", t: 2 }; }
-      const b = BOSSES[S.bossIdx];
-      if (b && S.t >= b.at) { S.bossIdx++; spawn(b.id); S.banner = { text: `${MONSTERS[b.id].name} has arrived!`, t: 3 }; S.shake = 0.5; if (b.escort) for (let i = 0; i < 24; i++) spawn(b.escort, { angle: (i / 24) * Math.PI * 2 }); }
+      if (S.t >= S.nextElite) { S.nextElite += 75; spawn(rollWave(), { elite: true }); S.banner = { text: "An elite approaches!", t: 2 }; }
+      const b = ST.bosses?.[S.bossIdx];
+      if (b && local() >= b.at) {
+        S.bossIdx++; const e = spawn(b.id); e.ends = !!b.ends;
+        S.banner = { text: `${MONSTERS[b.id].name} has arrived!`, t: 3 }; S.shake = 0.5;
+        const n = b.n || 24; if (b.escort) for (let i = 0; i < n; i++) spawn(b.escort, { angle: (i / n) * Math.PI * 2 });
+      }
+      const ev = ST.events?.[S.eventIdx];
+      if (ev && local() >= ev.at) { S.eventIdx++; play(ev.steps); return; }
     }
 
     // enemies
@@ -684,8 +722,18 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       if (e.def.breath && (e.breathT -= dt) <= 0 && d < 300) {
         e.breathT = rnd(4.5, 6);
         const ba = Math.atan2(dy, dx); // starts at the dragon's head end, not its feet
-        S.fx.push({ kind: "breath", x: e.x + Math.cos(ba) * 50, y: e.y - 10 + Math.sin(ba) * 25, a: ba, len: 250, arc: 0.6, t: 1.6, max: 1.6, warn: 1.0, dmg: e.dmg * 1.3, struck: false });
-        S.banner = { text: "🔥 Scorchgullet breathes deep… MOVE!", t: 1.2 };
+        S.fx.push({ kind: "breath", x: e.x + Math.cos(ba) * 50, y: e.y - 10 + Math.sin(ba) * 25, a: ba, len: 250, arc: 0.6, t: 1.6, max: 1.6, warn: 1.0, dmg: e.dmg * 1.3, struck: false, colors: e.def.breathColor });
+        S.banner = { text: `${e.def.breathColor ? "☠️" : "🔥"} ${e.def.name.split(/[ ,]/)[0]} breathes deep… MOVE!`, t: 1.2 };
+      }
+      // Casters throw slow, dodgeable bolts at the nearest hero, now and then a ring of them.
+      const C = e.def.caster;
+      if (C && e.stun <= 0 && (e.castT -= dt) <= 0 && d < 420) {
+        e.castT = C.every * rnd(0.85, 1.15);
+        const a0 = Math.atan2(dy, dx), ring = C.ring && Math.random() < 0.3, n = ring ? C.ring * 3 : C.count;
+        for (let i = 0; i < n; i++) {
+          const a = ring ? (i / n) * Math.PI * 2 : a0 + (i - (n - 1) / 2) * C.spread;
+          S.eshots.push({ x: e.x, y: e.y - 20 * e.def.scale, vx: Math.cos(a) * C.speed, vy: Math.sin(a) * C.speed, dmg: e.dmg * C.dmg * 0.8, life: 3.5, color: C.color });
+        }
       }
       if (d > R * 2.2 && !e.boss) { const a = Math.atan2(lead.y - e.y, lead.x - e.x) + rnd(-0.5, 0.5); e.x = lead.x + Math.cos(a) * (R + 20); e.y = lead.y + Math.sin(a) * (R + 20); continue; }
       e.stun -= dt;
@@ -725,6 +773,12 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       if (p.life <= 0 && p.kind === "fireball" && !p.boom) explode(p);
     }
     S.shots = S.shots.filter((p) => p.life > 0);
+    for (const p of S.eshots) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (S.dashUntil > S.t) continue;
+      for (const m of S.members) if (!m.down && (m.x - p.x) ** 2 + (m.y - 16 - p.y) ** 2 < 13 * 13) { p.life = 0; hurtHero(m, Math.max(1, p.dmg - M.armor)); if (S.over) return; break; }
+    }
+    S.eshots = S.eshots.filter((p) => p.life > 0);
     function explode(p) {
       if (p.boom) return; p.boom = true;
       S.fx.push({ kind: "boom", x: p.x, y: p.y, r: p.area, t: 0.3, max: 0.3 });
@@ -806,14 +860,52 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
 
   // ---------- draw ----------
   let groundPat = null;
-  function makeGround() {
-    const g = tileImg("grass"); if (!g) return null;
-    const c = document.createElement("canvas"); c.width = c.height = 32 * 8;
+  // Floors: grass and dirt come from the tile sheets; cave rock and flagstones are drawn here.
+  let roadPat = null;
+  function makeFloor(kind, filter) {
+    const c = document.createElement("canvas"); c.width = c.height = 256;
     const x = c.getContext("2d");
-    if (CH.ground) x.filter = CH.ground; // each chapter recolors the grass: swamp, ash, night
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) x.drawImage(g, Math.floor(hashf(i, j) * 3) * 32, 5 * 32, 32, 32, i * 32, j * 32, 32, 32);
+    if (kind === "cave" || kind === "stone") {
+      const R = (i, j, k) => hashf(i, j, k);
+      if (kind === "cave") {
+        x.fillStyle = "#2e2925"; x.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 90; i++) { x.fillStyle = R(i, 1, 1) < 0.5 ? "#38312c" : "#25201d"; x.beginPath(); x.ellipse(R(i, 2, 2) * 256, R(i, 3, 3) * 256, 6 + R(i, 4, 4) * 22, 4 + R(i, 5, 5) * 12, R(i, 6, 6) * 3, 0, 7); x.fill(); }
+        for (let i = 0; i < 160; i++) { x.fillStyle = R(i, 7, 7) < 0.5 ? "#4a423b" : "#1c1816"; x.fillRect(Math.floor(R(i, 8, 8) * 256), Math.floor(R(i, 9, 9) * 256), 2, 2); }
+        x.strokeStyle = "#191513"; x.lineWidth = 1;
+        for (let i = 0; i < 9; i++) { let px = R(i, 10, 10) * 256, py = R(i, 11, 11) * 256; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 4; k++) { px += (R(i, k, 12) - 0.5) * 30; py += (R(i, k, 13) - 0.5) * 30; x.lineTo(px, py); } x.stroke(); }
+      } else {
+        x.fillStyle = "#2b2825"; x.fillRect(0, 0, 256, 256);
+        for (let j = 0; j < 8; j++) for (let i = -1; i < 8; i++) {
+          const ox = (j % 2) * 16, v = R(i, j, 21), g = 78 + Math.floor(v * 22);
+          x.fillStyle = `rgb(${g},${g - 4},${g - 10})`; x.fillRect(i * 32 + ox + 1, j * 32 + 1, 30, 30);
+          x.fillStyle = `rgba(255,255,255,0.06)`; x.fillRect(i * 32 + ox + 1, j * 32 + 1, 30, 2);
+          if (R(i, j, 22) < 0.3) { x.fillStyle = "rgba(0,0,0,0.18)"; x.fillRect(i * 32 + ox + 4 + R(i, j, 23) * 18, j * 32 + 6 + R(i, j, 24) * 18, 5, 3); }
+          if (R(i, j, 25) < 0.12) { x.fillStyle = "rgba(70,110,50,0.35)"; x.fillRect(i * 32 + ox + 2, j * 32 + 26, 12, 4); }
+        }
+      }
+    } else {
+      const g = tileImg(kind === "dirt" ? "dirt" : "grass"); if (!g) return null;
+      if (filter) x.filter = filter; // each place recolors the grass: swamp, ash, night
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) x.drawImage(g, Math.floor(hashf(i, j) * 3) * 32, 5 * 32, 32, 32, i * 32, j * 32, 32, 32);
+    }
     return ctx.createPattern(c, "repeat");
   }
+  const makeGround = () => makeFloor(ST.floor || "grass", ST.ground);
+  // Scene props: anything in PROPS, a building, or one of a few small things drawn here.
+  function drawScenery(kind, x, y, opt) {
+    if (kind === "house") { ctx.save(); ctx.translate(Math.round(x), Math.round(y)); drawBuilding(ctx, { x: 0, y: 0, ...opt }); ctx.restore(); return; }
+    if (PROPS[kind]) return drawProp(ctx, kind, x, y, opt || 1);
+    ctx.save(); ctx.translate(x, y);
+    if (kind === "mapcase") { ctx.rotate(0.5); ctx.fillStyle = "#3a2312"; ctx.fillRect(-11, -4, 22, 8); ctx.fillStyle = "#7a4a22"; ctx.fillRect(-10, -3, 20, 6); ctx.fillStyle = "#c9a24a"; ctx.fillRect(-11, -4, 3, 8); ctx.fillRect(8, -4, 3, 8); ctx.fillStyle = "#e8dcb0"; ctx.fillRect(10, -2, 5, 3); }
+    else if (kind === "tracks") { ctx.fillStyle = "rgba(40,25,10,0.55)"; for (let i = 0; i < 4; i++) { const ox = (i % 2) * 8 - 4, oy = -i * 12; ctx.beginPath(); ctx.ellipse(ox, oy, 2.5, 4, 0.6, 0, 7); ctx.fill(); ctx.fillRect(ox - 2, oy - 7, 1, 2); ctx.fillRect(ox, oy - 8, 1, 2); ctx.fillRect(ox + 2, oy - 7, 1, 2); } ctx.fillStyle = "rgba(40,25,10,0.3)"; ctx.fillRect(10, -40, 3, 44); }
+    else if (kind === "arrows") { for (let i = 0; i < 3; i++) { ctx.save(); ctx.rotate(-0.7 + i * 0.4); ctx.fillStyle = "#4a2e14"; ctx.fillRect(0, -1, 14, 2); ctx.fillStyle = "#e0e0d0"; ctx.fillRect(11, -2, 4, 4); ctx.restore(); } }
+    else if (kind === "stream") { ctx.fillStyle = "rgba(70,130,190,0.55)"; ctx.beginPath(); ctx.moveTo(-8, -20); ctx.quadraticCurveTo(20, 60, -10, 140); ctx.lineTo(14, 140); ctx.quadraticCurveTo(40, 60, 8, -20); ctx.fill(); ctx.fillStyle = "rgba(220,240,255,0.5)"; for (let i = 0; i < 6; i++) ctx.fillRect(6 + Math.sin(S.t * 2 + i) * 4, i * 22 + ((S.t * 30) % 22), 4, 1); }
+    else if (kind === "house_ruin") { ctx.fillStyle = "#5a554e"; ctx.fillRect(-60, -40, 14, 40); ctx.fillRect(-60, -10, 120, 10); ctx.fillRect(36, -26, 14, 26); ctx.fillStyle = "#3e3a35"; ctx.fillRect(-60, -40, 14, 4); ctx.fillRect(36, -26, 14, 4); ctx.fillStyle = "#1e1b18"; ctx.fillRect(-20, -14, 30, 4); ctx.fillStyle = "#2a2622"; for (let i = 0; i < 5; i++) ctx.fillRect(-40 + i * 18, -4 + (i % 2) * 3, 8, 5); }
+    else if (kind === "forgeglow") { const p = 0.5 + 0.5 * Math.sin(S.t * 2); const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 120); g.addColorStop(0, `rgba(140,255,170,${0.5 + p * 0.3})`); g.addColorStop(1, "rgba(40,160,80,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 120, 80, 0, 0, 7); ctx.fill(); ctx.fillStyle = "#3a3632"; ctx.fillRect(-40, -30, 80, 34); ctx.fillStyle = "#24211e"; ctx.fillRect(-30, -20, 60, 14); ctx.fillStyle = `rgba(150,255,170,${0.6 + p * 0.4})`; ctx.fillRect(-24, -17, 48, 8); }
+    ctx.restore();
+  }
+  // Props and buildings stand in the world; things north of their base pass behind them.
+  const sceneryBase = (p) => (p[0] === "house" ? p[2] + (p[3].wallH || 3) * 32 : p[2]);
   function draw() {
     const lead = leader();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -826,11 +918,24 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     // ground
     if (!groundPat) groundPat = makeGround();
     ctx.fillStyle = groundPat || "#4a7a3a"; ctx.fillRect(camX - vw - 2, camY - vh - 2, vw * 2 + 4, vh * 2 + 4);
-    const D = 96;
-    for (let gx = Math.floor((camX - vw) / D) - 1; gx <= Math.floor((camX + vw) / D) + 1; gx++) for (let gy = Math.floor((camY - vh) / D) - 1; gy <= Math.floor((camY + vh) / D) + 2; gy++) {
-      const h = hashf(gx, gy, 3); if (h > 0.45) continue;
-      drawProp(ctx, DECO[Math.floor(hashf(gx, gy, 5) * DECO.length)], gx * D + hashf(gx, gy, 9) * D, gy * D + hashf(gx, gy, 11) * D);
+    const road = ST.road;
+    if (road) {
+      if (!roadPat) roadPat = makeFloor("dirt");
+      const y0 = road.y - road.w / 2;
+      ctx.fillStyle = roadPat || "#7a5a3a"; ctx.fillRect(camX - vw - 2, y0, vw * 2 + 4, road.w);
+      ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.fillRect(camX - vw - 2, y0, vw * 2 + 4, 3); ctx.fillRect(camX - vw - 2, y0 + road.w - 3, vw * 2 + 4, 3);
     }
+    const D = 96, DECO = ST.deco || ["bush"], dens = ST.decoDensity ?? 0.45;
+    for (let gx = Math.floor((camX - vw) / D) - 1; gx <= Math.floor((camX + vw) / D) + 1; gx++) for (let gy = Math.floor((camY - vh) / D) - 1; gy <= Math.floor((camY + vh) / D) + 2; gy++) {
+      const h = hashf(gx, gy, 3); if (h > dens) continue;
+      const px = gx * D + hashf(gx, gy, 9) * D, py = gy * D + hashf(gx, gy, 11) * D;
+      // keep the road, the scene's props and the spot where a scene starts clear
+      if (road && Math.abs(py - road.y) < road.w / 2 + 24) continue;
+      if (S.props.length && (px * px + py * py < 260 * 260 || S.props.some((p) => (p[1] - px) ** 2 + (p[2] - py) ** 2 < 120 * 120))) continue;
+      drawProp(ctx, DECO[Math.floor(hashf(gx, gy, 5) * DECO.length)], px, py);
+    }
+    // flat scenery (tracks, map cases, streams) under everyone's feet
+    for (const p of S.props) if (!PROPS[p[0]] && p[0] !== "house" && p[0] !== "house_ruin") drawScenery(p[0], p[1], p[2], p[3]);
     // zones
     for (const z of S.zones) { ctx.globalAlpha = Math.min(1, z.t * 2) * 0.55; ctx.fillStyle = z.color || "#2d6a1f"; ctx.beginPath(); ctx.ellipse(z.x, z.y, z.r, z.r * 0.7, 0, 0, 7); ctx.fill(); ctx.strokeStyle = z.edge || "#8bd16a"; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
       if (z.dark) continue;
@@ -846,12 +951,14 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       const im = emoji(PICK[p.kind], p.kind === "chest" ? 22 : 14); ctx.drawImage(im, p.x - im.width / 2, p.y - im.height / 2 + bob);
     }
     // sprites, y-sorted
-    const list = [...S.enemies, ...S.members].sort((a, b) => a.y - b.y);
+    const upright = S.props.filter((p) => PROPS[p[0]] || p[0] === "house" || p[0] === "house_ruin").map((p) => ({ scenery: p, y: sceneryBase(p) }));
+    const list = [...S.enemies, ...S.members, ...S.actors, ...upright].sort((a, b) => a.y - b.y);
     for (const o of list) {
+      if (o.scenery) { drawScenery(o.scenery[0], o.scenery[1], o.scenery[2], o.scenery[3]); continue; }
       const isE = !!o.def, sc = (o.sheet.scale || 1) * (o.zoom || 1);
       ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(o.x, o.y, 11 * sc, 4 * sc, 0, 0, 7); ctx.fill();
       if (isE && (o.elite || o.boss)) { ctx.strokeStyle = o.boss ? "#e5484d" : "#f5c542"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(o.x, o.y, 14 * sc, 5 * sc, 0, 0, 7); ctx.stroke(); }
-      const sheet = (isE && o.flash > 0) || (!isE && o.hurt > 0.1) ? flashOf(o.sheet) : o.sheet;
+      const sheet = !S.cutting && ((isE && o.flash > 0) || (!isE && o.hurt > 0.1)) ? flashOf(o.sheet) : o.sheet;
       if (!isE && o.down) ctx.globalAlpha = 0.4;
       drawFrame(ctx, sheet, o.dir, isE ? Math.floor(o.frame) + 1 : (o.moving ? Math.floor(o.frame) + 1 : 0), o.x, o.y, o.zoom || 1);
       ctx.globalAlpha = 1;
@@ -882,6 +989,11 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       else { ctx.fillStyle = "#ddd"; ctx.fillRect(-5, -1.5, 10, 3); ctx.fillStyle = "#553"; ctx.fillRect(-7, -1.5, 3, 3); }
       ctx.restore();
     }
+    // enemy bolts
+    for (const p of S.eshots) {
+      ctx.globalAlpha = 0.35; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
     // effects
     for (const f of S.fx) {
       const k = f.t / f.max;
@@ -895,9 +1007,10 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       else if (f.kind === "breath") {
         const fire = f.max - f.t >= f.warn, len = fire ? f.len : f.len * Math.min(1, (f.max - f.t) / f.warn);
         ctx.globalAlpha = fire ? Math.min(1, f.t * 2) * 0.85 : 0.25 + 0.15 * Math.sin(S.t * 30);
-        ctx.fillStyle = fire ? "#ff6a1a" : "#ff2a2a";
+        const bc = f.colors || ["#ff6a1a", "#ffd36b", "#ff2a2a"];
+        ctx.fillStyle = fire ? bc[0] : bc[2];
         ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, len, f.a - f.arc / 2, f.a + f.arc / 2); ctx.closePath(); ctx.fill();
-        if (fire) { ctx.fillStyle = "#ffd36b"; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, len * 0.7, f.a - f.arc / 4, f.a + f.arc / 4); ctx.closePath(); ctx.fill(); }
+        if (fire) { ctx.fillStyle = bc[1]; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, len * 0.7, f.a - f.arc / 4, f.a + f.arc / 4); ctx.closePath(); ctx.fill(); }
         ctx.globalAlpha = 1;
       }
       else if (f.kind === "claw") { ctx.globalAlpha = k; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(f.x - 8 + i * 5, f.y - 8); ctx.lineTo(f.x + 6 + i * 5, f.y + 8); ctx.stroke(); } ctx.globalAlpha = 1; }
@@ -926,13 +1039,24 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       ctx.fillStyle = "#2a1a0a"; ctx.fillText(m.say.text, bx, by - 2, 170); ctx.globalAlpha = 1;
     }
     ctx.restore();
-    if (CH.tint) { ctx.fillStyle = CH.tint; ctx.fillRect(0, 0, W, H); }
+    if (ST.tint) { ctx.fillStyle = ST.tint; ctx.fillRect(0, 0, W, H); }
+    // caves and cellars: torchlight around the party, dark at the edges
+    if (ST.dark) {
+      const cx = W / 2, cy = H / 2 + 20 * zoom, r = Math.max(W, H) * 0.62;
+      const g = ctx.createRadialGradient(cx, cy, r * 0.22, cx, cy, r);
+      g.addColorStop(0, "rgba(10,6,4,0)"); g.addColorStop(1, `rgba(6,4,3,${ST.dark})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
     // hurt vignette
     if (S.hurt > 0) { ctx.fillStyle = `rgba(200,0,0,${S.hurt * 0.6})`; ctx.fillRect(0, 0, W, 6); ctx.fillRect(0, H - 6, W, 6); ctx.fillRect(0, 0, 6, H); ctx.fillRect(W - 6, 0, 6, H); }
     // joystick
     if (joy.on) { const r = canvas.getBoundingClientRect(); const sx = joy.sx - r.left, sy = joy.sy - r.top; let dx = joy.x - joy.sx, dy = joy.y - joy.sy; const d = Math.hypot(dx, dy); if (d > 45) { dx *= 45 / d; dy *= 45 / d; }
       ctx.globalAlpha = 0.35; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(sx, sy, 48, 0, 7); ctx.fill(); ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(sx + dx, sy + dy, 20, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-    drawHud();
+    if (S.cutting) {
+      // letterbox bars, like an old RPG cut scene
+      const bh = Math.round(H * 0.07); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
+    } else drawHud();
+    if (CUT.fade > 0) { ctx.fillStyle = `rgba(0,0,0,${CUT.fade})`; ctx.fillRect(0, 0, W, H); }
   }
   // Gold coins are drawn by hand (the coin emoji looks like a grey pebble on some phones). They spin.
   function drawCoin(x, y, phase) {
@@ -948,10 +1072,11 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.fillText(`LV ${S.level}`, W - 6, 9);
     const top = 16;
     ctx.textAlign = "center"; ctx.font = "bold 20px system-ui, sans-serif";
-    const left = Math.max(0, RUN_SECONDS - S.t);
     ctx.fillStyle = "#000"; const clock = fmtTime(S.t);
-    ctx.fillText(clock, W / 2 + 1, top + 19); ctx.fillStyle = S.t >= RUN_SECONDS - 30 && left > 0 ? "#ff8080" : "#fff"; ctx.fillText(clock, W / 2, top + 18);
-    if (S.tankUntil > S.t && S.tank && !S.tank.down) { ctx.font = "bold 11px system-ui, sans-serif"; ctx.fillStyle = "#ffcf6a"; ctx.fillText(`🛡️ ${S.tank.name} is taking it · ${Math.ceil(S.tankUntil - S.t)}s`, W / 2, top + 36); }
+    ctx.fillText(clock, W / 2 + 1, top + 19); ctx.fillStyle = "#fff"; ctx.fillText(clock, W / 2, top + 18);
+    ctx.font = "bold 10px system-ui, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.75)";
+    ctx.fillText(STORY ? `Ch. ${CHAP.id} · ${title(ST.place || "")}` : `${fill(ST.place)}${loop() ? ` · Night ${loop() + 1}` : ""}`, W / 2, top + 30);
+    if (S.tankUntil > S.t && S.tank && !S.tank.down) { ctx.font = "bold 11px system-ui, sans-serif"; ctx.fillStyle = "#ffcf6a"; ctx.fillText(`🛡️ ${S.tank.name} is taking it · ${Math.ceil(S.tankUntil - S.t)}s`, W / 2, top + 44); }
     ctx.font = "bold 12px system-ui, sans-serif"; ctx.textAlign = "left";
     const hpw = Math.min(220, W * 0.42);
     bar(8, top + 4, hpw, 14, S.hp / S.maxHp, S.hp / S.maxHp < 0.3 ? "#e5484d" : "#3fbf6f");
@@ -962,16 +1087,158 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     if (S.banner) { ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; const y = H * 0.27; ctx.globalAlpha = Math.min(1, S.banner.t * 2); const w = Math.min(W - 20, ctx.measureText(S.banner.text).width + 30); ctx.fillStyle = "rgba(20,10,5,.75)"; ctx.fillRect(W / 2 - w / 2, y - 18, w, 28); ctx.fillStyle = "#ffe9a8"; ctx.fillText(S.banner.text, W / 2, y + 1, W - 30); ctx.globalAlpha = 1; }
   }
 
+  // ---------- stages and cut scenes ----------
+  // A cut scene is a list of steps (see campaigns.js). While one plays, the fight is frozen and the
+  // party is walked around by the script; taps (or space) advance the dialogue.
+  const CUT = { fade: STORY ? 1 : 0, fadeTo: STORY ? 1 : 0, fadeRes: null, walk: null, wait: null, say: null, skip: false };
+  const dlg = root.querySelector(".dlg"), catcher = root.querySelector(".cut-catch"), titleEl = root.querySelector(".cut-title"), skipBtn = root.querySelector(".cut-skip");
+  const castOf = (k) => CAMP?.cast[k];
+  function enterSegment(seg) {
+    S.seg = seg; ST = segStage(seg); S.bossIdx = 0; groundPat = null;
+    S.banner = { text: `🌄 ${ST.place}${loop() ? ` · Night ${loop() + 1}` : ""}`, t: 3 };
+  }
+  function teleport(x, y) { S.members.forEach((m, i) => { m.x = x - (i % 3) * 10; m.y = y + Math.floor(i / 3) * 10 + (i % 3) * 4; }); S.trail = []; }
+  function setStage(key, at = [0, 0]) {
+    ST = CHAP.stages[key]; S.stageKey = key;
+    S.st = 0; S.bossIdx = 0; S.eventIdx = 0; S.stageDone = false; S.afterAt = 0;
+    S.enemies = []; S.shots = []; S.eshots = []; S.zones = []; S.fx = []; S.nums = []; S.parts = []; S.gems = []; S.pickups = [];
+    S.props = ST.props || []; S.actors = []; groundPat = null;
+    S.nextRing = Math.max(S.nextRing, S.t + 75); S.nextElite = Math.max(S.nextElite, S.t + 45);
+    if (ST.waves) S.fights = (S.fights || 0) + 1;
+    // a breather between scenes: everyone gets back up
+    for (const m of S.members) { m.orbit = 0; if (m.down) { m.down = false; m.hp = m.maxHp * 0.5; } m.hurt = 0; }
+    totals();
+    teleport(at[0], at[1]);
+  }
+  async function stageOver() {
+    for (const g of S.gems) gainXp(g.v);
+    for (const p of S.pickups) { if (p.kind === "gold") S.gold += p.v * M.gold; else if (p.kind === "chest") openChest(p.boss); }
+    S.gems = []; S.pickups = [];
+    const final = ST.final;
+    await play(ST.after || []);
+    if (final && !S.over) finish(true);
+  }
+  async function play(steps) {
+    S.cutting++; root.classList.add("cutting"); catcher.classList.remove("hidden"); skipBtn.classList.remove("hidden"); keys.clear(); joy.on = false;
+    try { for (const st of steps) { if (S.over) break; await step(st); } }
+    finally {
+      if (--S.cutting <= 0) { S.cutting = 0; CUT.skip = false; root.classList.remove("cutting"); catcher.classList.add("hidden"); skipBtn.classList.add("hidden"); last = performance.now(); }
+    }
+  }
+  const wait = (t) => new Promise((res) => { if (CUT.skip) return res(); CUT.wait = { t, res }; });
+  const fadeTo = (v) => new Promise((res) => { CUT.fadeTo = v; if (CUT.skip) { CUT.fade = v; return res(); } CUT.fadeRes = res; });
+  const walkTo = (x, y) => new Promise((res) => { if (CUT.skip) { teleport(x, y); return res(); } CUT.walk = { x, y, res }; });
+  async function step(st) {
+    if (st.stage) { await fadeTo(1); setStage(st.stage, st.at); await fadeTo(0); }
+    else if (st.title) {
+      titleEl.innerHTML = `<small>${esc(fill(st.title[0]))}</small><b>${esc(title(st.title[1]))}</b>`; titleEl.classList.remove("hidden");
+      await wait(2.8); titleEl.classList.add("hidden");
+    }
+    else if (st.say) await say(st.say[0], st.say[1]);
+    else if (st.walk) await walkTo(st.walk[0], st.walk[1]);
+    else if (st.npc) await placeNpc(st);
+    else if (st.npcWalk) {
+      const a = S.actors.find((q) => q.key === st.npcWalk[0]); if (!a) return;
+      const to = { x: a.x + st.npcWalk[1], y: a.y + st.npcWalk[2] };
+      await new Promise((res) => { if (CUT.skip) { a.x = to.x; a.y = to.y; return res(); } a.to = { ...to, res }; });
+    }
+    else if (st.remove) S.actors = S.actors.filter((a) => a.key !== st.remove);
+    else if (st.join) await joinNpc(st.join);
+    else if (st.banner) S.banner = { text: fill(st.banner).replace(/^(\P{L}*)(\p{Ll})/u, (m, a, b) => a + b.toUpperCase()), t: 3.2 };
+    else if (st.wait) await wait(st.wait);
+    else if (st.push) { const l = leader(); for (const e of S.enemies) { const dx = e.x - l.x, dy = e.y - l.y, d = Math.hypot(dx, dy) || 1; if (d < 320 && !e.boss) { e.kx += (dx / d) * 700; e.ky += (dy / d) * 700; } } }
+    else if (st.buff === "inspire") S.inspireUntil = S.t + (st.t || 20);
+  }
+  async function placeNpc(st) {
+    const c = castOf(st.npc); if (!c) return;
+    const l = leader(), [x, y] = st.near ? [l.x + st.near[0], l.y + st.near[1]] : st.at || [0, 0];
+    const sheet = await buildSheet(cleanLook(c.look));
+    S.actors = S.actors.filter((a) => a.key !== st.npc);
+    S.actors.push({ key: st.npc, name: fill(c.name), sheet, x, y, dir: st.dir || "down", frame: 0, moving: false });
+  }
+  async function joinNpc(key) {
+    const c = castOf(key), a = S.actors.find((q) => q.key === key);
+    if (!c || S.members.some((m) => m.npc === key)) return;
+    const own = S.members.filter((m) => m.id), lvl = Math.max(1, Math.round(own.reduce((t, m) => t + m.level, 0) / Math.max(1, own.length)));
+    const m = await addMember({ name: fill(c.name), look: { ...c.look, cls: c.cls || c.look.cls }, level: lvl }, true);
+    m.npc = key; m.hp = m.maxHp; totals();
+    if (a) { m.x = a.x; m.y = a.y; S.actors = S.actors.filter((q) => q !== a); }
+  }
+  function say(who, text) {
+    return new Promise((res) => {
+      if (CUT.skip) return res();
+      const l = leader(), speaker = who === "hero" ? l : who ? (S.members.find((m) => m.npc === who) || S.actors.find((a) => a.key === who)) : null;
+      const name = who === "hero" ? l.name : who ? fill(castOf(who)?.name || who) : "";
+      dlg.classList.toggle("narrator", !who);
+      dlg.querySelector(".dlg-who").textContent = name;
+      const fc = dlg.querySelector(".dlg-face"), fx = fc.getContext("2d");
+      fx.clearRect(0, 0, 64, 64); fx.imageSmoothingEnabled = false;
+      if (speaker?.sheet) drawFrame(fx, { canvas: speaker.sheet.canvas, scale: 1 }, "down", 0, 32, 100, 1.6);
+      const el = dlg.querySelector(".dlg-text"); el.textContent = "";
+      dlg.classList.remove("hidden");
+      CUT.say = { text: title(text, { hero: l.name }), shown: 0, res, el };
+    });
+  }
+  function advance() {
+    const q = CUT.say;
+    if (!q) { if (CUT.wait && !titleEl.classList.contains("hidden")) { const r = CUT.wait.res; CUT.wait = null; r(); } return; }
+    if (q.shown < q.text.length) { q.shown = q.text.length; q.el.textContent = q.text; return; }
+    CUT.say = null; dlg.classList.add("hidden"); q.res();
+  }
+  function flushCut() {
+    CUT.skip = true;
+    if (CUT.say) { const q = CUT.say; CUT.say = null; dlg.classList.add("hidden"); q.res(); }
+    if (CUT.walk) { teleport(CUT.walk.x, CUT.walk.y); const r = CUT.walk.res; CUT.walk = null; r(); }
+    if (CUT.wait) { const r = CUT.wait.res; CUT.wait = null; r(); }
+    if (CUT.fadeRes) { CUT.fade = CUT.fadeTo; const r = CUT.fadeRes; CUT.fadeRes = null; r(); }
+    for (const a of S.actors) if (a.to) { a.x = a.to.x; a.y = a.to.y; const r = a.to.res; a.to = null; r(); }
+    titleEl.classList.add("hidden");
+  }
+  catcher.addEventListener("pointerdown", (e) => { e.preventDefault(); advance(); });
+  dlg.addEventListener("pointerdown", (e) => { e.preventDefault(); advance(); });
+  skipBtn.onclick = (e) => { e.stopPropagation(); flushCut(); };
+  function cutTick(dt) {
+    let ix = 0, iy = 0; const l = leader();
+    if (CUT.walk) {
+      const dx = CUT.walk.x - l.x, dy = CUT.walk.y - l.y, d = Math.hypot(dx, dy);
+      if (d < 3) { const r = CUT.walk.res; CUT.walk = null; r(); }
+      else { const k = Math.min(0.68, d / (M.speed * dt)); ix = (dx / d) * k; iy = (dy / d) * k; }
+    }
+    moveParty(dt, ix, iy, false);
+    for (const a of S.actors) {
+      if (!a.to) continue;
+      const dx = a.to.x - a.x, dy = a.to.y - a.y, d = Math.hypot(dx, dy), st = Math.min(d, 70 * dt);
+      a.x += (dx / (d || 1)) * st; a.y += (dy / (d || 1)) * st; a.moving = true; a.frame = (a.frame + dt * 10) % 8;
+      a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+      if (d < 2) { a.moving = false; a.frame = 0; const r = a.to.res; a.to = null; r(); }
+    }
+    if (CUT.wait && (CUT.wait.t -= dt) <= 0) { const r = CUT.wait.res; CUT.wait = null; r(); }
+    if (CUT.fade !== CUT.fadeTo) { const d = CUT.fadeTo - CUT.fade; CUT.fade += Math.sign(d) * Math.min(Math.abs(d), dt * 2.5); }
+    if (CUT.fadeRes && CUT.fade === CUT.fadeTo) { const r = CUT.fadeRes; CUT.fadeRes = null; r(); }
+    const q = CUT.say;
+    if (q) {
+      if (q.shown < q.text.length) { q.shown = Math.min(q.text.length, q.shown + dt * 75); q.el.textContent = q.text.slice(0, Math.floor(q.shown)); }
+      if (S.bot) { advance(); advance(); }
+    }
+    for (const n of S.nums) { n.t -= dt; n.y -= 30 * dt; }
+    S.nums = S.nums.filter((n) => n.t > 0);
+    for (const p of S.parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; }
+    S.parts = S.parts.filter((p) => p.t > 0);
+    for (const f of S.fx) f.t -= dt;
+    S.fx = S.fx.filter((f) => f.t > 0 && f.kind !== "breath");
+  }
+
   // ---------- loop ----------
   let last = performance.now(), raf = 0;
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
-    for (let i = 0; i < (S.speed || 1); i++) if (!S.paused && !S.over) update(dt);
+    const dt = clamp((now - last) / 1000, 0, 1 / 30); last = now;
+    for (let i = 0; i < (S.speed || 1); i++) if (!S.paused && !S.over) (S.cutting ? cutTick(dt) : update(dt));
     if (!S.over) { draw(); syncPowerBar(); }
   };
   raf = requestAnimationFrame(frame);
   // test hook
-  window.__run = { S, finish, gainXp, spawn, addMember, usePower, choices, apply };
+  window.__run = { S, CUT, finish, gainXp, spawn, addMember, usePower, choices, apply, flushCut, play, stageOver, get ST() { return ST; } };
+  if (STORY) play(CHAP.intro);
   return done;
 }

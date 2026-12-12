@@ -26,6 +26,7 @@ const EXTRA_PALETTES = {
     cerise: ["#14040c", "#420c26", "#82184a", "#b8306c", "#de5890", "#f494b8"],
     silver: ["#121418", "#3a3e46", "#6a707a", "#9aa0aa", "#c6cad2", "#eceef2"],
     white: ["#1a1a1e", "#5a5a62", "#9a9aa2", "#c8c8ce", "#e6e6ea", "#fafafc"],
+    ash: ["#08080e", "#181824", "#2a2a3c", "#3e3e56", "#585874", "#7c7c98"],
   },
 };
 function findPalette(material, name) {

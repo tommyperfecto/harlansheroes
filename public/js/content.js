@@ -103,6 +103,7 @@ export const UPGRADES = {
   revival:   { name: "Second Wind",   icon: "🕊️", desc: "Once per run, revive at half HP", max: 1, cost: () => 2000 },
 };
 
+import { NAMES } from "./names.js";
 // Monsters: layers for the paper-doll compositor ({id, colors}) plus stats.
 const L = (id, colors = {}) => ({ id, colors });
 export const MONSTERS = {
@@ -126,6 +127,24 @@ export const MONSTERS = {
   hangman:  { name: "The Hangman", hp: 2400, speed: 66, dmg: 24, xp: 160, scale: 1.7, boss: true, layers: [L("body_skeleton"), L("head_skeleton"), L("hood", { cloth: "black" }), L("cape", { cloth: "black" }), L("tool_axe")] },
   priest:   { name: "High Priest of the Wyrm", hp: 2800, speed: 58, dmg: 26, xp: 180, scale: 1.6, boss: true, layers: [L("body", { body: "dark_green" }), L("head_orc_m", { body: "dark_green" }), L("pants", { cloth: "red" }), L("cape", { cloth: "red" }), L("hood", { cloth: "red" }), L("crystal")] },
   dragon:   { name: "Scorchgullet the Red", hp: 7500, speed: 60, dmg: 28, xp: 600, scale: 2.3, boss: true, final: true, breath: true, critter: "dragon", layers: [] },
+  // ---- story campaign foes (boss names come from names.js) ----
+  wolfb:    { name: "Wolf",         hp: 16,  speed: 96, dmg: 6,  xp: 2, scale: 0.9, critter: "wolf", layers: [] },
+  bear:     { name: "Brown Bear",   hp: 70,  speed: 54, dmg: 12, xp: 6, scale: 1.0, critter: "bear", layers: [] },
+  bandit:   { name: NAMES.gang.replace(/^the /, "") + " Cutthroat", hp: 20, speed: 72, dmg: 6, xp: 2, scale: 0.92, layers: [L("body", { body: "tan" }), L("head_human_m", { body: "tan" }), L("pants", { cloth: "charcoal" }), L("shirt_long", { cloth: "black" }), L("hood", { cloth: "red" }), L("dagger")] },
+  thug:     { name: NAMES.gang.replace(/^the /, "") + " Thug", hp: 36, speed: 58, dmg: 9, xp: 3, scale: 1.0, layers: [L("body", { body: "peach" }), L("head_human_m", { body: "peach" }), L("pants", { cloth: "brown" }), L("armour_leather"), L("cape", { cloth: "red" }), L("hair_buzz", { hair: "black" }), L("longsword")] },
+  hobgoblin: { name: "Hobgoblin",   hp: 42,  speed: 60, dmg: 9, xp: 4, scale: 1.0, layers: [L("body", { body: "fur_copper" }), L("head_orc_m", { body: "fur_copper" }), L("pants", { cloth: "maroon" }), L("chainmail"), L("longsword"), L("shield_round", { cloth: "maroon" })] },
+  bugbear:  { name: "Bugbear",      hp: 75,  speed: 50, dmg: 13, xp: 6, scale: 1.25, layers: [L("body", { body: "fur_brown" }), L("head_goblin", { body: "fur_brown" }), L("pants", { cloth: "walnut" }), L("armour_leather"), L("mace")] },
+  drow:     { name: "Night Weaver Blade", hp: 34, speed: 82, dmg: 9, xp: 4, scale: 0.95, build: "female", layers: [L("body", { body: "ash" }), L("head_human_f", { body: "ash" }), L("ears_elven", { body: "ash" }), L("pants", { cloth: "black" }), L("armour_leather"), L("hair_long", { hair: "white" }), L("rapier")] },
+  snagtooth: { name: `${NAMES.goblinLt}, Goblin Lieutenant`, hp: 1100, speed: 74, dmg: 14, xp: 80, scale: 1.45, boss: true, layers: [L("body", { body: "green" }), L("head_goblin", { body: "green" }), L("pants", { cloth: "maroon" }), L("armour_leather"), L("bandana", { cloth: "red" }), L("longsword")] },
+  grukk:    { name: `${NAMES.bugbear} the Bugbear`, hp: 2000, speed: 58, dmg: 20, xp: 150, scale: 1.8, boss: true, layers: [L("body", { body: "fur_copper" }), L("head_goblin", { body: "fur_copper" }), L("pants", { cloth: "walnut" }), L("armour_leather"), L("belt_leather"), L("mace")] },
+  redd:     { name: `${NAMES.gangCaptain}, Cloak Captain`, hp: 1500, speed: 66, dmg: 16, xp: 100, scale: 1.45, boss: true, layers: [L("body", { body: "light" }), L("head_human_m", { body: "light" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "red" }), L("hair_parted", { hair: "red" }), L("beard_trimmed", { hair: "red" }), L("longsword")] },
+  ashmoor:  { name: `${NAMES.wizard}, ${NAMES.wizardTitle}`, hp: 2600, speed: 54, dmg: 18, xp: 170, scale: 1.5, boss: true, caster: { every: 2.4, count: 3, spread: 0.32, speed: 150, color: "#c08cff", dmg: 1.0 }, layers: [L("body", { body: "porcelain" }), L("head_human_m", { body: "porcelain" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "gray" }), L("cape", { cloth: "charcoal" }), L("hair_long", { hair: "gray" }), L("beard_medium", { hair: "gray" }), L("staff")] },
+  gnasher:  { name: `${NAMES.owlbearBoss}, a wild owlbear`, hp: 2300, speed: 72, dmg: 20, xp: 160, scale: 1.7, boss: true, critter: "owlbear", layers: [] },
+  brakka:   { name: `${NAMES.goblinKing}`, hp: 3600, speed: 60, dmg: 24, xp: 250, scale: 2.0, boss: true, layers: [L("body", { body: "fur_copper" }), L("head_goblin", { body: "fur_copper" }), L("pants", { cloth: "purple" }), L("armour_plate"), L("cape", { cloth: "purple" }), L("waraxe")] },
+  ugrash:   { name: `${NAMES.orcChief}, Orc War Chief`, hp: 3200, speed: 60, dmg: 24, xp: 200, scale: 1.8, boss: true, layers: [L("body", { body: "dark_green" }), L("head_orc_m", { body: "dark_green" }), L("pants", { cloth: "black" }), L("armour_plate"), L("cape", { cloth: "red" }), L("hair_mohawk", { hair: "black" }), L("waraxe")] },
+  thornjaw: { name: NAMES.dragon, hp: 6200, speed: 58, dmg: 26, xp: 500, scale: 2.2, boss: true, breath: true, breathColor: ["#2fbf3a", "#c8f56a", "#60ff60"], critter: "dragon_green", layers: [] },
+  cinderskull: { name: NAMES.wraith, hp: 3600, speed: 56, dmg: 22, xp: 220, scale: 1.6, boss: true, caster: { every: 1.8, count: 5, spread: 0.26, speed: 160, color: "#ff8a2a", dmg: 0.9 }, layers: [L("body_skeleton"), L("head_skeleton"), L("hood", { cloth: "black" }), L("cape", { cloth: "maroon" }), L("crystal")] },
+  vexa:     { name: `${NAMES.villain}, ${NAMES.villainTitle}`, hp: 7000, speed: 70, dmg: 26, xp: 600, scale: 1.7, boss: true, build: "female", caster: { every: 1.6, count: 7, spread: 0.22, speed: 170, color: "#b04cff", dmg: 1.0, ring: 5 }, layers: [L("body", { body: "ash" }), L("head_human_f", { body: "ash" }), L("ears_elven", { body: "ash" }), L("robe_black"), L("cape", { cloth: "purple" }), L("hair_xlong", { hair: "white" }), L("crystal")] },
   vlord:    { name: "The Vampire Lord", hp: 6000, speed: 70, dmg: 30, xp: 400, scale: 1.8, boss: true, final: true, layers: [L("body", { body: "porcelain" }), L("head_vampire", { body: "porcelain" }), L("wings_bat"), L("cape", { cloth: "maroon" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "black" }), L("amulet_star")] },
 };
 // Spawn table by minute: [monster, weight]. Elites appear every 75s, bosses at fixed times.
@@ -145,6 +164,8 @@ export const BOSSES = [{ at: 300, id: "minotaur" }, { at: 600, id: "vlord" }];
 export const spawnRate = (t) => 1.4 + t / 36;         // monsters per second
 // Monster HP: +30% per minute, plus a curve from minute 4 so the late run keeps up with a strong build. Levels off at 8:00.
 export const hpScale = (t) => { const m = Math.min(8, t / 60); return 1 + m * 0.3 + 0.1 * Math.max(0, m - 4) ** 2; };
+// Free play has no ceiling: the same curve, never leveling off.
+export const hpScaleOpen = (t) => { const m = t / 60; return 1 + m * 0.3 + 0.1 * Math.max(0, m - 4) ** 2; };
 export const maxMonsters = 300;
 export const xpForLevel = (lvl) => Math.round(5 + lvl * 4 + lvl * lvl * 0.45); // in-run levels
 

@@ -2,7 +2,8 @@
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
 import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
-import { CLASS_KIT, CLASS_NAMES, ATTACKS, POWERS, UPGRADES, MAX_ROSTER, heroXpNeed, heroBonus, RUN_SECONDS, MAX_HERO_LEVEL, CHAPTERS, LEGENDS, MONSTERS } from "./content.js";
+import { CLASS_KIT, CLASS_NAMES, ATTACKS, POWERS, UPGRADES, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS } from "./content.js";
+import { CAMPAIGNS, ENDLESS, fill, title } from "./campaigns.js";
 import { startRun, randomLook, FORMATIONS } from "./run.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -11,11 +12,16 @@ const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSt
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", picked: JSON.parse(localStorage.getItem("hh-party") || "[]"), formation: localStorage.getItem("hh-formation") || "wedge" };
 const me = () => S.view.me;
+// Two ways to play: Longsaddle free play (endless), or a story campaign chapter by chapter.
+S.mode = localStorage.getItem("hh-mode") === "story" ? "story" : "endless";
+S.campaign = "lostforge";
 S.chapter = +localStorage.getItem("hh-chapter") || 0;
-const unlockedUpTo = () => Math.min(CHAPTERS.length, (me().cleared || 0) + 1);
-const chapterOf = (id) => CHAPTERS.find((c) => c.id === id) || CHAPTERS[0];
-const bossOf = (c) => MONSTERS[c.bosses[c.bosses.length - 1].id].name;
-const progressText = (p) => p.cleared >= CHAPTERS.length ? "🐉 Campaign complete!" : p.cleared ? `Cleared ${p.cleared} of ${CHAPTERS.length}${p.frontier ? ` · best try at Ch. ${p.frontier.chapter}: ${fmtTime(p.frontier.seconds)}` : ""}` : p.frontier ? `Chapter 1: best ${fmtTime(p.frontier.seconds)}` : "No runs yet";
+const CAMP = () => CAMPAIGNS[S.campaign];
+const progOf = (p, cid = S.campaign) => p.story?.[cid] || { cleared: 0, frontier: null };
+const unlockedUpTo = () => Math.min(CAMP().chapters.length, progOf(me()).cleared + 1);
+const chapterOf = (id) => CAMP().chapters.find((c) => c.id === id) || CAMP().chapters[0];
+const endlessText = (p) => (p.endless ? `Longest night: ${fmtTime(p.endless.seconds)} (${p.endless.kills} foes)` : "No free play yet");
+const storyText = (p, cid = S.campaign) => { const g = progOf(p, cid), n = CAMPAIGNS[cid].chapters.length; return g.cleared >= n ? "📜 Campaign complete!" : g.cleared ? `Chapter ${g.cleared} of ${n} done${g.frontier ? ` · best try at Ch. ${g.frontier.chapter}: ${fmtTime(g.frontier.seconds)}` : ""}` : g.frontier ? `Chapter 1: best ${fmtTime(g.frontier.seconds)}` : "Not started"; };
 
 // ---------- API ----------
 async function api(path, body) {
@@ -115,13 +121,17 @@ function partyTab() {
       ${heroes.length < MAX_ROSTER ? `<button class="hero-card new" id="new-hero">＋ Recruit a new hero <span class="small muted">(${heroes.length}/${MAX_ROSTER})</span></button>` : ""}</div>
     <h3>Formation</h3><div class="forms">${Object.entries(FORMATIONS).map(([f, F]) => `<button class="chip ${S.formation === f ? "on" : ""}" data-form="${f}">${F.icon} ${F.name}</button>`).join("")}</div>
     <p class="small muted">${FORMATIONS[S.formation].desc} Change it any time during a run with the ${FORMATIONS[S.formation].icon} button (or F).</p>
-    <h3>The road from Longsaddle</h3><div class="chapters">${CHAPTERS.map((c) => {
-      const open = c.id <= unlockedUpTo(), done = c.id <= (me().cleared || 0);
+    <h3>Choose your adventure</h3>
+    <div class="modes">
+      <button class="mode ${S.mode === "endless" ? "on" : ""}" data-mode="endless"><span class="mi">🌙</span><span><b>${esc(ENDLESS.name)}</b><small>Survive as long as you can. No clock, no end.</small><small class="muted">${esc(endlessText(me()))}</small></span></button>
+      <button class="mode ${S.mode === "story" ? "on" : ""}" data-mode="story"><span class="mi">📜</span><span><b>Campaign: ${esc(title(CAMP().name))}</b><small>${esc(fill(CAMP().blurb))}</small><small class="muted">${esc(storyText(me()))}</small></span></button>
+    </div>
+    ${S.mode === "story" ? `<div class="chapters">${CAMP().chapters.map((c) => {
+      const open = c.id <= unlockedUpTo(), done = c.id <= progOf(me()).cleared;
       return `<button class="chapter ${S.chapter === c.id ? "on" : ""} ${open ? "" : "locked"}" data-ch="${c.id}" ${open ? "" : "disabled"}>
-        <span class="chn">${done ? "✅" : open ? "⚔️" : "🔒"} ${c.id}</span><span><b>${esc(c.name)}</b><small>${open ? `${esc(c.place)} · ${esc(bossOf(c))}` : "Clear the chapter before to unlock"}</small></span></button>`;
-    }).join("")}</div>
-    <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>⚔️ Set out${lead ? ` with ${esc(lead.name)}` : ""}: Chapter ${S.chapter}</button>
-    <p class="small muted center">${esc(progressText(me()))}</p>`;
+        <span class="chn">${done ? "✅" : open ? "⚔️" : "🔒"} ${c.id}</span><span><b>${esc(title(c.name))}</b><small>${open ? esc(fill(c.blurb)) : "Finish the chapter before to unlock"}</small></span></button>`;
+    }).join("")}</div>` : `<p class="small muted">${esc(ENDLESS.blurb)}</p>`}
+    <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>${S.mode === "story" ? `📜 Play Chapter ${S.chapter}${lead ? ` with ${esc(lead.name)}` : ""}` : `🌙 Into the night${lead ? ` with ${esc(lead.name)}` : ""}`}</button>`;
 }
 function wireParty(body) {
   body.querySelectorAll("[data-pick]").forEach((el) => el.onclick = (e) => {
@@ -135,7 +145,8 @@ function wireParty(body) {
   const nh = $("#new-hero"); if (nh) nh.onclick = () => openCreator();
   body.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => { S.formation = b.dataset.form; localStorage.setItem("hh-formation", S.formation); renderCamp(); });
   body.querySelectorAll("[data-ch]").forEach((b) => b.onclick = () => { S.chapter = +b.dataset.ch; localStorage.setItem("hh-chapter", S.chapter); renderCamp(); });
-  $("#go").onclick = () => storyCard(chapterOf(S.chapter), "intro", beginRun);
+  body.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; localStorage.setItem("hh-mode", S.mode); renderCamp(); });
+  $("#go").onclick = beginRun;
 }
 function shopTab() {
   return `<h2>Camp upgrades</h2><p class="small muted">Gold from your runs buys permanent upgrades for every hero.</p>
@@ -146,15 +157,20 @@ function shopTab() {
     }).join("")}</div>`;
 }
 function familyTab() {
-  // Leaderboard: furthest chapter cleared, then the best try at the next one, then total foes.
-  const ps = S.view.players.slice().sort((a, b) => (b.cleared || 0) - (a.cleared || 0) || (b.frontier?.seconds || 0) - (a.frontier?.seconds || 0) || b.totalKills - a.totalKills);
-  const medal = ["🥇", "🥈", "🥉"];
-  const rows = ps.map((p, i) => `<div class="item"><div class="row gap"><b class="rank">${medal[i] || i + 1}</b><div class="grow"><b>${esc(p.name)}</b> <span class="pips">${"★".repeat(p.cleared || 0)}${"☆".repeat(CHAPTERS.length - (p.cleared || 0))}</span>
-      <div class="small muted">${esc(progressText(p))} · ${p.runs} runs · ${p.totalKills} total foes</div></div></div>
+  const medal = ["🥇", "🥈", "🥉"], n = CAMP().chapters.length;
+  const lastRunText = (r) => r ? `Last run ${ago(r.at)}${r.mode === "story" ? ` (Ch. ${r.chapter})` : r.mode === "endless" ? ` (${fmtTime(r.seconds)})` : ""}: ${r.party.map((m) => `${m.legend ? "⭐" : ""}${esc(m.name)}${m.temp && !m.legend ? "*" : ""} (${ATTACKS[(CLASS_KIT[m.cls] || CLASS_KIT.fighter).atk].icon}${m.alvl})`).join(", ")}` : "";
+  // Free play: the longest night. Campaign: furthest chapter, then the best try at the next one.
+  const night = S.view.players.slice().sort((a, b) => (b.endless?.seconds || 0) - (a.endless?.seconds || 0) || b.totalKills - a.totalKills);
+  const camp = S.view.players.slice().sort((a, b) => progOf(b).cleared - progOf(a).cleared || (progOf(b).frontier?.seconds || 0) - (progOf(a).frontier?.seconds || 0));
+  const rows1 = night.map((p, i) => `<div class="item"><div class="row gap"><b class="rank">${medal[i] || i + 1}</b><div class="grow"><b>${esc(p.name)}</b> <span class="pips">${p.endless ? `🌙 ${fmtTime(p.endless.seconds)}` : ""}</span>
+      <div class="small muted">${esc(endlessText(p))} · ${p.runs} runs · ${p.totalKills} total foes</div></div></div>
       <div class="mini-roster">${p.heroes.map((h) => `<span class="mini"><canvas data-look='${esc(JSON.stringify(h.look))}' data-size="44"></canvas><small>${esc(h.name)} · ${h.level}</small></span>`).join("")}</div>
-      ${p.lastRun ? `<div class="small muted">Last run ${ago(p.lastRun.at)}: ${p.lastRun.party.map((m) => `${m.legend ? "⭐" : ""}${esc(m.name)}${m.temp && !m.legend ? "*" : ""} (${ATTACKS[(CLASS_KIT[m.cls] || CLASS_KIT.fighter).atk].icon}${m.alvl})`).join(", ")}</div>` : ""}</div>`).join("");
+      ${p.lastRun ? `<div class="small muted">${lastRunText(p.lastRun)}</div>` : ""}</div>`).join("");
+  const rows2 = camp.map((p, i) => `<div class="item row gap"><b class="rank">${medal[i] || i + 1}</b><div class="grow"><b>${esc(p.name)}</b> <span class="pips">${"★".repeat(progOf(p).cleared)}${"☆".repeat(n - progOf(p).cleared)}</span><div class="small muted">${esc(storyText(p))}</div></div></div>`).join("");
   const log = S.view.log.map((l) => `<p><time>${ago(l.at)}</time>${esc(l.text)}</p>`).join("") || "<p class='muted'>Quiet so far.</p>";
-  return `<h2>Heroes of Longsaddle</h2><div class="list">${rows}</div><h3>Camp news</h3><div class="log">${log}</div><p class="small muted">★ chapters cleared · * a wanderer who joined just for that run · ⭐ a legend of Longsaddle</p>`;
+  return `<h2>Heroes of Longsaddle</h2><h3>🌙 The longest night (free play)</h3><div class="list">${rows1}</div>
+    <h3>📜 ${esc(title(CAMP().name))}</h3><div class="list">${rows2}</div>
+    <h3>Camp news</h3><div class="log">${log}</div><p class="small muted">★ chapters finished · * a wanderer who joined just for that run · ⭐ a legend of Longsaddle</p>`;
 }
 function guideTab() {
   return `<h2>How to play</h2>
@@ -166,8 +182,9 @@ function guideTab() {
     <li>Every hero has their own <b>health</b>. A hero who drops to 0 is knocked down for 12 seconds, then gets back up. Healing speeds that up. The run ends only when the whole party is down.</li>
     <li><b>Formations</b> decide who takes the hits. Tough heroes go in the most exposed spots. Ring keeps your leader in the middle; Battle Line makes a wide front. Switch with the formation button or F.</li>
     <li>Collect <b>experience gems</b> to level up. Each level lets you pick one: upgrade a hero's attack (up to level 8), recruit another hero (up to 6), or take a relic.</li>
-    <li><b>The campaign:</b> five chapters on the roads around Longsaddle, each a 10-minute run. A boss arrives at 5:00 and the chapter's big villain at 10:00. Slay it to clear the chapter and unlock the next. The last one is a dragon. Cleared chapters can be replayed for gold and experience.</li>
-    <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. Watch for a red cone on the ground near the dragon: that's where its breath is about to land.</li>
+    <li><b>Free play (Longsaddle):</b> no clock and no end. Every 5 minutes the road takes you somewhere new and nastier: the trail, the Harpells' lawn, the Evermoors, the Hanging Tree, the dragon's hills, then round again, harder. Each place sends a boss at 2:00 and its big villain at 4:30. The family board ranks the longest night.</li>
+    <li><b>The campaign (${esc(title(CAMP().name))}):</b> a story in five chapters. Each chapter is a short adventure: cut scenes, then two fights of about three minutes, each ending with a boss. Partway through a fight the story can stop for a moment: you might free a prisoner, who then fights at your side. Tap (or press space) to move the story along, or Skip. Finish a chapter to unlock the next.</li>
+    <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. Watch for a red cone on the ground near a dragon: that's where its breath is about to land. Some villains throw glowing bolts: step out of the way.</li>
     <li><b>Legends of Longsaddle</b> ⭐ sometimes turn up in a level-up offer: Kaew the orc barbarian, Karna the owlbear and Glabbagool the gelatinous cube. They come with their own powers and opinions. Only one of each per party.</li>
     <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Higher-level heroes hit harder, add more health, and start with stronger attacks.</li>
     <li>Spend gold on <b>camp upgrades</b>. Heroes waiting at camp still earn experience when they join you mid-run, so make a few!</li>
@@ -279,27 +296,14 @@ async function beginRun() {
   show("screen-run");
   const runId = Math.random().toString(36).slice(2, 12);
   let result;
-  try { result = await startRun({ root: $("#screen-run"), party, bench, up: me().up, formation: S.formation, chapter: S.chapter }); }
+  try { result = await startRun({ root: $("#screen-run"), party, bench, up: me().up, formation: S.formation, mode: S.mode, campaign: S.campaign, chapter: S.chapter }); }
   catch (e) { console.error(e); toast("The run broke: " + e.message, true); return openCamp(); }
   const payload = { type: "runEnd", runId, ...result };
   localStorage.setItem("hh-pending", JSON.stringify(payload));
   let reward = null;
   try { reward = await act("runEnd", payload); localStorage.removeItem("hh-pending"); }
   catch (e) { toast(`Couldn't reach camp (${e.message}). Your run is saved and will be sent next time.`, true); }
-  if (result.victory) storyCard(chapterOf(result.chapter), "outro", () => showResults(result, reward));
-  else showResults(result, reward);
-}
-// A story card before and after each chapter.
-function storyCard(c, which, next) {
-  show("screen-results");
-  const intro = which === "intro";
-  $("#results").innerHTML = `<p class="small muted">Chapter ${c.id} of ${CHAPTERS.length}${intro ? ` · ${esc(c.place)}` : " · cleared"}</p>
-    <h1>${esc(c.name)}</h1><p class="story">${esc(intro ? c.intro : c.outro)}</p>
-    ${intro ? `<p class="small muted">At 5:00: ${esc(MONSTERS[c.bosses[0].id].name)}. At 10:00: ${esc(bossOf(c))}.</p>` : ""}
-    <button class="btn primary big" id="story-go">${intro ? "⚔️ Begin" : "Onward"}</button>
-    ${intro ? `<button class="btn ghost small" id="story-back">Not yet</button>` : ""}`;
-  $("#story-go").onclick = next;
-  const back = $("#story-back"); if (back) back.onclick = () => openCamp();
+  showResults(result, reward);
 }
 async function flushPending() {
   const p = localStorage.getItem("hh-pending"); if (!p) return;
@@ -308,16 +312,19 @@ async function flushPending() {
 }
 function showResults(r, reward) {
   show("screen-results");
-  const title = r.victory ? "🏆 Victory!" : r.quit ? "Retreat" : "The party has fallen";
-  const c = chapterOf(r.chapter), nextCh = reward?.unlocked ? chapterOf(reward.unlocked) : null;
-  const sub = r.victory ? `${bossOf(c)} is dead. Chapter ${c.id} cleared.${nextCh ? ` Unlocked: Chapter ${nextCh.id}, ${nextCh.name}.` : c.id === CHAPTERS.length ? " Longsaddle is safe. For now." : ""}` : r.quit ? "You fell back to Longsaddle to fight another day." : `Chapter ${c.id}: the horde overwhelmed you at ${fmtTime(r.seconds)}.`;
+  const story = r.mode === "story", c = story ? chapterOf(r.chapter) : null;
+  const head = r.victory ? "🏆 Chapter complete!" : r.quit ? "Retreat" : story ? "The party has fallen" : "The night is over";
+  const nextCh = reward?.unlocked ? chapterOf(reward.unlocked) : null;
+  const sub = story
+    ? (r.victory ? `Chapter ${c.id}, ${title(c.name)}: done.${nextCh ? ` Unlocked: Chapter ${nextCh.id}, ${title(nextCh.name)}.` : c.id === CAMP().chapters.length ? ` ${title(CAMP().name)} is complete!` : ""}` : r.quit ? "You fell back to camp to fight another day." : `Chapter ${c.id}: the horde overwhelmed you at ${fmtTime(r.seconds)}.`)
+    : `You held out around Longsaddle for ${fmtTime(r.seconds)}.${reward?.newBest ? " Your longest night yet!" : me().endless ? ` (Your best: ${fmtTime(me().endless.seconds)}.)` : ""}`;
   if (nextCh) { S.chapter = nextCh.id; localStorage.setItem("hh-chapter", S.chapter); }
-  $("#results").innerHTML = `<h1>${title}</h1><p class="muted">${sub}</p>
+  $("#results").innerHTML = `<h1>${head}</h1><p class="muted">${sub}</p>
     <div class="stats"><div><b>${fmtTime(r.seconds)}</b><small>survived</small></div><div><b>${r.kills}</b><small>foes slain</small></div><div><b>${r.level}</b><small>party level</small></div></div>
     ${reward ? `<div class="rewards"><p>🪙 <b>+${reward.gold}</b> gold &nbsp; ✨ <b>+${reward.heroXp}</b> experience for each hero</p>
       ${reward.levelUps.map((l) => `<p class="lvlup">⬆️ ${esc(l.name)} reached level ${l.level}!</p>`).join("")}
-      ${reward.newBest && !r.victory ? `<p class="lvlup">⭐ Your best try at this chapter yet!</p>` : ""}</div>` : `<p class="small muted">Rewards will be added when the camp can be reached.</p>`}
-    <h3>Your party</h3><ul class="small">${r.party.map((m) => `<li>${m.legend ? "⭐ " : ""}${esc(m.name)}${m.legend ? ` (${esc(LEGENDS[m.legend].title)})` : m.temp ? " (wanderer)" : ""}: ${ATTACKS[CLASS_KIT[m.cls].atk].icon} ${ATTACKS[CLASS_KIT[m.cls].atk].name} level ${m.alvl}</li>`).join("")}</ul>
+      ${reward.newBest && story && !r.victory ? `<p class="lvlup">⭐ Your best try at this chapter yet!</p>` : ""}${reward.newBest && !story ? `<p class="lvlup">🌙 A new personal best!</p>` : ""}</div>` : `<p class="small muted">Rewards will be added when the camp can be reached.</p>`}
+    <h3>Your party</h3><ul class="small">${r.party.map((m) => `<li>${m.legend ? "⭐ " : ""}${esc(m.name)}${m.legend ? ` (${esc(LEGENDS[m.legend].title)})` : m.npc ? " (ally)" : m.temp ? " (wanderer)" : ""}: ${ATTACKS[CLASS_KIT[m.cls].atk].icon} ${ATTACKS[CLASS_KIT[m.cls].atk].name} level ${m.alvl}</li>`).join("")}</ul>
     <button class="btn primary big" id="to-camp">Back to camp</button>`;
   $("#to-camp").onclick = () => { S.tab = "party"; openCamp(); };
 }
