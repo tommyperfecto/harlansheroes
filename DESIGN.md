@@ -32,7 +32,7 @@ Five chapters around Longsaddle, the family's hometown. Each has its own wave ta
 - The leaderboard ranks by chapters cleared, then the best time on the next chapter, then total foes.
 
 ## Legends of Longsaddle (`LEGENDS` in content.js)
-Preset companions who can appear in a level-up recruit offer (rolled per offer: Kaew 15%, Karna 7%, Glabbagool 7%). A legend is never offered if a party member already has that name. They are temporary (like wanderers), have speech bubbles, and their power replaces their class power.
+Preset companions who can appear in a level-up recruit offer (rolled per level-up offer: Kaew 4%, Karna 2.5%, Glabbagool 2.5%). A legend is never offered if a party member already has that name. They are temporary (like wanderers). They speak only when they join, use their power or go down, and their power replaces their class power.
 - **Kaew**, orc barbarian (1.7× HP). "I can take it.": for 60s every hit on the party lands on Kaew instead (at 60%). If he goes down the effect ends: "I... could not take it."
 - **Karna**, owlbear (Maul: hits the nearest 2+ foes). "HOO-RAWR!": stuns everything within 150px for 2.5s.
 - **Glabbagool**, sentient gelatinous cube (Engulf: damage and slow aura). "Friends go inside now.": instantly eats up to 10 nearby non-boss monsters and heals 30%.

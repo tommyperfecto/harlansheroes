@@ -143,9 +143,9 @@ export const WAVES = [
 ];
 export const BOSSES = [{ at: 300, id: "minotaur" }, { at: 600, id: "vlord" }];
 export const spawnRate = (t) => 1.4 + t / 36;         // monsters per second
-export const hpScale = (t) => 1 + (t / 60) * 0.25;
+export const hpScale = (t) => 1 + (t / 60) * 0.3;
 export const maxMonsters = 300;
-export const xpForLevel = (lvl) => Math.round(5 + lvl * 3 + lvl * lvl * 0.3); // in-run levels
+export const xpForLevel = (lvl) => Math.round(5 + lvl * 4 + lvl * lvl * 0.45); // in-run levels
 
 // Rewards after a run (computed by the client, sanity-checked by the server).
 export function runRewards({ seconds, kills, gold, xp, victory, greed = 0, wisdom = 0 }) {
@@ -177,7 +177,7 @@ export const POWERS = {
 // Each chapter is a 10-minute run: its own place, monsters, a mid-boss at 5:00 and a final boss at 10:00.
 export const CHAPTERS = [
   {
-    id: 1, name: "Trouble on the Trail", place: "The Longsaddle Trail", diff: 1.0, spawn: 1.0,
+    id: 1, name: "Trouble on the Trail", place: "The Longsaddle Trail", diff: 1.2, spawn: 1.05,
     tint: null, deco: ["flowers1", "flowers2", "flowers3", "bush", "bush2", "rocks", "flowers1"],
     waves: [[["rat", 3], ["goblin", 2]], [["rat", 2], ["goblin", 3]], [["goblin", 3], ["zombie", 1]], [["goblin", 3], ["wolf", 1]], [["goblin", 2], ["wolf", 2]],
             [["goblin", 2], ["wolf", 3]], [["wolf", 3], ["orc", 1]], [["wolf", 3], ["orc", 2]], [["wolf", 2], ["orc", 3]], [["wolf", 3], ["orc", 3]]],
@@ -186,7 +186,7 @@ export const CHAPTERS = [
     outro: "The trail is clear. The coupon turns out to be for the goblins' own stew, which is now under new management. You do not ask what's in it. You can guess.",
   },
   {
-    id: 2, name: "The Harpell Incident", place: "The Ivy Mansion grounds", diff: 1.3, spawn: 1.05,
+    id: 2, name: "The Harpell Incident", place: "The Ivy Mansion grounds", diff: 1.55, spawn: 1.1,
     tint: "rgba(90,30,140,0.16)", ground: "hue-rotate(35deg) saturate(0.7) brightness(0.8)", deco: ["flowers3", "bush", "dead_tree", "rocks", "flowers2", "barrel"],
     waves: [[["zombie", 3], ["rat", 2]], [["zombie", 3], ["skeleton", 1]], [["zombie", 2], ["skeleton", 2]], [["skeleton", 3], ["rat", 2]], [["skeleton", 3], ["zombie", 2]],
             [["skeleton", 3], ["wolf", 1]], [["skeleton", 2], ["vspawn", 1], ["zombie", 2]], [["skeleton", 3], ["vspawn", 2]], [["vspawn", 2], ["skeleton", 3]], [["vspawn", 3], ["skeleton", 3]]],
@@ -195,7 +195,7 @@ export const CHAPTERS = [
     outro: "Bidderdoo is a dog again, which the family considers an improvement. The flesh golem is in pieces, which the family considers \"a setback.\" As thanks, you are given a spoon that is always slightly warm. You keep it. You're not proud.",
   },
   {
-    id: 3, name: "Bog Trolls of the Evermoors", place: "The edge of the Evermoors", diff: 1.6, spawn: 1.1,
+    id: 3, name: "Bog Trolls of the Evermoors", place: "The edge of the Evermoors", diff: 1.9, spawn: 1.15,
     tint: "rgba(30,50,20,0.25)", ground: "hue-rotate(-25deg) saturate(0.55) brightness(0.62)", deco: ["cattail", "cattail2", "lily", "bush", "dead_tree", "rocks"],
     waves: [[["lizard", 2], ["rat", 2]], [["lizard", 3], ["boar", 1]], [["lizard", 3], ["boar", 2]], [["boar", 3], ["lizard", 2]], [["boar", 3], ["troll", 1]],
             [["lizard", 3], ["troll", 1]], [["boar", 2], ["troll", 2]], [["lizard", 3], ["troll", 2]], [["boar", 3], ["troll", 2]], [["troll", 3], ["lizard", 3]]],
@@ -204,7 +204,7 @@ export const CHAPTERS = [
     outro: "The trolls have fled back into the bog. One of them was still regenerating when you left. It might be the Bog King again by now. Best not to think about it.",
   },
   {
-    id: 4, name: "Night at the Hanging Tree", place: "The Hanging Tree crossroads", diff: 1.9, spawn: 1.15,
+    id: 4, name: "Night at the Hanging Tree", place: "The Hanging Tree crossroads", diff: 2.3, spawn: 1.2,
     tint: "rgba(10,12,50,0.38)", ground: "saturate(0.5) brightness(0.55)", deco: ["dead_tree", "rocks", "bush2", "dead_tree", "rock_big"],
     waves: [[["zombie", 2], ["skeleton", 2]], [["skeleton", 3], ["wolf", 1]], [["wolf", 3], ["skeleton", 2]], [["wolf", 3], ["vspawn", 1]], [["vspawn", 2], ["wolf", 2]],
             [["vspawn", 3], ["skeleton", 2]], [["vspawn", 3], ["wolf", 2]], [["vspawn", 3], ["troll", 1]], [["vspawn", 3], ["wolf", 2], ["troll", 1]], [["vspawn", 4], ["troll", 2]]],
@@ -213,7 +213,7 @@ export const CHAPTERS = [
     outro: "The Vampire Lord crumbles to ash. You scatter it into three different rivers, just to be safe, and burn the tree too, for the attitude.",
   },
   {
-    id: 5, name: "Wyrm's End", place: "The burnt hills north of Longsaddle", diff: 2.2, spawn: 1.2,
+    id: 5, name: "Wyrm's End", place: "The burnt hills north of Longsaddle", diff: 2.7, spawn: 1.25,
     tint: "rgba(120,40,10,0.18)", ground: "sepia(0.85) saturate(0.6) hue-rotate(-15deg) brightness(0.6)", deco: ["rocks", "rock_big", "boulder", "dead_tree", "rocks", "campfire"],
     waves: [[["orc", 2], ["goblin", 2]], [["orc", 3], ["goblin", 1]], [["orc", 3], ["boar", 1]], [["orc", 3], ["lizard", 2]], [["orc", 2], ["troll", 1], ["lizard", 2]],
             [["orc", 3], ["vspawn", 1], ["troll", 1]], [["orc", 3], ["troll", 2]], [["lizard", 3], ["troll", 2], ["orc", 2]], [["orc", 3], ["troll", 3]], [["troll", 3], ["orc", 3], ["vspawn", 2]]],
@@ -227,19 +227,19 @@ export const CHAPTERS = [
 // They sometimes turn up in a level-up recruit offer, never twice in the same party.
 export const LEGENDS = {
   kaew: {
-    name: "Kaew", title: "Orc Barbarian", cls: "barbarian", chance: 0.15, hpMul: 1.7,
+    name: "Kaew", title: "Orc Barbarian", cls: "barbarian", chance: 0.04, hpMul: 1.7,
     look: { build: "male", heritage: "orc", skin: "green", eyes: "red", hair: "hair_mohawk", hairColor: "black", beard: "none", outfit: "brown", cls: "barbarian" },
     power: { name: "I can take it.", icon: "🛡️", cd: 50, desc: "For 60s, every hit on the party lands on Kaew instead." },
-    say: { join: "Point me at it.", power: "I can take it.", idle: ["Is that all?", "Hit ME.", "That tickled.", "I've had worse. Yesterday."], down: "I... could not take it." },
+    say: { join: "Let me at 'em. I can take it.", power: "I can take it.", down: "I... could not take it." },
   },
   karna: {
-    name: "Karna", title: "Owlbear", cls: "owlbear", chance: 0.07, hpMul: 1, critter: "owlbear",
+    name: "Karna", title: "Owlbear", cls: "owlbear", chance: 0.025, hpMul: 1, critter: "owlbear",
     power: { name: "HOO-RAWR!", icon: "🦉", cd: 30, desc: "A terrible roar stuns everything nearby for 2.5s, then Karna pounces." },
-    say: { join: "Rooarhoo hoo!", power: "HOO-RAWR!", idle: ["Rooarhoo hoo!", "Hoo.", "Rooarhoo hoo?", "*chews on a goblin*", "ROOARHOO HOO!", "*fluffs feathers menacingly*"], down: "...rooarhoo." },
+    say: { join: "Rooarhoo hoo!", power: "HOO-RAWR!", down: "...rooarhoo." },
   },
   glabbagool: {
-    name: "Glabbagool", title: "Sentient Gelatinous Cube", cls: "cube", chance: 0.07, hpMul: 1, critter: "cube",
+    name: "Glabbagool", title: "Sentient Gelatinous Cube", cls: "cube", chance: 0.025, hpMul: 1, critter: "cube",
     power: { name: "Glabbagool is friend.", icon: "🟩", cd: 32, desc: "Engulfs up to 10 nearby monsters whole. Bosses are too big. For now." },
-    say: { join: "Glabbagool is friend.", power: "Friends go inside now.", idle: ["Glabbagool is friend.", "Glabbagool hungry.", "Old friend inside still. He quiet now.", "Glabbagool likes you. Not to eat. Mostly."], down: "Glabbagool... is puddle." },
+    say: { join: "Glabbagool is friend.", power: "Friends go inside now.", down: "Glabbagool... is puddle." },
   },
 };

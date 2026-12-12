@@ -1,15 +1,15 @@
 // Hand-drawn (in code) sprites for companions LPC has no art for: an owlbear and a gelatinous cube.
 // Each returns a sheet in the same shape as sprites.js: {canvas 576x256 (9 frames x [up,left,down,right]), scale}.
-// The cube is drawn at 32x32 per frame and doubled; the owlbear is drawn at full 64x64 for detail.
+// Both are drawn at full 64x64 per frame, then given a 1px dark outline like the LPC art.
 const DIRS = ["up", "left", "down", "right"];
 const cache = new Map();
 
-function sheetFrom(drawLow, scale, native = false) {
+function sheetFrom(drawLow, scale, native = false, line) {
   if (native) {
     const c = document.createElement("canvas"); c.width = 576; c.height = 256;
     const x = c.getContext("2d");
     DIRS.forEach((dir, row) => { for (let f = 0; f < 9; f++) { x.save(); x.translate(f * 64, row * 64); x.beginPath(); x.rect(0, 0, 64, 64); x.clip(); drawLow(x, dir, f); x.restore(); } });
-    outline(x, c.width, c.height);
+    outline(x, c.width, c.height, line?.color, line?.snap ?? true);
     return { canvas: c, scale };
   }
   const low = document.createElement("canvas"); low.width = 32 * 9; low.height = 32 * 4;
@@ -23,9 +23,9 @@ function sheetFrom(drawLow, scale, native = false) {
   return { canvas: c, scale };
 }
 // A 1px dark outline around the sprite, like the LPC art has. Soft edges are snapped to solid first.
-function outline(x, w, h, color = [26, 16, 18]) {
+function outline(x, w, h, color = [26, 16, 18], snap = true) {
   const d = x.getImageData(0, 0, w, h), a = d.data, solid = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) { if (a[i * 4 + 3] >= 110) { solid[i] = 1; a[i * 4 + 3] = 255; } else a[i * 4 + 3] = 0; }
+  for (let i = 0; i < w * h; i++) { if (a[i * 4 + 3] >= (snap ? 110 : 40)) { solid[i] = 1; if (snap) a[i * 4 + 3] = 255; } else a[i * 4 + 3] = 0; }
   for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) {
     const i = y * w + X; if (solid[i]) continue;
     const cx = X % 64, cy = y % 64; // never bleed across frame cells
@@ -138,33 +138,55 @@ function owlbear(x, dir, f) {
   }
 }
 
-// ---- Glabbagool: a wobbling translucent green cube with a few undigested souvenirs inside.
+// ---- Glabbagool: a wobbling translucent green cube in 3/4 view (front, top and side faces),
+// with a few undigested souvenirs floating inside. Drawn at full 64px.
+function poly(x, pts, fill, stroke) {
+  x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath();
+  if (fill) { x.fillStyle = fill; x.fill(); }
+  if (stroke) { x.strokeStyle = stroke; x.lineWidth = 1; x.stroke(); }
+}
 function cube(x, dir, f) {
-  const w = f === 0 ? 0 : Math.sin((f / 8) * Math.PI * 2);
-  const W = 26 + Math.round(w), H = 22 - Math.round(w), X = 16 - W / 2, Y = 31 - H;
-  x.fillStyle = "rgba(90,200,110,0.55)"; x.fillRect(X, Y, W, H);
-  x.fillStyle = "rgba(150,240,160,0.6)"; x.fillRect(X, Y, W, 4); // top face
-  x.fillStyle = "rgba(40,120,60,0.8)";
-  x.fillRect(X, Y, W, 1); x.fillRect(X, Y + H - 1, W, 1); x.fillRect(X, Y, 1, H); x.fillRect(X + W - 1, Y, 1, H);
-  // souvenirs: a skull, a sword, some coins. They drift a little.
-  const d = Math.round(w);
-  px(x, "rgba(240,235,215,0.85)", 10 + d, 18, 5, 4); px(x, "rgba(240,235,215,0.85)", 11 + d, 22, 3, 2);
-  px(x, "rgba(30,50,30,0.9)", 11 + d, 19, 1, 1); px(x, "rgba(30,50,30,0.9)", 13 + d, 19, 1, 1);
-  px(x, "rgba(200,210,220,0.85)", 19 - d, 14, 1, 11); px(x, "rgba(140,90,40,0.9)", 18 - d, 22, 3, 1);
-  px(x, "rgba(250,210,60,0.9)", 21, 26 + d, 2, 1); px(x, "rgba(250,210,60,0.9)", 9, 27, 2, 1); px(x, "rgba(250,210,60,0.9)", 15 - d, 25, 2, 1);
-  // a hint of a face, so you know it's friendly
-  if (dir === "down" || dir === "left" || dir === "right") {
-    const fx = dir === "left" ? -4 : dir === "right" ? 4 : 0;
-    px(x, "rgba(20,70,30,0.9)", 13 + fx, Y + 7, 2, 2); px(x, "rgba(20,70,30,0.9)", 18 + fx, Y + 7, 2, 2);
-    px(x, "rgba(20,70,30,0.9)", 14 + fx, Y + 11, 5, 1);
+  const w = f === 0 ? 0 : Math.round(Math.sin((f / 8) * Math.PI * 2) * 1.5);
+  // side face goes on the right when facing right/down, on the left when facing left
+  const flip = dir === "left";
+  if (flip) { x.translate(64, 0); x.scale(-1, 1); }
+  const L = 9 - w, R = 45 + w, B = 61, T = 25 + w, D = 9; // front face box and depth of the top/side faces
+  const back = [L + D, T - D], backR = [R + D, T - D];
+  // back edges first, faintly, so the cube reads as see-through
+  x.save(); x.globalAlpha = 0.5;
+  poly(x, [[L + D, T - D], [L + D, B - D], [R + D, B - D]], null, "#2f7a3e");
+  x.restore();
+  poly(x, [[R, T], backR, [R + D, B - D], [R, B]], "rgba(46,140,70,0.78)");           // side
+  poly(x, [[L, T], back, backR, [R, T]], "rgba(170,240,170,0.82)");                    // top
+  poly(x, [[L, T], [R, T], [R, B], [L, B]], "rgba(86,196,104,0.62)");                  // front
+  // souvenirs inside (drawn over the front face, slightly faded)
+  const d = Math.round(w * 0.7);
+  x.save(); x.globalAlpha = 0.8;
+  ell(x, "#efe8d2", 19 + d, 44, 5, 4.5); x.fillStyle = "#efe8d2"; x.fillRect(16 + d, 47, 6, 3);
+  x.fillStyle = "#2a3a2a"; x.fillRect(17 + d, 43, 2, 2); x.fillRect(21 + d, 43, 2, 2); x.fillRect(18 + d, 49, 1, 1); x.fillRect(20 + d, 49, 1, 1);
+  x.save(); x.translate(35 - d, 46); x.rotate(0.5); x.fillStyle = "#c8d0da"; x.fillRect(-1, -12, 2, 18); x.fillStyle = "#8a5a2a"; x.fillRect(-3, 5, 6, 2); x.fillRect(-1, 7, 2, 4); x.restore();
+  x.fillStyle = "#f2c94a"; x.fillRect(13, 57, 3, 2); x.fillRect(27 + d, 56, 3, 2); x.fillRect(39, 57 - d, 3, 2);
+  x.restore();
+  // a friendly face on the front
+  if (dir !== "up") {
+    const fx = dir === "down" ? 0 : 3;
+    x.fillStyle = "#16481f";
+    x.fillRect(20 + fx, T + 8, 3, 4); x.fillRect(31 + fx, T + 8, 3, 4);
+    x.fillRect(23 + fx, T + 16, 8, 1.5); x.fillRect(22 + fx, T + 15, 1, 1.5); x.fillRect(31 + fx, T + 15, 1, 1.5);
   }
+  // crisp edges: light along the top edges, darker down the corners
+  x.lineWidth = 1.2;
+  x.strokeStyle = "rgba(230,255,230,0.95)";
+  x.beginPath(); x.moveTo(L, T); x.lineTo(R, T); x.lineTo(...backR); x.lineTo(...back); x.closePath(); x.stroke();
+  x.strokeStyle = "rgba(30,100,50,0.95)";
+  x.beginPath(); x.moveTo(R, T); x.lineTo(R, B); x.moveTo(...backR); x.lineTo(R + D, B - D); x.lineTo(R, B); x.stroke();
   // shine
-  px(x, "rgba(255,255,255,0.55)", X + 2, Y + 5, 1, 5);
+  x.fillStyle = "rgba(255,255,255,0.7)"; x.fillRect(L + 3, T + 4, 2, 9); x.fillRect(L + 3, T + 15, 2, 2);
 }
 
-const ART = { owlbear: [owlbear, 1.0, true], cube: [cube, 1.1] };
+const ART = { owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }] };
 export function critterSheet(kind) {
-  if (!cache.has(kind)) { const [fn, scale, native] = ART[kind]; cache.set(kind, Promise.resolve(sheetFrom(fn, scale, native))); }
+  if (!cache.has(kind)) { const [fn, scale, native, line] = ART[kind]; cache.set(kind, Promise.resolve(sheetFrom(fn, scale, native, line))); }
   return cache.get(kind);
 }
 // Matches sprites.portrait(): a small canvas of the critter facing down.

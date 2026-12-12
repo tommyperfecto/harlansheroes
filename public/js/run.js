@@ -107,7 +107,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   const memberHp = (m) => CLASS_KIT[m.cls].hp * (m.legend ? LEGENDS[m.legend].hpMul : 1) * (1 + heroBonus(m.level).hp);
   // A legend's power replaces its class power.
   const pw = (m) => (m.legend ? LEGENDS[m.legend].power : POWERS[m.cls]);
-  function say(m, text, t = 2.6) { m.say = { text, t }; m.sayNext = S.t + rnd(22, 40); }
+  function say(m, text, t = 2.6) { m.say = { text, t }; }
   function recomputeHp() {
     M = mods();
     for (const m of S.members) {
@@ -149,7 +149,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     const m = {
       uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: CLASS_KIT[cls].atk,
       alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (S.members.length ? up.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: Lg && Lg.critter ? await critterSheet(Lg.critter) : await buildSheet(look),
-      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: (Lg ? Lg.power : POWERS[cls]).cd * 0.5, sayNext: 0, guardUntil: 0, rageUntil: 0,
+      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: (Lg ? Lg.power : POWERS[cls]).cd * 0.5, guardUntil: 0, rageUntil: 0,
     };
     const lead = S.members.length ? leader() : null;
     if (lead) { m.x = lead.x; m.y = lead.y; }
@@ -494,7 +494,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       const names = new Set(S.members.map((m) => m.name.trim().toLowerCase()));
       for (const [key, Lg] of Object.entries(LEGENDS)) {
         if (names.has(Lg.name.toLowerCase()) || Math.random() >= Lg.chance) continue;
-        opts.push({ kind: "recruit", legend: key, cls: Lg.cls, w: w * 3, icon: "⭐", title: `${Lg.name} the ${Lg.title} joins!`, desc: `${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}` });
+        opts.push({ kind: "recruit", legend: key, cls: Lg.cls, w, icon: "⭐", title: `${Lg.name} the ${Lg.title} joins!`, desc: `${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}` });
       }
       const cls = pick(Object.keys(CLASSES).filter((c) => !S.members.some((m) => m.cls === c)));
       opts.push({ kind: "recruit", cls, w: h ? (solo ? 500 : 1.5) : w, icon: "🧭", title: `A wandering ${clsName(cls).toLowerCase()} joins!`, desc: `${CLASS_KIT[cls].blurb} (just for this run)` });
@@ -632,7 +632,6 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         if (dd > 0.5) { const step = Math.min(dd, Math.max(M.speed * 1.5 * dt, dd * 0.2)); m.x += (dx / dd) * step; m.y += (dy / dd) * step; if (dd > 3) { m.fx = dx / dd; m.fy = dy / dd; } else { m.fx = lead.fx; m.fy = lead.fy; } m.moving = dd > 2; } else { m.moving = false; m.fx = lead.fx; m.fy = lead.fy; }
       } else m.moving = moving;
       m.hurt = Math.max(0, m.hurt - dt);
-      if (m.legend && !m.say && S.t > m.sayNext && m.sayNext) say(m, pick(LEGENDS[m.legend].say.idle));
       m.hp = Math.min(m.maxHp, m.hp + M.regen * dt);
       m.dir = Math.abs(m.fx) > Math.abs(m.fy) ? (m.fx > 0 ? "right" : "left") : (m.fy > 0 ? "down" : "up");
       m.frame = m.moving ? (m.frame + dt * 10) % 8 : 0;
