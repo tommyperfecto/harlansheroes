@@ -679,7 +679,6 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
   }
   function update(dt) {
-    tickLive(dt);
     S.t += dt; if (STORY) S.st += dt;
     if (!STORY) { const seg = Math.floor(S.t / SEG); if (seg > S.seg) enterSegment(seg); }
     const lead = leader();
@@ -710,7 +709,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         const n = b.n || 24; if (b.escort) for (let i = 0; i < n; i++) spawn(b.escort, { angle: (i / n) * Math.PI * 2 });
       }
       const ev = ST.events?.[S.eventIdx];
-      if (ev && local() >= ev.at) { S.eventIdx++; playLive(ev.steps); }
+      if (ev && local() >= ev.at) { S.eventIdx++; play(ev.steps); return; }
     }
 
     // enemies
@@ -1303,45 +1302,16 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   }
   async function play(steps) {
     S.cutting++; root.classList.add("cutting"); catcher.classList.remove("hidden"); skipBtn.classList.remove("hidden"); keys.clear(); joy.on = false;
-    try { for (const st of steps) { if (S.over) break; await step(st); } }
+    try { let prev = null; for (const st of steps) { if (S.over) break; await step(st, prev); prev = st; } }
     finally {
       if (--S.cutting <= 0) { S.cutting = 0; CUT.skip = false; root.classList.remove("cutting"); catcher.classList.add("hidden"); skipBtn.classList.add("hidden"); last = performance.now(); }
     }
-  }
-  // Mid-fight scenes don't stop the battle: lines pop up as speech bubbles over whoever is
-  // talking and move on by themselves. (Intros and endings, with no fighting, use the dialogue box.)
-  const LIVE = [];
-  const liveWait = (t) => new Promise((res) => LIVE.push({ t, res }));
-  async function playLive(steps) {
-    if (steps.some((st) => st.stage || st.title || st.walk)) return play(steps);
-    pushBack();
-    for (const st of steps) {
-      if (S.over) break;
-      if (st.say) await sayLive(st.say[0], st.say[1]);
-      else if (st.wait) await liveWait(st.wait);
-      else if (st.npcWalk) {
-        const a = S.actors.find((q) => q.key === st.npcWalk[0]); if (!a) continue;
-        await new Promise((res) => { a.to = { x: a.x + st.npcWalk[1], y: a.y + st.npcWalk[2], res }; });
-      }
-      else await step(st);
-    }
-  }
-  function sayLive(who, text) {
-    const l = leader(), sp = who === "hero" ? l : who ? (S.members.find((m) => m.npc === who) || S.actors.find((a) => a.key === who)) : null;
-    const txt = title(text, { hero: l.name }), t = clamp(1.6 + txt.length * 0.055, 2.6, 7.5);
-    if (sp) sp.say = { text: txt, t, max: t }; else S.banner = { text: txt, t };
-    return liveWait(t + 0.25);
-  }
-  function tickLive(dt) {
-    for (let i = LIVE.length - 1; i >= 0; i--) if ((LIVE[i].t -= dt) <= 0 || S.over) { const r = LIVE[i].res; LIVE.splice(i, 1); r(); }
-    for (const a of S.actors) if (a.say && (a.say.t -= dt) <= 0) a.say = null;
-    moveActors(dt);
   }
   function pushBack() { const l = leader(); for (const e of S.enemies) { const dx = e.x - l.x, dy = e.y - l.y, d = Math.hypot(dx, dy) || 1; if (d < 320 && !e.boss) { e.kx += (dx / d) * 700; e.ky += (dy / d) * 700; } } }
   const wait = (t) => new Promise((res) => { if (CUT.skip) return res(); CUT.wait = { t, res }; });
   const fadeTo = (v) => new Promise((res) => { CUT.fadeTo = v; if (CUT.skip) { CUT.fade = v; return res(); } CUT.fadeRes = res; });
   const walkTo = (x, y) => new Promise((res) => { if (CUT.skip) { teleport(x, y); return res(); } CUT.walk = { x, y, res }; });
-  async function step(st) {
+  async function step(st, prev) {
     if (st.stage) { await fadeTo(1); setStage(st.stage, st.at); await fadeTo(0); }
     else if (st.title) {
       titleEl.innerHTML = `<small>${esc(fill(st.title[0]))}</small><b>${esc(title(st.title[1]))}</b>`; titleEl.classList.remove("hidden");
@@ -1349,7 +1319,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
     else if (st.say) await sayCut(st.say[0], st.say[1]);
     else if (st.walk) await walkTo(st.walk[0], st.walk[1]);
-    else if (st.npc) await placeNpc(st);
+    else if (st.npc) await placeNpc(st, prev);
     else if (st.npcWalk) {
       const a = S.actors.find((q) => q.key === st.npcWalk[0]); if (!a) return;
       const to = { x: a.x + st.npcWalk[1], y: a.y + st.npcWalk[2] };
@@ -1362,12 +1332,20 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     else if (st.push) pushBack();
     else if (st.buff === "inspire") S.inspireUntil = S.t + (st.t || 20);
   }
-  async function placeNpc(st) {
+  async function placeNpc(st, prev) {
     const c = castOf(st.npc); if (!c) return;
     const l = leader(), [x, y] = st.near ? [l.x + st.near[0], l.y + st.near[1]] : st.at || [0, 0];
     const sheet = await buildSheet(cleanLook(c.look));
     S.actors = S.actors.filter((a) => a.key !== st.npc);
-    S.actors.push({ key: st.npc, name: fill(c.name), sheet, x, y, dir: st.dir || "down", frame: 0, moving: false });
+    // Someone the party finds walks in from off screen. Anyone already there when a scene
+    // opens (the step right after a stage change) is simply standing in place. `enter` overrides.
+    const walkIn = st.enter ?? !prev?.stage;
+    if (!walkIn || CUT.skip) { S.actors.push({ key: st.npc, name: fill(c.name), sheet, x, y, dir: st.dir || "down", frame: 0, moving: false }); return; }
+    const fromRight = st.from ? st.from === "right" : st.dir === "left", sx = l.x + (fromRight ? 1 : -1) * (W / 2 / zoom + 30);
+    const a = { key: st.npc, name: fill(c.name), sheet, x: sx, y, dir: fromRight ? "left" : "right", frame: 0, moving: true };
+    S.actors.push(a);
+    await new Promise((res) => { a.to = { x, y, res, speed: 120 }; });
+    a.dir = st.dir || "down";
   }
   async function joinNpc(key) {
     const c = castOf(key), a = S.actors.find((q) => q.key === key);
@@ -1437,7 +1415,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   function moveActors(dt) {
     for (const a of S.actors) {
       if (!a.to) continue;
-      const dx = a.to.x - a.x, dy = a.to.y - a.y, d = Math.hypot(dx, dy), st = Math.min(d, 70 * dt);
+      const dx = a.to.x - a.x, dy = a.to.y - a.y, d = Math.hypot(dx, dy), st = Math.min(d, (a.to.speed || 70) * dt);
       a.x += (dx / (d || 1)) * st; a.y += (dy / (d || 1)) * st; a.moving = true; a.frame = (a.frame + dt * 10) % 8;
       a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
       if (d < 2) { a.moving = false; a.frame = 0; const r = a.to.res; a.to = null; r(); }

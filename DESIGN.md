@@ -63,7 +63,8 @@ To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its 
 ## Battlefield
 - Trees, rocks, carts, buildings and other solid scenery block heroes and regular monsters (`SOLID` and `shapesOf` in run.js). Footprints are flat ellipses at the base. Bosses smash through; heroes far behind the party slip through to catch up. Bushes, flowers, small rocks and ore stay walkable.
 - Solid scenery is y-sorted with the sprites and turns see-through when one of your heroes is behind it.
-- Mid-fight story events don't pause the battle: lines pop up as speech bubbles over the speaker and advance by themselves (`playLive`). If the speaker is off screen, the bubble waits at the screen edge with their name. Intros and endings still use the dialogue box.
+- Story conversations always use the dialogue box (mid-fight events pause the battle while they play). Speech bubbles are only for battle cries and quips. Bubbles from a speaker off screen wait at the screen edge with their name.
+- NPCs the party finds walk in from off screen (from the side they face). An NPC placed right after a stage change is already standing there when the scene opens; `enter: true/false` and `from: "left"/"right"` on the step override this.
 
 ## Art
 - Hero outfit color always shows: each class puts it on its shirt or robe plus the layers in `dye` (`CLASSES` in looks.js). Choosing a class suggests its usual color. Pre-colored LPC sheets recolor either from their known ramp or with `"auto"` (their few flat shades mapped by brightness), set in `RECOLOR` in tools/build-sprites.mjs.

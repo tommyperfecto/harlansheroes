@@ -11,7 +11,8 @@
 //   { title: ["small", "big"] }        a title card
 //   { say: [who, "text"] }             dialogue; who = "hero", null (narrator) or a cast key
 //   { walk: [x, y] }                   the party walks there (scene coordinates)
-//   { npc: "key", at: [x, y] | near: [dx, dy], dir }   put a cast member in the scene
+//   { npc: "key", at: [x, y] | near: [dx, dy], dir }   put a cast member in the scene; they walk in
+//                                      from off screen unless it's the scene's opening (enter / from override)
 //   { npcWalk: ["key", dx, dy] }       a cast member walks that far from where they stand
 //   { remove: "key" }                  a cast member leaves
 //   { join: "key", cls }               a cast member joins the party for the rest of the run
