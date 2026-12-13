@@ -6,7 +6,7 @@ import { campaignOf, chapterOfCampaign, chapterMonsters, fill, title } from "./c
 import { HERITAGES, HAIR, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, cleanLook } from "./looks.js";
 import {
   CLASS_KIT, CLASS_NAMES, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
-  MAX_PARTY, POWERS, spawnRate, hpScale, hpScaleOpen, maxMonsters, xpForLevel, heroBonus,
+  MAX_PARTY, POWERS, spawnRate, hpScale, hpScaleOpen, maxMonsters, xpForLevel, heroBonus, veteranScale,
 } from "./content.js";
 
 const SPACING = 24;
@@ -254,12 +254,12 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   function spawn(id, opts = {}) {
     const def = MONSTERS[id], lead = leader();
     const a = opts.angle ?? rnd(Math.PI * 2), R = opts.radius ?? viewR() + 30;
-    // Veteran parties face tougher regular monsters (+3% per average hero level), so a leveled party can't just stand still.
-    const vet = def.boss ? 1 : 1 + 0.03 * (S.members.reduce((a, m) => a + m.level, 0) / S.members.length - 1);
+    // Veteran parties face tougher regular monsters (see veteranScale), so a leveled party can't just stand still.
+    const V = def.boss ? { hp: 1, dmg: 1 } : veteranScale(S.members.map((m) => m.level)), vet = V.hp;
     const hpM = (def.boss ? (STORY ? 1 + S.members.length * 0.2 : (1.5 + S.members.length * 0.25) * (1 + 0.5 * loop())) : (STORY ? hpScale(mt()) : hpScaleOpen(S.t)) * (opts.elite ? 9 : 1)) * diff() * vet;
     const e = {
       id, def, x: lead.x + Math.cos(a) * R, y: lead.y + Math.sin(a) * R, hp: def.hp * hpM, maxHp: def.hp * hpM,
-      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + mt() / 420) * (opts.elite ? 1.5 : 1) * (0.5 + diff() / 2), breathT: 4, castT: 2.5,
+      speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + mt() / 420) * (opts.elite ? 1.5 : 1) * (0.5 + diff() / 2) * V.dmg, breathT: 4, castT: 2.5,
       r: 11 * def.scale * (opts.elite ? 1.3 : 1), sheet: monsterSheets[id], zoom: opts.elite ? 1.3 : 1, elite: !!opts.elite, boss: !!def.boss,
       kx: 0, ky: 0, slow: 0, stun: 0, flash: 0, frame: rnd(8), dir: "down", hitAt: new Map(), touch: 0,
     };
@@ -631,6 +631,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     if (ix || iy) {
       const spd = M.speed * (S.dashUntil > S.t ? 2 : 1);
       lead.x += ix * spd * dt; lead.y += iy * spd * dt;
+      if (combat) collide(lead, 8);
       const d = Math.hypot(ix, iy); lead.fx = ix / d; lead.fy = iy / d;
       const last = S.trail[0];
       if (!last || Math.hypot(last.x - lead.x, last.y - lead.y) > 3) S.trail.unshift({ x: lead.x, y: lead.y });
@@ -653,7 +654,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
           for (const p of S.trail) { const seg = Math.hypot(p.x - px, p.y - py); if (acc + seg >= want) { const k = (want - acc) / (seg || 1); tx = px + (p.x - px) * k; ty = py + (p.y - py) * k; break; } acc += seg; px = p.x; py = p.y; tx = px; ty = py; }
         }
         const dx = tx - m.x, dy = ty - m.y, dd = Math.hypot(dx, dy);
-        if (dd > 0.5) { const step = Math.min(dd, Math.max(M.speed * 1.5 * dt, dd * 0.2)); m.x += (dx / dd) * step; m.y += (dy / dd) * step; if (dd > 3) { m.fx = dx / dd; m.fy = dy / dd; } else { m.fx = lead.fx; m.fy = lead.fy; } m.moving = dd > 2; } else { m.moving = false; m.fx = lead.fx; m.fy = lead.fy; }
+        if (dd > 0.5) { const step = Math.min(dd, Math.max(M.speed * 1.5 * dt, dd * 0.2)); m.x += (dx / dd) * step; m.y += (dy / dd) * step; if (combat && dd < 90) collide(m, 7); /* far-behind heroes slip through to catch up */ if (dd > 3) { m.fx = dx / dd; m.fy = dy / dd; } else { m.fx = lead.fx; m.fy = lead.fy; } m.moving = dd > 2; } else { m.moving = false; m.fx = lead.fx; m.fy = lead.fy; }
       } else m.moving = moving;
       m.hurt = Math.max(0, m.hurt - dt);
       m.hp = Math.min(m.maxHp, m.hp + M.regen * dt);
@@ -678,6 +679,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
   }
   function update(dt) {
+    tickLive(dt);
     S.t += dt; if (STORY) S.st += dt;
     if (!STORY) { const seg = Math.floor(S.t / SEG); if (seg > S.seg) enterSegment(seg); }
     const lead = leader();
@@ -708,7 +710,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         const n = b.n || 24; if (b.escort) for (let i = 0; i < n; i++) spawn(b.escort, { angle: (i / n) * Math.PI * 2 });
       }
       const ev = ST.events?.[S.eventIdx];
-      if (ev && local() >= ev.at) { S.eventIdx++; play(ev.steps); return; }
+      if (ev && local() >= ev.at) { S.eventIdx++; playLive(ev.steps); }
     }
 
     // enemies
@@ -746,6 +748,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       near(e.x, e.y, e.r, (o) => { if (o === e || n > 5) return; const ox = e.x - o.x, oy = e.y - o.y, od = Math.hypot(ox, oy) || 0.1; const push = (e.r + o.r - od) / (e.r + o.r); if (push > 0) { sx += (ox / od) * push; sy += (oy / od) * push; n++; } });
       vx += sx * 60; vy += sy * 60;
       e.x += (vx + e.kx) * dt; e.y += (vy + e.ky) * dt;
+      // trees and rocks block regular foes (they slide around them); big bosses smash through
+      if (!e.boss && collide(e, Math.min(12, e.r * 0.7))) { e.kx *= 0.5; e.ky *= 0.5; }
       e.kx *= Math.pow(0.002, dt); e.ky *= Math.pow(0.002, dt);
       e.slow -= dt; e.flash -= dt; e.touch -= dt;
       e.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
@@ -902,6 +906,75 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     return ctx.createPattern(c, "repeat");
   }
   const makeGround = () => makeFloor(ST.floor || "grass", ST.ground);
+  // ---------- scenery you can't walk through ----------
+  // Footprint radius (world px at scale 1) of each solid kind; the footprint is an ellipse
+  // squashed to 60% tall, like the ground under a 3/4-view sprite. Bushes, flowers, small
+  // rocks, tracks and the like stay walkable.
+  const SOLID = {
+    pine1: 10, pine2: 10, pine3: 10, pine4: 9, pine_big: 15, pine_small: 7, pine_tiny: 5, oak_trunk: 10, dead_tree: 9,
+    woodpile: 16, sacks: 14, log: 9, outhouse: 14, well: 20, cart: 24, fountain: 24, hay: 13, hay_stack: 30, barrel: 9,
+    wheelbarrow: 16, target: 8, stall: 30, stocks: 28, tent: 38, tent_big: 52, wagon: 36, sign_post: 5, anvil: 12,
+    crate: 20, cave: 18, cliff: 26, boulder: 15, rock_big: 11, spikes: 9, lamp: 4,
+    minecart: 18, torch: 4, crystal: 9,
+  };
+  const DECO_CELL = 96, decoCache = new Map(); let decoFor = null;
+  // What decoration (if any) sits in a 96px world cell. Drawing and collision both use this.
+  function decoAt(gx, gy) {
+    if (decoFor !== ST) { decoCache.clear(); decoFor = ST; }
+    const key = gx * 100003 + gy;
+    if (decoCache.has(key)) return decoCache.get(key);
+    let out = null;
+    const DECO = ST.deco || ["bush"], dens = ST.decoDensity ?? 0.45, road = ST.road;
+    if (hashf(gx, gy, 3) <= dens) {
+      const px = gx * DECO_CELL + hashf(gx, gy, 9) * DECO_CELL, py = gy * DECO_CELL + hashf(gx, gy, 11) * DECO_CELL;
+      // keep the road, the scene's props and the spot where a scene starts clear
+      const clear = (road && Math.abs(py - road.y) < road.w / 2 + 24) || (S.props.length && (px * px + py * py < 260 * 260 || S.props.some((p) => (p[1] - px) ** 2 + (p[2] - py) ** 2 < 120 * 120)));
+      if (!clear) { const [k, o] = DECO[Math.floor(hashf(gx, gy, 5) * DECO.length)].split(":"); out = { k, o, x: px, y: py }; }
+    }
+    decoCache.set(key, out);
+    return out;
+  }
+  // The solid shapes of one scenery item: circles {x, y, r} and boxes {x0, y0, x1, y1}.
+  function shapesOf(kind, x, y, opt) {
+    const sc = typeof opt === "number" ? opt : 1;
+    if (kind === "house") { const b = opt || {}; return [{ x0: x, x1: x + (b.w || 4) * 32, y0: y + (b.wallH || 3) * 32 - 30, y1: y + (b.wallH || 3) * 32 }]; }
+    if (kind === "house_ruin") return [{ x0: x - 60, x1: x + 60, y0: y - 14, y1: y }];
+    if (kind === "beam") return [{ x: x - 24, y, r: 5 }, { x: x + 24, y, r: 5 }];
+    if (kind === "mineentrance") return [-72, -40, 40, 72].map((dx) => ({ x: x + dx, y: y - 4, r: 18 })).concat([{ x0: x - 40, x1: x + 40, y0: y - 16, y1: y }]);
+    const r = SOLID[kind];
+    return r ? [{ x, y, r: r * sc }] : [];
+  }
+  let propShapes = [], propShapesFor = null;
+  function solidsNear(x, y, out) {
+    out.length = 0;
+    if (propShapesFor !== S.props) { propShapesFor = S.props; propShapes = S.props.flatMap((p) => shapesOf(p[0], p[1], p[2], p[3])); }
+    for (const q of propShapes) out.push(q);
+    const gx = Math.floor(x / DECO_CELL), gy = Math.floor(y / DECO_CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const d = decoAt(gx + i, gy + j); if (d && (SOLID[d.k] || d.k === "beam")) for (const q of shapesOf(d.k, d.x, d.y, d.o)) out.push(q); }
+    return out;
+  }
+  const solidBuf = [];
+  // Push a walker of radius r out of anything solid. Returns true if it bumped something.
+  function collide(o, r) {
+    let hit = false;
+    for (const q of solidsNear(o.x, o.y, solidBuf)) {
+      if (q.r !== undefined) {
+        const R = q.r + r, dx = o.x - q.x, dy = (o.y - q.y) / 0.6;
+        if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
+        const d = Math.hypot(dx, dy);
+        if (d >= R) continue;
+        const ux = d ? dx / d : 0, uy = d ? dy / d : 1;
+        o.x = q.x + ux * R; o.y = q.y + uy * R * 0.6; hit = true;
+      } else {
+        const x0 = q.x0 - r, x1 = q.x1 + r, y0 = q.y0 - r * 0.6, y1 = q.y1 + r * 0.6;
+        if (o.x <= x0 || o.x >= x1 || o.y <= y0 || o.y >= y1) continue;
+        const l = o.x - x0, rr = x1 - o.x, t = o.y - y0, b = y1 - o.y, m = Math.min(l, rr, t, b);
+        if (m === l) o.x = x0; else if (m === rr) o.x = x1; else if (m === t) o.y = y0; else o.y = y1;
+        hit = true;
+      }
+    }
+    return hit;
+  }
   // Scene props: anything in PROPS, a building, or one of a few small things drawn here.
   function drawScenery(kind, x, y, opt) {
     if (kind === "house") { ctx.save(); ctx.translate(Math.round(x), Math.round(y)); drawBuilding(ctx, { x: 0, y: 0, ...opt }); ctx.restore(); return; }
@@ -977,6 +1050,13 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   const UPRIGHT = new Set(["house", "house_ruin", "beam", "minecart", "torch", "crystal", "mineentrance"]);
   // Props and buildings stand in the world; things north of their base pass behind them.
   const lights = [];
+  // break a line of speech into bubble-width rows (uses the current font)
+  function wrapText(text, maxW) {
+    const out = []; let cur = "";
+    for (const w of text.split(" ")) { const t = cur ? cur + " " + w : w; if (cur && ctx.measureText(t).width > maxW) { out.push(cur); cur = w; } else cur = t; }
+    if (cur) out.push(cur);
+    return out;
+  }
   const sceneryBase = (p) => (p[0] === "house" ? p[2] + (p[3].wallH || 3) * 32 : p[2]);
   function draw() {
     const lead = leader();
@@ -998,15 +1078,11 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.fillRect(camX - vw - 2, y0, vw * 2 + 4, 3); ctx.fillRect(camX - vw - 2, y0 + road.w - 3, vw * 2 + 4, 3);
     }
     lights.length = 0;
-    const D = 96, DECO = ST.deco || ["bush"], dens = ST.decoDensity ?? 0.45;
+    // flat deco (bushes, small rocks, ore...) under everyone; solid deco stands up with the sprites
+    const D = DECO_CELL, decoUp = [];
     for (let gx = Math.floor((camX - vw) / D) - 1; gx <= Math.floor((camX + vw) / D) + 1; gx++) for (let gy = Math.floor((camY - vh) / D) - 1; gy <= Math.floor((camY + vh) / D) + 2; gy++) {
-      const h = hashf(gx, gy, 3); if (h > dens) continue;
-      const px = gx * D + hashf(gx, gy, 9) * D, py = gy * D + hashf(gx, gy, 11) * D;
-      // keep the road, the scene's props and the spot where a scene starts clear
-      if (road && Math.abs(py - road.y) < road.w / 2 + 24) continue;
-      if (S.props.length && (px * px + py * py < 260 * 260 || S.props.some((p) => (p[1] - px) ** 2 + (p[2] - py) ** 2 < 120 * 120))) continue;
-      const dk = DECO[Math.floor(hashf(gx, gy, 5) * DECO.length)], [kd, ko] = dk.split(":");
-      drawScenery(kd, px, py, ko);
+      const d = decoAt(gx, gy); if (!d) continue;
+      if (SOLID[d.k] || d.k === "beam") decoUp.push({ scenery: [d.k, d.x, d.y, d.o], y: d.y }); else drawScenery(d.k, d.x, d.y, d.o);
     }
     // flat scenery (tracks, map cases, streams, rails, lava) under everyone's feet
     for (const p of S.props) if (!PROPS[p[0]] && !UPRIGHT.has(p[0])) drawScenery(p[0], p[1], p[2], p[3]);
@@ -1026,11 +1102,20 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
     // sprites, y-sorted
     const upright = S.props.filter((p) => PROPS[p[0]] || UPRIGHT.has(p[0])).map((p) => ({ scenery: p, y: sceneryBase(p) }));
-    const list = [...S.enemies, ...S.members, ...S.actors, ...upright].sort((a, b) => a.y - b.y);
+    const list = [...S.enemies, ...S.members, ...S.actors, ...upright, ...decoUp].sort((a, b) => a.y - b.y);
     for (const o of list) {
-      if (o.scenery) { drawScenery(o.scenery[0], o.scenery[1], o.scenery[2], o.scenery[3]); continue; }
+      if (o.scenery) {
+        // see-through when one of your heroes is behind it
+        const sx = o.scenery[1], sy = o.y, tall = o.scenery[0] === "house" ? 140 : 110;
+        const wide = o.scenery[0] === "house" ? ((o.scenery[3]?.w || 4) * 16) : 30, cx0 = o.scenery[0] === "house" ? sx + wide : sx;
+        const behind = S.members.some((m) => !m.down && m.y < sy && m.y > sy - tall && Math.abs(m.x - cx0) < wide + 10);
+        if (behind) ctx.globalAlpha = 0.5;
+        drawScenery(o.scenery[0], o.scenery[1], o.scenery[2], o.scenery[3]);
+        ctx.globalAlpha = 1; continue;
+      }
       const isE = !!o.def, sc = (o.sheet.scale || 1) * (o.zoom || 1);
-      ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(o.x, o.y, 11 * sc, 4 * sc, 0, 0, 7); ctx.fill();
+      const fw = o.sheet.foot ? o.sheet.foot / 2 + 2 : 11; // big beasts cast wide shadows
+      ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(o.x, o.y, fw * sc, Math.max(4, fw * 0.3) * sc, 0, 0, 7); ctx.fill();
       if (isE && (o.elite || o.boss)) { ctx.strokeStyle = o.boss ? "#e5484d" : "#f5c542"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(o.x, o.y, 14 * sc, 5 * sc, 0, 0, 7); ctx.stroke(); }
       const sheet = !S.cutting && ((isE && o.flash > 0) || (!isE && o.hurt > 0.1)) ? flashOf(o.sheet) : o.sheet;
       if (!isE && o.down) ctx.globalAlpha = 0.4;
@@ -1097,23 +1182,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     ctx.font = "bold 11px system-ui, sans-serif"; ctx.textAlign = "center";
     for (const n of S.nums) { ctx.globalAlpha = Math.min(1, n.t * 2.5); ctx.fillStyle = "#000"; ctx.fillText(n.v, n.x + 1, n.y + 1); ctx.fillStyle = n.big ? "#ffd84a" : "#fff"; ctx.fillText(n.v, n.x, n.y); }
     ctx.globalAlpha = 1;
-    // speech bubbles, drawn last so they sit above everything
-    ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "center";
-    const placed = [];
-    for (const m of S.members) {
-      if (!m.say) continue;
-      const sc = m.sheet.scale || 1, bx = m.x, tw = Math.min(170, ctx.measureText(m.say.text).width) + 12;
-      let by = m.y - 62 * sc - 10;
-      // stack bubbles that would overlap
-      for (let k = 0; k < 6 && placed.some((q) => Math.abs(q.x - bx) < (q.w + tw) / 2 && Math.abs(q.y - by) < 22); k++) by -= 22;
-      placed.push({ x: bx, y: by, w: tw });
-      ctx.globalAlpha = Math.min(1, m.say.t * 3);
-      ctx.fillStyle = "#fffdf4"; ctx.strokeStyle = "#2a1a0a"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(bx - tw / 2, by - 15, tw, 18, 6); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(bx - 4, by + 3); ctx.lineTo(bx, by + 9); ctx.lineTo(bx + 4, by + 3); ctx.fill();
-      ctx.fillStyle = "#2a1a0a"; ctx.fillText(m.say.text, bx, by - 2, 170); ctx.globalAlpha = 1;
-    }
-    ctx.restore();
+    // place tint, cave darkness and glowing lights go under the speech bubbles
+    ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (ST.tint) { ctx.fillStyle = ST.tint; ctx.fillRect(0, 0, W, H); }
     // caves and cellars: torchlight around the party, dark at the edges
     if (ST.dark) {
@@ -1133,6 +1203,33 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       }
       ctx.restore();
     }
+    ctx.restore();
+    // speech bubbles, drawn last so they sit above everything
+    ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "center";
+    const placed = [];
+    for (const m of [...S.members, ...S.actors]) {
+      if (!m.say || m.down) continue;
+      const sc = m.sheet.scale || 1, ox = m.x, oy = m.y - 62 * sc - 8;
+      // a speaker off screen still gets heard: the bubble waits at the screen edge, with their name
+      const off = ox < camX - vw + 20 || ox > camX + vw - 20 || oy < camY - vh + 40 || m.y > camY + vh;
+      const lines = off ? (m.say.offLines || (m.say.offLines = wrapText(`${m.name}: ${m.say.text}`, 150))) : (m.say.lines || (m.say.lines = wrapText(m.say.text, 150))), lh = 12;
+      const tw = Math.max(...lines.map((t) => ctx.measureText(t).width)) + 14, th = lines.length * lh + 7;
+      const bx = clamp(ox, camX - vw + tw / 2 + 6, camX + vw - tw / 2 - 6);
+      let by = clamp(oy, camY - vh + th + 46, camY + vh - 70); // the bubble's bottom edge
+      // stack bubbles that would overlap
+      for (let k = 0; k < 6 && placed.some((q) => Math.abs(q.x - bx) < (q.w + tw) / 2 && by > q.y - q.h - 4 && by - th < q.y + 4); k++) by -= 16;
+      placed.push({ x: bx, y: by, w: tw, h: th });
+      ctx.globalAlpha = Math.min(1, m.say.t * 3, m.say.max ? (m.say.max - m.say.t) * 6 + 0.2 : 1);
+      ctx.fillStyle = "#fffdf4"; ctx.strokeStyle = "#2a1a0a"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(bx - tw / 2, by - th, tw, th, 7); ctx.fill(); ctx.stroke();
+      if (!off) {
+        ctx.beginPath(); ctx.moveTo(bx - 5, by); ctx.lineTo(bx, by + 7); ctx.lineTo(bx + 5, by); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx - 5, by); ctx.lineTo(bx, by + 7); ctx.lineTo(bx + 5, by); ctx.stroke();
+        ctx.fillStyle = "#fffdf4"; ctx.fillRect(bx - 4, by - 2, 8, 2.5);
+      }
+      ctx.fillStyle = "#2a1a0a"; lines.forEach((t, k) => ctx.fillText(t, bx, by - th + 12 + k * lh)); ctx.globalAlpha = 1;
+    }
+    ctx.restore();
     // hurt vignette
     if (S.hurt > 0) { ctx.fillStyle = `rgba(200,0,0,${S.hurt * 0.6})`; ctx.fillRect(0, 0, W, 6); ctx.fillRect(0, H - 6, W, 6); ctx.fillRect(0, 0, 6, H); ctx.fillRect(W - 6, 0, 6, H); }
     // joystick
@@ -1211,6 +1308,36 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       if (--S.cutting <= 0) { S.cutting = 0; CUT.skip = false; root.classList.remove("cutting"); catcher.classList.add("hidden"); skipBtn.classList.add("hidden"); last = performance.now(); }
     }
   }
+  // Mid-fight scenes don't stop the battle: lines pop up as speech bubbles over whoever is
+  // talking and move on by themselves. (Intros and endings, with no fighting, use the dialogue box.)
+  const LIVE = [];
+  const liveWait = (t) => new Promise((res) => LIVE.push({ t, res }));
+  async function playLive(steps) {
+    if (steps.some((st) => st.stage || st.title || st.walk)) return play(steps);
+    pushBack();
+    for (const st of steps) {
+      if (S.over) break;
+      if (st.say) await sayLive(st.say[0], st.say[1]);
+      else if (st.wait) await liveWait(st.wait);
+      else if (st.npcWalk) {
+        const a = S.actors.find((q) => q.key === st.npcWalk[0]); if (!a) continue;
+        await new Promise((res) => { a.to = { x: a.x + st.npcWalk[1], y: a.y + st.npcWalk[2], res }; });
+      }
+      else await step(st);
+    }
+  }
+  function sayLive(who, text) {
+    const l = leader(), sp = who === "hero" ? l : who ? (S.members.find((m) => m.npc === who) || S.actors.find((a) => a.key === who)) : null;
+    const txt = title(text, { hero: l.name }), t = clamp(1.6 + txt.length * 0.055, 2.6, 7.5);
+    if (sp) sp.say = { text: txt, t, max: t }; else S.banner = { text: txt, t };
+    return liveWait(t + 0.25);
+  }
+  function tickLive(dt) {
+    for (let i = LIVE.length - 1; i >= 0; i--) if ((LIVE[i].t -= dt) <= 0 || S.over) { const r = LIVE[i].res; LIVE.splice(i, 1); r(); }
+    for (const a of S.actors) if (a.say && (a.say.t -= dt) <= 0) a.say = null;
+    moveActors(dt);
+  }
+  function pushBack() { const l = leader(); for (const e of S.enemies) { const dx = e.x - l.x, dy = e.y - l.y, d = Math.hypot(dx, dy) || 1; if (d < 320 && !e.boss) { e.kx += (dx / d) * 700; e.ky += (dy / d) * 700; } } }
   const wait = (t) => new Promise((res) => { if (CUT.skip) return res(); CUT.wait = { t, res }; });
   const fadeTo = (v) => new Promise((res) => { CUT.fadeTo = v; if (CUT.skip) { CUT.fade = v; return res(); } CUT.fadeRes = res; });
   const walkTo = (x, y) => new Promise((res) => { if (CUT.skip) { teleport(x, y); return res(); } CUT.walk = { x, y, res }; });
@@ -1220,7 +1347,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       titleEl.innerHTML = `<small>${esc(fill(st.title[0]))}</small><b>${esc(title(st.title[1]))}</b>`; titleEl.classList.remove("hidden");
       await wait(2.8); titleEl.classList.add("hidden");
     }
-    else if (st.say) await say(st.say[0], st.say[1]);
+    else if (st.say) await sayCut(st.say[0], st.say[1]);
     else if (st.walk) await walkTo(st.walk[0], st.walk[1]);
     else if (st.npc) await placeNpc(st);
     else if (st.npcWalk) {
@@ -1232,7 +1359,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     else if (st.join) await joinNpc(st.join);
     else if (st.banner) S.banner = { text: fill(st.banner).replace(/^(\P{L}*)(\p{Ll})/u, (m, a, b) => a + b.toUpperCase()), t: 3.2 };
     else if (st.wait) await wait(st.wait);
-    else if (st.push) { const l = leader(); for (const e of S.enemies) { const dx = e.x - l.x, dy = e.y - l.y, d = Math.hypot(dx, dy) || 1; if (d < 320 && !e.boss) { e.kx += (dx / d) * 700; e.ky += (dy / d) * 700; } } }
+    else if (st.push) pushBack();
     else if (st.buff === "inspire") S.inspireUntil = S.t + (st.t || 20);
   }
   async function placeNpc(st) {
@@ -1250,7 +1377,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     m.npc = key; m.hp = m.maxHp; totals();
     if (a) { m.x = a.x; m.y = a.y; S.actors = S.actors.filter((q) => q !== a); }
   }
-  function say(who, text) {
+  function sayCut(who, text) {
     return new Promise((res) => {
       if (CUT.skip) return res();
       const l = leader(), speaker = who === "hero" ? l : who ? (S.members.find((m) => m.npc === who) || S.actors.find((a) => a.key === who)) : null;
@@ -1291,13 +1418,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       else { const k = Math.min(0.68, d / (M.speed * dt)); ix = (dx / d) * k; iy = (dy / d) * k; }
     }
     moveParty(dt, ix, iy, false);
-    for (const a of S.actors) {
-      if (!a.to) continue;
-      const dx = a.to.x - a.x, dy = a.to.y - a.y, d = Math.hypot(dx, dy), st = Math.min(d, 70 * dt);
-      a.x += (dx / (d || 1)) * st; a.y += (dy / (d || 1)) * st; a.moving = true; a.frame = (a.frame + dt * 10) % 8;
-      a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
-      if (d < 2) { a.moving = false; a.frame = 0; const r = a.to.res; a.to = null; r(); }
-    }
+    moveActors(dt);
     if (CUT.wait && (CUT.wait.t -= dt) <= 0) { const r = CUT.wait.res; CUT.wait = null; r(); }
     if (CUT.fade !== CUT.fadeTo) { const d = CUT.fadeTo - CUT.fade; CUT.fade += Math.sign(d) * Math.min(Math.abs(d), dt * 2.5); }
     if (CUT.fadeRes && CUT.fade === CUT.fadeTo) { const r = CUT.fadeRes; CUT.fadeRes = null; r(); }
@@ -1312,6 +1433,15 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     S.parts = S.parts.filter((p) => p.t > 0);
     for (const f of S.fx) f.t -= dt;
     S.fx = S.fx.filter((f) => f.t > 0 && f.kind !== "breath");
+  }
+  function moveActors(dt) {
+    for (const a of S.actors) {
+      if (!a.to) continue;
+      const dx = a.to.x - a.x, dy = a.to.y - a.y, d = Math.hypot(dx, dy), st = Math.min(d, 70 * dt);
+      a.x += (dx / (d || 1)) * st; a.y += (dy / (d || 1)) * st; a.moving = true; a.frame = (a.frame + dt * 10) % 8;
+      a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+      if (d < 2) { a.moving = false; a.frame = 0; const r = a.to.res; a.to = null; r(); }
+    }
   }
 
   // ---------- loop ----------

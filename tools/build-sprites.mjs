@@ -48,6 +48,7 @@ export const LAYERS = {
   bandana: ["headwear/coverings/bandana/hat_bandana"], wizard_hat: ["headwear/hats/magic/hat_magic_wizard", "blue"],
   hood: ["headwear/coverings/hoods/hat_hood_cloth"], feather_cap: ["headwear/hats/caps/hat_cap_bonnie_feather", "red"],
   headband: ["headwear/coverings/headbands/hat_headband_tied"],
+  tabard: ["torso/jacket/torso_jacket_tabard", "red"],
   dagger: ["weapons/sword/weapon_sword_dagger", "dagger"], longsword: ["weapons/sword/weapon_sword_longsword"],
   rapier: ["weapons/sword/weapon_sword_rapier"], mace: ["weapons/blunt/weapon_blunt_mace"], waraxe: ["weapons/blunt/weapon_blunt_waraxe"],
   staff: ["weapons/magic/weapon_magic_simple", "simple"], gnarled: ["weapons/magic/weapon_magic_gnarled", "medium"],
@@ -64,6 +65,16 @@ export const LAYERS = {
   wings_dragon: ["body/lizard/wings_lizard"], head_frank: ["head/heads/undead/heads_frankenstein"],
 };
 
+// Pre-colored sheets that can still take the player's outfit color: either their
+// cloth ramp is a standard one (base names it), or "auto" maps their shades by brightness.
+const RECOLOR = {
+  shirt_laced_maroon: [{ material: "cloth", base: "maroon" }], shirt_laced_forest: [{ material: "cloth", base: "forest" }],
+  tunic_forest: [{ material: "cloth", base: "forest" }], tunic_white: [{ material: "cloth", base: "auto" }],
+  robe_blue: [{ material: "cloth", base: "auto" }], robe_red: [{ material: "cloth", base: "auto" }], robe_white: [{ material: "cloth", base: "auto" }],
+  robe_black: [{ material: "cloth", base: "auto" }], robe_purple: [{ material: "cloth", base: "auto" }], robe_green: [{ material: "cloth", base: "auto" }],
+  sash_orange: [{ material: "cloth", base: "orange" }], sash_forest: [{ material: "cloth", base: "forest" }], sash_purple: [{ material: "cloth", base: "purple" }],
+  wizard_hat: [{ material: "cloth", base: "blue" }], feather_cap: [{ material: "cloth", base: "red" }], tabard: [{ material: "cloth", base: "red" }],
+};
 function treeHas(path) { try { git("cat-file", "-e", `HEAD:spritesheets/${path}`); return true; } catch { return false; } }
 
 const manifest = { layers: {}, palettes: {} };
@@ -93,6 +104,7 @@ for (const [id, [p, variant]] of Object.entries(LAYERS)) {
     const specs = d.recolors.material ? [d.recolors] : Object.values(d.recolors).filter((x) => x && x.material);
     recolor = specs.map((s) => ({ material: s.material, base: s.base || null }));
   }
+  if (RECOLOR[id]) recolor = RECOLOR[id];
   manifest.layers[id] = { name: d.name, layers, recolor, matchBody: !!d.match_body_color };
   const cover = BODIES.map((b) => (layers.some((l) => l.files[b]) ? b[0] : "-")).join("");
   report.push(`${id.padEnd(18)} ${cover} ${layers.length ? "" : "!! NO WALK"}`);

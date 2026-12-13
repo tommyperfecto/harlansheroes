@@ -7,10 +7,22 @@ const cache = new Map();
 function sheetFrom(drawLow, scale, native = false, line) {
   if (native) {
     const c = document.createElement("canvas"); c.width = 576; c.height = 256;
-    const x = c.getContext("2d");
+    const x = c.getContext("2d", { willReadFrequently: true });
+    const pal = line?.snap === false ? null : recordColors(x);
     DIRS.forEach((dir, row) => { for (let f = 0; f < 9; f++) { x.save(); x.translate(f * 64, row * 64); x.beginPath(); x.rect(0, 0, 64, 64); x.clip(); drawLow(x, dir, f); x.restore(); } });
-    outline(x, c.width, c.height, line?.color, line?.snap ?? true);
-    return { canvas: c, scale };
+    let foot = 0;
+    if (pal) {
+      // Finish like hand-made pixel art: flat colors from the drawn set only, feet on the
+      // ground line, light from above, and outlines tinted by what they wrap.
+      const d = x.getImageData(0, 0, 576, 256);
+      snapColors(d.data, pal);
+      if (!line?.float) ground(d.data);
+      shade(d.data);
+      x.putImageData(d, 0, 0);
+      foot = footprint(d.data);
+    }
+    outline(x, c.width, c.height, line?.color, line?.snap ?? true, !line?.color && !!pal);
+    return { canvas: c, scale, foot };
   }
   const low = document.createElement("canvas"); low.width = 32 * 9; low.height = 32 * 4;
   const x = low.getContext("2d");
@@ -23,17 +35,83 @@ function sheetFrom(drawLow, scale, native = false, line) {
   return { canvas: c, scale };
 }
 // A 1px dark outline around the sprite, like the LPC art has. Soft edges are snapped to solid first.
-function outline(x, w, h, color = [26, 16, 18], snap = true) {
+function outline(x, w, h, color = [26, 16, 18], snap = true, tinted = false) {
   const d = x.getImageData(0, 0, w, h), a = d.data, solid = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) { if (a[i * 4 + 3] >= (snap ? 110 : 40)) { solid[i] = 1; if (snap) a[i * 4 + 3] = 255; } else a[i * 4 + 3] = 0; }
   for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) {
     const i = y * w + X; if (solid[i]) continue;
     const cx = X % 64, cy = y % 64; // never bleed across frame cells
-    if ((cx > 0 && solid[i - 1]) || (cx < 63 && solid[i + 1]) || (cy > 0 && solid[i - w]) || (cy < 63 && solid[i + w])) {
-      a[i * 4] = color[0]; a[i * 4 + 1] = color[1]; a[i * 4 + 2] = color[2]; a[i * 4 + 3] = 255;
+    const n = cx > 0 && solid[i - 1] ? i - 1 : cx < 63 && solid[i + 1] ? i + 1 : cy > 0 && solid[i - w] ? i - w : cy < 63 && solid[i + w] ? i + w : -1;
+    if (n >= 0) {
+      if (tinted) { // a very dark, slightly cool version of the color it borders
+        a[i * 4] = a[n * 4] * 0.22 + 8; a[i * 4 + 1] = a[n * 4 + 1] * 0.2 + 6; a[i * 4 + 2] = a[n * 4 + 2] * 0.24 + 12;
+      } else { a[i * 4] = color[0]; a[i * 4 + 1] = color[1]; a[i * 4 + 2] = color[2]; }
+      a[i * 4 + 3] = 255;
     }
   }
   x.putImageData(d, 0, 0);
+}
+// Remember every solid color a drawing uses, so blended edge pixels can snap back to one.
+function recordColors(x) {
+  const pal = new Map(), proto = CanvasRenderingContext2D.prototype;
+  for (const prop of ["fillStyle", "strokeStyle"]) {
+    const dsc = Object.getOwnPropertyDescriptor(proto, prop);
+    Object.defineProperty(x, prop, { configurable: true, get() { return dsc.get.call(this); }, set(v) {
+      dsc.set.call(this, v); const c = dsc.get.call(this);
+      if (typeof c === "string" && c[0] === "#") pal.set(c, [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
+    } });
+  }
+  return pal;
+}
+function snapColors(a, pal) {
+  const P = [...pal.values()], memo = new Map();
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i + 3] < 110) { a[i + 3] = 0; continue; }
+    a[i + 3] = 255;
+    const key = (a[i] << 16) | (a[i + 1] << 8) | a[i + 2];
+    let best = memo.get(key);
+    if (!best) { let bd = 1e9; for (const p of P) { const d = (p[0] - a[i]) ** 2 * 3 + (p[1] - a[i + 1]) ** 2 * 4 + (p[2] - a[i + 2]) ** 2 * 2; if (d < bd) { bd = d; best = p; } } memo.set(key, best); }
+    a[i] = best[0]; a[i + 1] = best[1]; a[i + 2] = best[2];
+  }
+}
+// Drop each frame so its lowest pixel stands on the ground line (y=61), as LPC feet do.
+function ground(a) {
+  for (let fy = 0; fy < 4; fy++) for (let fx = 0; fx < 9; fx++) {
+    let low = -1;
+    for (let y = 63; y >= 0 && low < 0; y--) for (let X = 0; X < 64; X++) if (a[((fy * 64 + y) * 576 + fx * 64 + X) * 4 + 3]) { low = y; break; }
+    const dy = low < 0 ? 0 : 61 - low; if (!dy) continue;
+    const cell = new Uint8ClampedArray(64 * 64 * 4);
+    for (let y = 0; y < 64; y++) { const ty = y + dy; if (ty < 0 || ty > 63) continue; for (let X = 0; X < 64; X++) { const si = ((fy * 64 + y) * 576 + fx * 64 + X) * 4, ti = (ty * 64 + X) * 4; for (let k = 0; k < 4; k++) cell[ti + k] = a[si + k]; } }
+    for (let y = 0; y < 64; y++) for (let X = 0; X < 64; X++) { const ti = ((fy * 64 + y) * 576 + fx * 64 + X) * 4, si = (y * 64 + X) * 4; for (let k = 0; k < 4; k++) a[ti + k] = cell[si + k]; }
+  }
+}
+// Light from above, a little from the left: each flat-colored shape gets a lit top edge and a
+// shaded, cooler bottom edge, the way LPC art models forms.
+function shade(a) {
+  const W = 576, src = new Uint8ClampedArray(a);
+  const same = (i, j) => src[j * 4 + 3] && src[i * 4] === src[j * 4] && src[i * 4 + 1] === src[j * 4 + 1] && src[i * 4 + 2] === src[j * 4 + 2];
+  for (let y = 0; y < 256; y++) for (let X = 0; X < W; X++) {
+    const i = y * W + X; if (!src[i * 4 + 3]) continue;
+    const cx = X % 64, cy = y % 64, r = src[i * 4], g = src[i * 4 + 1], b = src[i * 4 + 2];
+    const lum = 0.3 * r + 0.59 * g + 0.11 * b; if (lum < 28) continue; // leave near-blacks (pupils, mouths) alone
+    // only forms at least 3px thick get modeled; thin marks, teeth and stripes stay flat
+    const up1 = cy > 0 && same(i, i - W), up2 = cy > 1 && same(i, i - 2 * W), dn1 = cy < 63 && same(i, i + W), dn2 = cy < 62 && same(i, i + 2 * W);
+    const lf = cx > 0 && same(i, i - 1), rt = cx < 63 && same(i, i + 1);
+    let k = 0;
+    if (!up1 && dn1 && dn2) k += 0.2; else if (up1 && !up2 && dn1 && dn2) k += 0.07;
+    if (!dn1 && up1 && up2) k -= 0.24; else if (dn1 && !dn2 && up1 && up2) k -= 0.1;
+    if (!lf && rt && (cx < 62 && same(i, i + 2))) k += 0.06;
+    if (!rt && lf && (cx > 1 && same(i, i - 2))) k -= 0.07;
+    if (!k) continue;
+    if (k > 0) { a[i * 4] = r + (255 - r) * k * 1.05; a[i * 4 + 1] = g + (255 - g) * k; a[i * 4 + 2] = b + (255 - b) * k * 0.85; }
+    else { a[i * 4] = r * (1 + k * 1.15); a[i * 4 + 1] = g * (1 + k * 1.05); a[i * 4 + 2] = b * (1 + k * 0.75); }
+  }
+}
+// How wide the creature is at its feet (in native pixels), for sizing its ground shadow.
+function footprint(a) {
+  let best = 0;
+  for (const fy of [1, 2]) { let l = 64, r = -1; for (let y = 50; y < 62; y++) for (let X = 0; X < 64; X++) if (a[((fy * 64 + y) * 576 + X) * 4 + 3]) { l = Math.min(l, X); r = Math.max(r, X); } best = Math.max(best, r - l + 1); }
+  return best;
 }
 const px = (x, c, X, Y, W = 1, H = 1) => { x.fillStyle = c; x.fillRect(X, Y, W, H); };
 function ell(x, c, cx, cy, rx, ry) { x.fillStyle = c; x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); x.fill(); }
@@ -300,10 +378,105 @@ function dragon(x, dir, f) {
   }
 }
 
+// ---- The brown bear, drawn like LPC pixel art: a 5-tone fur ramp lit from above, strand texture,
+// a big shoulder hump, head carried low, heavy legs on wide clawed paws. Native 64px, feet on y=61.
+const BR = { k: "#2a160c", d: "#4a2a16", s: "#66391e", b: "#86502a", l: "#a46a38", h: "#c08a50", muz: "#b48458", muzD: "#8a603c", nose: "#160c0a", claw: "#e8dcc4", mouth: "#4a0c0c", eye: "#120606" };
+// fur strands: short slanted strokes in a fixed pattern inside a box, clipped by a test
+function strands(x, c, x0, y0, w, h, inside, seed = 1, step = 6) {
+  x.fillStyle = c;
+  for (let j = 0; j < h; j += step) for (let i = (j / step) % 2 ? 2 : 0; i < w; i += step + 1) {
+    const X = Math.round(x0 + i + ((seed * 7 + i * 3 + j * 5) % 3) - 1), Y = Math.round(y0 + j + ((seed + i + j) % 2));
+    if (inside(X, Y)) { x.fillRect(X, Y, 1, 2); x.fillRect(X + 1, Y + 2, 1, 1); }
+  }
+}
+function bearLeg(x, top, footX, lift, w, c, cl) {
+  // a heavy tapered leg from the body down to a wide paw; lift raises the paw mid-stride
+  const [tx, ty] = top, fy = 61 - lift;
+  fillPoly(x, c, [[tx - w / 2, ty], [tx + w / 2, ty], [footX + w / 2 - 0.5, fy - 3], [footX - w / 2 + 0.5, fy - 3]]);
+  fillPoly(x, c, [[footX - w / 2 - 1, fy - 4], [footX + w / 2 + 1.5, fy - 4], [footX + w / 2 + 2, fy], [footX - w / 2 - 1, fy]]);
+  if (cl) { x.fillStyle = BR.claw; for (let k = 0; k < 3; k++) x.fillRect(Math.round(footX - w / 2 + 1 + k * (w / 3)), fy, 1, 1); }
+}
+function bear(x, dir, f) {
+  const walk = f > 0, ph = walk ? (f / 8) * Math.PI * 2 : 0, s = Math.sin(ph), c2 = Math.cos(ph), bob = walk ? Math.round(-Math.abs(c2) * 1) : 0;
+  if (dir === "left") { x.translate(64, 0); x.scale(-1, 1); }
+  if (dir === "left" || dir === "right") {
+    // legs: diagonal pairs move together (near-front with far-back)
+    const sw = 4.5, lift = (v) => Math.max(0, v) * 2.5;
+    bearLeg(x, [17, 44 + bob], 16 - s * sw, lift(-c2) * (walk ? 1 : 0), 8, BR.d, false);   // far hind
+    bearLeg(x, [43, 44 + bob], 44 + s * sw, lift(c2) * (walk ? 1 : 0), 8, BR.d, false);    // far fore
+    x.translate(0, bob);
+    // body: rump, back rising to the shoulder hump, chest, belly
+    fillPoly(x, BR.b, [[8, 44], [9, 36], [13, 31], [21, 29], [30, 29], [36, 25], [42, 24], [47, 27], [50, 33], [51, 42], [47, 50], [36, 52], [22, 52], [12, 50]]);
+    fillPoly(x, BR.l, [[13, 31], [21, 29], [30, 29], [36, 25], [42, 24], [46, 26], [41, 28], [33, 31], [22, 32], [14, 34]]); // lit back
+    fillPoly(x, BR.h, [[36, 25], [42, 24], [45, 25.5], [40, 26.5]]);
+    fillPoly(x, BR.s, [[12, 46], [22, 49], [36, 49], [46, 47], [47, 50], [36, 52], [22, 52], [12, 50]]); // underside
+    strands(x, BR.s, 10, 32, 40, 16, (X, Y) => Y > 33 && Y < 47 && X > 10 && X < 49, 3);
+    strands(x, BR.h, 15, 27, 30, 5, (X, Y) => Y < 31 && Y > 25 && X > 15 && X < 44, 5, 5);
+    // hackles: ragged fur along the hump
+    x.fillStyle = BR.d; for (const [hx, hy] of [[33, 27], [37, 24], [41, 23], [45, 24.5]]) fillPoly(x, BR.d, [[hx - 1.5, hy + 1.5], [hx + 0.5, hy - 2], [hx + 2, hy + 1.5]]);
+    x.fillStyle = BR.b; x.fillRect(8, 38, 2, 3); // stubby tail
+    x.translate(0, -bob);
+    bearLeg(x, [20, 44 + bob], 20 + s * sw, lift(c2) * (walk ? 1 : 0), 9, BR.b, true);    // near hind
+    bearLeg(x, [41, 45 + bob], 41 - s * sw, lift(-c2) * (walk ? 1 : 0), 9, BR.b, true);   // near fore
+    x.fillStyle = BR.s; x.fillRect(Math.round(16 + s * sw), 53 + bob, 1, 4); x.fillRect(Math.round(38 - s * sw), 53 + bob, 1, 4);
+    x.translate(0, bob);
+    // head carried low, ahead of the hump; long muzzle, small round ears, snarling
+    const hx = 52, hy = 38;
+    fillPoly(x, BR.b, [[45, 32], [50, 30], [55, 31], [58, 34], [62, 37], [62.5, 41], [59, 44], [52, 45], [46, 42]]);
+    fillPoly(x, BR.l, [[46, 32], [50, 30.5], [55, 31.5], [57, 34], [52, 33.5], [48, 34.5]]);
+    x.fillStyle = BR.d; x.beginPath(); x.arc(48.5, 30.5, 2.6, 0, 7); x.fill(); x.fillStyle = BR.s; x.fillRect(48, 30, 2, 2); // ear
+    fillPoly(x, BR.muz, [[55, 37], [62, 37], [62.5, 40], [56, 40.5]]); // muzzle
+    fillPoly(x, BR.mouth, [[54, 40.5], [62, 40], [60.5, 43.5], [55, 43]]); // open jaws
+    x.fillStyle = BR.claw; x.fillRect(57, 40, 1, 2); x.fillRect(60, 40, 1, 1.5); x.fillRect(58, 42, 1, 1.5);
+    x.fillStyle = BR.nose; x.fillRect(61, 36, 2, 2);
+    x.fillStyle = BR.eye; x.fillRect(53, 34, 2, 2); x.fillStyle = "#ff7a4a"; x.fillRect(54, 34, 1, 1);
+    x.fillStyle = BR.k; x.fillRect(52, 33, 4, 1); // angry brow
+    x.translate(0, -bob);
+  } else if (dir === "down") {
+    // coming at you: the back and hump behind, the big head in front, forelegs either side
+    const a = walk ? s * 2.2 : 0;
+    x.translate(0, bob);
+    fillPoly(x, BR.b, [[14, 42], [16, 32], [23, 26], [32, 23], [41, 26], [48, 32], [50, 42], [46, 51], [18, 51]]); // shoulders and back
+    fillPoly(x, BR.l, [[16, 32], [23, 26], [32, 23], [41, 26], [48, 32], [41, 29], [32, 27], [23, 29]]);
+    fillPoly(x, BR.h, [[27, 25], [32, 23.5], [37, 25], [32, 25.5]]);
+    strands(x, BR.s, 19, 30, 26, 16, (X, Y) => Y > 30 && Y < 47 && X > 19 && X < 45, 2);
+    x.translate(0, -bob);
+    for (const [lx, o] of [[22, a], [42, -a]]) bearLeg(x, [lx, 44 + bob], lx, Math.max(0, o) * 1.2, 9, BR.b, true);
+    x.fillStyle = BR.s; x.fillRect(19, 46 + bob, 1, 8); x.fillRect(45, 46 + bob, 1, 8);
+    x.translate(0, bob);
+    const hy = 42;
+    fillPoly(x, BR.s, [[22, hy - 1], [26, hy + 7], [38, hy + 7], [42, hy - 1], [40, hy + 9], [24, hy + 9]]); // shadow under the head
+    x.fillStyle = BR.d; x.beginPath(); x.arc(24, hy - 8, 3, 0, 7); x.arc(40, hy - 8, 3, 0, 7); x.fill();
+    x.fillStyle = BR.s; x.fillRect(23, hy - 9, 2, 2); x.fillRect(39, hy - 9, 2, 2);
+    fillPoly(x, BR.b, [[24, hy - 6], [28, hy - 9], [36, hy - 9], [40, hy - 6], [41, hy + 1], [37, hy + 6], [27, hy + 6], [23, hy + 1]]);
+    fillPoly(x, BR.l, [[25, hy - 6], [28, hy - 8.5], [36, hy - 8.5], [39, hy - 6], [35, hy - 6.5], [29, hy - 6.5]]);
+    fillPoly(x, BR.muz, [[28, hy], [36, hy], [36, hy + 4], [33, hy + 6], [31, hy + 6], [28, hy + 4]]);
+    x.fillStyle = BR.nose; x.fillRect(30, hy, 4, 2);
+    x.fillStyle = BR.mouth; x.fillRect(29, hy + 3, 6, 2); x.fillStyle = BR.claw; x.fillRect(29, hy + 3, 1, 1); x.fillRect(34, hy + 3, 1, 1);
+    x.fillStyle = BR.eye; x.fillRect(27, hy - 3, 2, 2); x.fillRect(35, hy - 3, 2, 2); x.fillStyle = "#ff7a4a"; x.fillRect(27, hy - 3, 1, 1); x.fillRect(35, hy - 3, 1, 1);
+    x.fillStyle = BR.k; x.fillRect(26, hy - 4, 3, 1); x.fillRect(35, hy - 4, 3, 1);
+    x.translate(0, -bob);
+  } else {
+    // going away: the broad rump and hind legs, the back rising to the hump, ears peeking over
+    const a = walk ? s * 2.2 : 0;
+    x.translate(0, bob);
+    x.fillStyle = BR.d; x.beginPath(); x.arc(25, 25, 3, 0, 7); x.arc(39, 25, 3, 0, 7); x.fill();
+    fillPoly(x, BR.b, [[22, 28], [27, 24], [37, 24], [42, 28], [46, 34], [48, 44], [44, 52], [20, 52], [16, 44], [18, 34]]);
+    fillPoly(x, BR.l, [[22, 28], [27, 24], [37, 24], [42, 28], [37, 27], [27, 27]]);
+    fillPoly(x, BR.l, [[19, 36], [24, 32], [40, 32], [45, 36], [40, 35], [24, 35]]);
+    strands(x, BR.s, 18, 28, 28, 20, (X, Y) => Y > 28 && Y < 49 && X > 18 && X < 46, 4);
+    x.fillStyle = BR.s; x.fillRect(31, 34, 2, 14); // spine shadow
+    x.fillStyle = BR.d; x.fillRect(31, 46, 2, 2); // tail
+    x.translate(0, -bob);
+    for (const [lx, o] of [[22, a], [42, -a]]) bearLeg(x, [lx, 46 + bob], lx, Math.max(0, o) * 1.2, 9, BR.b, false);
+    x.fillStyle = BR.d; for (const [lx, o] of [[22, a], [42, -a]]) x.fillRect(lx - 3, 59 - Math.max(0, o) * 1.2, 6, 2); // paw pads
+  }
+}
+
 // ---- Beasts on four legs: a bear and a wolf, from one parameterized drawing. Native 64px.
 // Both snarl: open jaws, white teeth, an angry brow. The bear has a big shoulder hump and carries its head low.
 const BEAR = { body: "#8a5530", belly: "#a86a3a", dark: "#3e2010", shade: "#6a3e20", nose: "#140808", eye: "#200808", bw: 19, bh: 12, leg: 12, lw: 8, head: 8.5, ears: "round", snout: 5.5, tail: 0, snarl: true, hump: 1.35, low: 3 };
-const WOLF = { body: "#555862", belly: "#c8cad0", dark: "#2c2e36", shade: "#44464f", nose: "#101014", eye: "#e03a22", bw: 15, bh: 7.5, leg: 13, lw: 4.5, head: 6.5, ears: "point", snout: 6.5, tail: 1, tailUp: true, snarl: true, low: 1 };
+const WOLF = { body: "#555862", light: "#6e727c", belly: "#c8cad0", dark: "#2c2e36", shade: "#44464f", nose: "#101014", eye: "#e03a22", bw: 15, bh: 7.5, leg: 13, lw: 4.5, head: 6.5, ears: "point", snout: 6.5, tail: 1, tailUp: true, snarl: true, low: 1 };
 function beast(P) {
   const legRect = (x, X, Y, len, w, a, c) => { x.save(); x.translate(X, Y); x.rotate(a); x.fillStyle = c; x.beginPath(); x.roundRect(-w / 2, 0, w, len, w / 2.2); x.fill(); x.restore(); };
   const ears = (x, hx, hy, r, c, inner) => {
@@ -323,7 +496,11 @@ function beast(P) {
       else if (P.tail) { x.strokeStyle = P.body; x.lineCap = "round"; x.lineWidth = 5; x.beginPath(); x.moveTo(cx - P.bw + 2, by - 2 + bob); x.quadraticCurveTo(cx - P.bw - 8, by + 2, cx - P.bw - 10, by + 9 + step); x.stroke(); x.strokeStyle = P.belly; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx - P.bw - 9, by + 6); x.lineTo(cx - P.bw - 10, by + 9 + step); x.stroke(); x.lineCap = "butt"; }
       else ell(x, P.body, cx - P.bw + 1, by - P.bh * 0.3 + bob, 3, 3);
       x.translate(0, bob);
-      ell(x, P.body, cx, by, P.bw, P.bh); ell(x, P.belly, cx + 1, by + P.bh * 0.45, P.bw * 0.8, P.bh * 0.45); ell(x, P.shade, cx - 2, by - P.bh * 0.45, P.bw * 0.8, P.bh * 0.35);
+      ell(x, P.body, cx, by, P.bw, P.bh); ell(x, P.belly, cx + 1, by + P.bh * 0.5, P.bw * 0.78, P.bh * 0.42);
+      // lit back, fur strands, a ruff of longer fur at the neck
+      fillPoly(x, P.light || P.body, [[cx - P.bw * 0.85, by - P.bh * 0.5], [cx - P.bw * 0.3, by - P.bh * 0.95], [cx + P.bw * 0.5, by - P.bh * 0.95], [cx + P.bw * 0.9, by - P.bh * 0.45], [cx + P.bw * 0.3, by - P.bh * 0.6], [cx - P.bw * 0.4, by - P.bh * 0.6]]);
+      strands(x, P.shade, cx - P.bw, by - P.bh, P.bw * 2, P.bh * 1.3, (X, Y) => ((X - cx) / P.bw) ** 2 + ((Y - by) / P.bh) ** 2 < 0.7 && Y < by + P.bh * 0.2, 2, 5);
+      fillPoly(x, P.shade, [[cx + P.bw * 0.6, by - P.bh * 0.8], [cx + P.bw * 1.05, by - P.bh * 0.2], [cx + P.bw * 0.75, by + P.bh * 0.6], [cx + P.bw * 0.95, by + P.bh * 0.1], [cx + P.bw * 0.55, by + P.bh * 0.2]]);
       if (P.ears === "round") { ell(x, P.body, front - 1, by - P.bh * 0.55, P.bw * 0.45 * (P.hump || 1), P.bh * 0.75 * (P.hump || 1)); ell(x, P.shade, front - 3, by - P.bh * 0.9, P.bw * 0.3, P.bh * 0.35); } // a bear's shoulder hump
       // hackles along the back
       x.fillStyle = P.dark; for (let k = 0; k < 4; k++) { const sx = cx - P.bw * 0.5 + k * P.bw * 0.3, sy = by - P.bh * (P.ears === "round" ? 0.95 + (k > 1 ? 0.35 : 0) : 0.95); x.beginPath(); x.moveTo(sx - 2, sy + 1); x.lineTo(sx + 1, sy - 2.5); x.lineTo(sx + 2.5, sy + 1); x.fill(); }
@@ -351,7 +528,8 @@ function beast(P) {
       if (!front && P.tail) { x.strokeStyle = P.body; x.lineCap = "round"; x.lineWidth = 5; x.beginPath(); x.moveTo(32, by + 2); x.quadraticCurveTo(32 + step * 3, by + 10, 32 + step * 4, by + 14); x.stroke(); x.lineCap = "butt"; }
       x.translate(0, bob);
       ell(x, P.body, 32, by - 2, P.bw * 0.62, P.bh * 1.25);
-      if (front) ell(x, P.belly, 32, by + 1, P.bw * 0.4, P.bh * 0.85); else ell(x, P.shade, 32, by - 4, P.bw * 0.45, P.bh * 0.9);
+      if (front) ell(x, P.belly, 32, by + 1, P.bw * 0.4, P.bh * 0.85);
+      else { strands(x, P.shade, 32 - P.bw * 0.6, by - P.bh * 1.2, P.bw * 1.2, P.bh * 2.4, (X, Y) => ((X - 32) / (P.bw * 0.55)) ** 2 + ((Y - by + 2) / (P.bh * 1.15)) ** 2 < 0.75, 4, 5); x.fillStyle = P.shade; x.fillRect(31, by - P.bh, 2, P.bh * 1.6); }
       x.translate(0, -bob);
       if (front) for (const [lx, o] of [[32 - P.bw * 0.35, a], [32 + P.bw * 0.35, -a]]) { legRect(x, lx, by + 1 + Math.min(0, o), P.leg + 1, P.lw, 0, P.body); x.fillStyle = P.nose; x.fillRect(lx - P.lw * 0.4, G - 1 + Math.min(0, o), P.lw * 0.8, 1.5); }
       x.translate(0, bob);
@@ -364,7 +542,7 @@ function beast(P) {
         if (P.snarl) { ell(x, "#5a0c0c", 32, hy + hr * 0.62, hr * 0.38, hr * 0.2); x.fillStyle = "#fff"; x.fillRect(32 - hr * 0.3, hy + hr * 0.5, 1, 1.5); x.fillRect(32 + hr * 0.3 - 1, hy + hr * 0.5, 1, 1.5); }
         x.fillStyle = P.eye; x.fillRect(32 - hr * 0.45 - 1, hy - hr * 0.2, 2, 2); x.fillRect(32 + hr * 0.45 - 1, hy - hr * 0.2, 2, 2);
         if (P.snarl) { x.fillStyle = P.dark; x.beginPath(); x.moveTo(32 - hr * 0.75, hy - hr * 0.5); x.lineTo(32 - 1, hy - hr * 0.2); x.lineTo(32 - hr * 0.75, hy - hr * 0.3); x.fill(); x.beginPath(); x.moveTo(32 + hr * 0.75, hy - hr * 0.5); x.lineTo(32 + 1, hy - hr * 0.2); x.lineTo(32 + hr * 0.75, hy - hr * 0.3); x.fill(); }
-      } else ell(x, P.shade, 32, hy + 1, hr * 0.6, hr * 0.5);
+      }
       x.translate(0, -bob);
     }
   };
@@ -722,10 +900,10 @@ const toGreen = (r, g, b) => [r * 0.22 + g * 0.3, r * 0.6 + g * 0.2, b * 0.4 + r
 
 const ART = {
   owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }], dragon: [dragon, 2.3, true],
-  dragon_green: [dragon, 2.2, true, null, toGreen], bear: [beast(BEAR), 1.0, true], wolf: [beast(WOLF), 0.9, true],
+  dragon_green: [dragon, 2.2, true, null, toGreen], bear: [bear, 1.0, true], wolf: [beast(WOLF), 0.9, true],
   goblin: [humanoid(GOBLIN), 0.8, true], goblin_archer: [humanoid(GOBLIN_ARCHER), 0.8, true], goblin_lt: [humanoid(GOBLIN_LT), 1.45, true],
   bugbear: [humanoid(BUGBEAR), 1.2, true], bugbear_king: [humanoid(BUGBEAR_KING), 2.0, true], hobgoblin: [humanoid(HOBGOBLIN), 1.0, true],
-  drow_mage: [humanoid(DROW_MAGE), 1.7, true], drow: [humanoid(DROW_BLADE), 0.95, true], flameskull: [flameskull, 1.6, true, { color: [60, 16, 6] }],
+  drow_mage: [humanoid(DROW_MAGE), 1.7, true], drow: [humanoid(DROW_BLADE), 0.95, true], flameskull: [flameskull, 1.6, true, { color: [60, 16, 6], float: true }],
 };
 export function critterSheet(kind, scaleOver) {
   const key = kind + "|" + (scaleOver || "");

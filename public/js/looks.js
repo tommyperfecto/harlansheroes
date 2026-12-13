@@ -28,20 +28,22 @@ export const HAIR_COLORS = ["black", "raven", "dark_brown", "chestnut", "light_b
 export const EYE_COLORS = ["brown", "blue", "green", "gray", "purple", "red", "orange", "yellow"];
 export const OUTFIT_COLORS = ["brown", "leather", "walnut", "tan", "white", "gray", "slate", "charcoal", "black", "red", "maroon", "orange", "yellow", "green", "forest", "teal", "sky", "blue", "navy", "purple", "lavender", "rose"];
 
-// Class flair. `shirt` uses the player's outfit color; robes are only drawn for the feminine build.
+// Class flair. The player's outfit color always shows: it goes on the `shirt` (or robe, for the
+// feminine build) and on every layer listed in `dye`. `suggest` is the color the creator picks
+// when you choose the class (you can change it). Other cloth layers keep `colors` or brown.
 export const CLASSES = {
-  barbarian: { name: "Barbarian", desc: "Bare-armed, war axe in hand", layers: ["pants", "boots", "belt_leather", "bracers", "waraxe"], shirt: null },
-  bard: { name: "Bard", desc: "Feathered cap and a rapier", layers: ["pants", "boots", "feather_cap", "rapier"], shirt: { male: "shirt_laced_maroon", female: "shirt_long" } },
-  cleric: { name: "Cleric", desc: "Holy symbol and a mace", layers: ["pants", "shoes", "amulet_star", "mace"], shirt: { male: "shirt_long", female: "robe_white" }, fixedShirtColor: "white" },
-  druid: { name: "Druid", desc: "Gnarled staff and beads", layers: ["pants", "shoes", "sash_forest", "beads", "gnarled"], shirt: { male: "shirt_laced_forest", female: "tunic_forest" } },
-  fighter: { name: "Fighter", desc: "Chainmail, sword and shield", layers: ["pants", "boots", "chainmail", "belt_leather", "longsword", "shield_round"], shirt: { male: "shirt_long", female: "shirt_long" } },
-  monk: { name: "Monk", desc: "Headband and sash", layers: ["pants", "shoes", "headband", "sash_orange"], shirt: { male: "shirt_short", female: "shirt_short" } },
-  paladin: { name: "Paladin", desc: "Plate armor, cape and holy shield", layers: ["pants", "boots", "cape", "armour_plate", "longsword", "shield_crusader"], shirt: null },
-  ranger: { name: "Ranger", desc: "Hood, quiver and a hunting knife", layers: ["pants", "boots", "armour_leather", "hood", "quiver", "dagger"], shirt: { male: "shirt_long", female: "shirt_long" } },
-  rogue: { name: "Rogue", desc: "Red bandana at the neck, dagger at the side", layers: ["pants", "boots", "armour_leather", "scarf", "dagger"], shirt: { male: "shirt_long", female: "shirt_long" }, colors: { scarf: "red" }, fixedShirtColor: "charcoal" },
-  sorcerer: { name: "Sorcerer", desc: "Crackling crystal staff", layers: ["pants", "shoes", "amulet_purple", "crystal"], shirt: { male: "shirt_long", female: "robe_purple" } },
-  warlock: { name: "Warlock", desc: "Dark cape and eldritch hood", layers: ["pants", "boots", "cape", "hood", "sash_purple"], shirt: { male: "shirt_long", female: "robe_black" }, colors: { cape: "purple", hood: "black" }, fixedShirtColor: "black" },
-  wizard: { name: "Wizard", desc: "Pointed hat and a staff", layers: ["pants", "shoes", "wizard_hat", "staff"], shirt: { male: "shirt_long", female: "robe_blue" }, fixedShirtColor: "blue" },
+  barbarian: { name: "Barbarian", desc: "Bare-armed, war axe in hand, a headband", layers: ["pants", "boots", "belt_leather", "bracers", "headband", "waraxe"], shirt: null, dye: ["pants", "headband"], suggest: "red" },
+  bard: { name: "Bard", desc: "Feathered cap and a rapier", layers: ["pants", "boots", "feather_cap", "rapier"], shirt: { male: "shirt_laced_maroon", female: "shirt_long" }, dye: ["feather_cap"], suggest: "maroon" },
+  cleric: { name: "Cleric", desc: "Holy symbol and a mace", layers: ["pants", "shoes", "amulet_star", "mace"], shirt: { male: "shirt_long", female: "robe_white" }, suggest: "white" },
+  druid: { name: "Druid", desc: "Gnarled staff and beads", layers: ["pants", "shoes", "sash_forest", "beads", "gnarled"], shirt: { male: "shirt_laced_forest", female: "tunic_forest" }, colors: { sash_forest: "forest" }, suggest: "green" },
+  fighter: { name: "Fighter", desc: "Chainmail, a tabard, sword and shield", layers: ["pants", "boots", "chainmail", "tabard", "belt_leather", "longsword", "shield_round"], shirt: { male: "shirt_long", female: "shirt_long" }, dye: ["tabard", "pants"], suggest: "red" },
+  monk: { name: "Monk", desc: "Headband and sash", layers: ["pants", "shoes", "headband", "sash_orange"], shirt: { male: "shirt_short", female: "shirt_short" }, dye: ["headband"], colors: { sash_orange: "orange" }, suggest: "orange" },
+  paladin: { name: "Paladin", desc: "Plate armor, cape and holy shield", layers: ["pants", "boots", "cape", "armour_plate", "longsword", "shield_crusader"], shirt: null, dye: ["cape", "pants"], suggest: "navy" },
+  ranger: { name: "Ranger", desc: "Hood, quiver and a hunting knife", layers: ["pants", "boots", "armour_leather", "hood", "quiver", "dagger"], shirt: { male: "shirt_long", female: "shirt_long" }, dye: ["hood"], suggest: "forest" },
+  rogue: { name: "Rogue", desc: "Red bandana at the neck, dagger at the side", layers: ["pants", "boots", "armour_leather", "scarf", "dagger"], shirt: { male: "shirt_long", female: "shirt_long" }, colors: { scarf: "red", armour_leather: "black" }, suggest: "charcoal" },
+  sorcerer: { name: "Sorcerer", desc: "Crackling crystal staff", layers: ["pants", "shoes", "amulet_purple", "crystal"], shirt: { male: "shirt_long", female: "robe_purple" }, suggest: "purple" },
+  warlock: { name: "Warlock", desc: "Dark cape and eldritch hood", layers: ["pants", "boots", "cape", "hood", "sash_purple"], shirt: { male: "shirt_long", female: "robe_black" }, dye: ["hood"], colors: { cape: "purple", sash_purple: "purple" }, suggest: "black" },
+  wizard: { name: "Wizard", desc: "Pointed hat and a staff", layers: ["pants", "shoes", "wizard_hat", "staff"], shirt: { male: "shirt_long", female: "robe_blue" }, dye: ["wizard_hat"], suggest: "blue" },
 };
 
 export const DEFAULT_LOOK = { build: "male", heritage: "human", skin: "light", eyes: "brown", hair: "hair_plain", hairColor: "chestnut", beard: "none", outfit: "brown", cls: "fighter" };
@@ -70,11 +72,10 @@ export function layersFor(look) {
   const out = [{ id: "body", colors: skin }];
   out.push({ id: `head_${H.head}_${sex}`, colors: skin });
   for (const e of H.extra || []) out.push({ id: e, colors: e === "horns_curled" ? { body: "black" } : e === "horns_back" ? { body: "fur_white" } : skin });
-  const outfit = K.fixedShirtColor || L.outfit;
-  const shirt = K.shirt?.[L.build];
+  const outfit = L.outfit, shirt = K.shirt?.[L.build];
   if (shirt) out.push({ id: shirt, colors: { cloth: outfit } });
   for (const id of K.layers) {
-    const c = K.colors?.[id] || (id === "pants" ? (L.outfit === outfit ? "brown" : L.outfit) : id === "boots" || id === "shoes" ? "leather" : L.outfit);
+    const c = K.dye?.includes(id) ? outfit : K.colors?.[id] || (id === "boots" || id === "shoes" ? "leather" : id === "pants" ? (outfit === "brown" ? "walnut" : "brown") : outfit);
     out.push({ id, colors: { cloth: c } });
   }
   if (!H.noHair && L.hair !== "none") out.push({ id: L.hair, colors: { hair: L.hairColor } });

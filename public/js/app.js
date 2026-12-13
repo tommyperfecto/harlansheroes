@@ -225,7 +225,7 @@ async function campfireLoop() {
 let draft = null, previewTimer = null;
 function openCreator(hero = null) {
   show("screen-creator");
-  draft = hero ? { id: hero.id, name: hero.name, look: { ...hero.look } } : { name: "", look: { ...randomLook(), cls: "fighter" } };
+  draft = hero ? { id: hero.id, name: hero.name, look: { ...hero.look } } : { name: "", look: { ...randomLook(), cls: "fighter", outfit: CLASSES.fighter.suggest } };
   $("#creator-title").textContent = hero ? `Edit ${hero.name}` : "New hero";
   $("#creator-save").textContent = hero ? "Save changes" : "Recruit hero";
   $("#creator-cancel").onclick = () => (me().heroes.length ? openCamp() : signOut());
@@ -270,6 +270,9 @@ function renderCreator() {
   $("#preview-caption").textContent = `${HERITAGES[L.heritage].name} ${K.name}`;
   opts.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => {
     L[b.dataset.k] = b.dataset.v;
+    if (b.dataset.k === "outfit") draft.dyed = true;
+    // a new class suggests its usual colors, unless you've already picked one
+    if (b.dataset.k === "cls" && !draft.dyed) L.outfit = CLASSES[L.cls].suggest || L.outfit;
     if (b.dataset.k === "heritage") L.beard = HERITAGES[L.heritage].beardDefault || (L.beard === "beard_full" ? "none" : L.beard);
     renderCreator();
   });

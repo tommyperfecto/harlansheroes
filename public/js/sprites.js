@@ -45,6 +45,17 @@ function basePalette(material, base) {
 }
 const hex = (h) => parseInt(h.replace("#", ""), 16);
 
+// "auto" recolor: a pre-colored sheet with a few flat shades. Its shades, darkest to lightest,
+// become the matching steps of the target ramp (skipping the ramp's near-black outline step).
+function shadesOf(x, w, h, n) {
+  const a = x.getImageData(0, 0, w, h).data, seen = new Set();
+  for (let i = 0; i < a.length; i += 4) if (a[i + 3]) seen.add((a[i] << 16) | (a[i + 1] << 8) | a[i + 2]);
+  if (seen.size > 8) return null;
+  const lum = (v) => 0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255);
+  const cols = [...seen].sort((p, q) => lum(p) - lum(q));
+  // each shade's step on the target ramp, spread over steps 1..n-1
+  return { auto: cols.map((v, k) => [v, cols.length === 1 ? n - 2 : Math.round(1 + (k * (n - 2)) / (cols.length - 1))]) };
+}
 function recolor(img, specs, colors) {
   const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
   const x = c.getContext("2d"); x.drawImage(img, 0, 0);
@@ -52,8 +63,11 @@ function recolor(img, specs, colors) {
   for (const s of specs) {
     const target = colors[s.material] ?? (s.material === "cloth" ? colors.cloth : null);
     if (!target) continue;
-    const from = basePalette(s.material, s.base), to = findPalette(s.material, target);
+    const to = findPalette(s.material, target);
+    if (!to) continue;
+    const from = s.base === "auto" ? shadesOf(x, c.width, c.height, to.length) : basePalette(s.material, s.base);
     if (!from || !to) continue;
+    if (from.auto) { for (const [v, idx] of from.auto) map.set(v, hex(to[Math.min(idx, to.length - 1)])); continue; }
     from.forEach((f, i) => { const t = to[Math.min(i, to.length - 1)]; map.set(hex(f), hex(t)); });
   }
   if (!map.size) return c;

@@ -179,6 +179,16 @@ export function runRewards({ seconds, kills, gold, xp, victory, greed = 0, wisdo
 }
 // Hero level bonuses (persistent).
 export const heroBonus = (level) => ({ dmg: 0.04 * (level - 1), hp: 0.06 * (level - 1), startAtk: 1 + Math.floor(level / 5) });
+// Veteran parties face tougher regular monsters (bosses scale on their own). A hero's power over
+// a level-1 hero is its damage bonus times its head start on attack level; monsters gain 90% of
+// that as health, and 65% of the party's health bonus as damage. Leveling still helps, but a
+// party of 20s has to fight for it.
+export function veteranScale(levels) {
+  if (!levels.length) return { hp: 1, dmg: 1 };
+  let dps = 0, hp = 0;
+  for (const L of levels) { const b = heroBonus(L); dps += (1 + b.dmg) * (1 + 0.15 * (b.startAtk - 1)); hp += 1 + b.hp; }
+  return { hp: 1 + 0.9 * (dps / levels.length - 1), dmg: 1 + 0.65 * (hp / levels.length - 1) };
+}
 
 // Class powers: tap a hero's button (or keys 1-6) when charged. cd in seconds; runs start half charged.
 export const POWERS = {

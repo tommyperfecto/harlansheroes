@@ -14,7 +14,7 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
   - recruit (a benched roster hero first, else a temporary wanderer; party max 6);
   - a relic (max 6 kinds, 5 ranks each).
 - Elites every 75s and bosses drop chests (1 to 3 free upgrades plus gold). Bosses arrive with a ring of escorts.
-- Monster HP follows `hpScale` (+30% per minute, plus a curve from minute 4), times the mode's difficulty, times +3% per average hero level of the party (regular monsters only, not bosses). The cap is 300 on screen; far monsters are recycled.
+- Monster HP follows `hpScale` (+30% per minute, plus a curve from minute 4), times the mode's difficulty, times the party's veteran scale (`veteranScale` in content.js, regular monsters only, not bosses): monsters gain 90% of the party's average damage advantage over level-1 heroes as health, and 65% of its health advantage as damage. A party of level 20s faces about 2.6x health and 1.7x damage. The cap is 300 on screen; far monsters are recycled.
 - Every 60s a ring of monsters spawns around the party, so standing still stops working.
 - Dragon breath: every 4.5–6s within 300px, a cone shows on the ground for 1s, then hits every hero inside it. Caster bosses throw slow, dodgeable bolts (`caster` on the monster).
 
@@ -59,6 +59,15 @@ Drawn-in-code creatures (`critters.js`, from the inspiration images): goblins, g
 Mine scenery (drawn in `run.js` `drawScenery`): the `mine` floor, `rails`, `minecart`, `torch`, `beam`, `ore` (gold, iron or blue), `crystal`, `shroom`, `lava` and `mineentrance`. Torches, lava, crystals and mushrooms glow through cave darkness. Deco lists can name these too, with an option after a colon, e.g. `"ore:blue"`.
 
 To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its names to names.js. The server and camp UI read the list.
+
+## Battlefield
+- Trees, rocks, carts, buildings and other solid scenery block heroes and regular monsters (`SOLID` and `shapesOf` in run.js). Footprints are flat ellipses at the base. Bosses smash through; heroes far behind the party slip through to catch up. Bushes, flowers, small rocks and ore stay walkable.
+- Solid scenery is y-sorted with the sprites and turns see-through when one of your heroes is behind it.
+- Mid-fight story events don't pause the battle: lines pop up as speech bubbles over the speaker and advance by themselves (`playLive`). If the speaker is off screen, the bubble waits at the screen edge with their name. Intros and endings still use the dialogue box.
+
+## Art
+- Hero outfit color always shows: each class puts it on its shirt or robe plus the layers in `dye` (`CLASSES` in looks.js). Choosing a class suggests its usual color. Pre-colored LPC sheets recolor either from their known ramp or with `"auto"` (their few flat shades mapped by brightness), set in `RECOLOR` in tools/build-sprites.mjs.
+- Creatures drawn in code (critters.js) go through a finishing pass so they sit with the LPC art: colors snap to the drawn palette (no muddy blended edges), each frame's feet go on the ground line (y=61), forms at least 3px thick get a lit top and a cooler shaded bottom, and outlines are a dark tint of what they wrap. Ground shadows size to each creature's footprint. The bear is drawn as pixel art from scratch (5-tone fur ramp, strand texture, clawed paws, proper 3/4 front and back views).
 
 ## Legends of Longsaddle (`LEGENDS` in content.js)
 Preset companions who can appear in a level-up recruit offer (rolled per level-up offer: Kaew 4%, Karna 2.5%, Glabbagool 2.5%). A legend is never offered if a party member already has that name. They are temporary (like wanderers). They speak only when they join, use their power or go down, and their power replaces their class power.
