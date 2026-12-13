@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#1a1210">
-<title>Harlan's Heroes: Night of the Horde</title>
+<title>The Adventures of Harlan's Heroes</title>
 <link rel="icon" href="/icon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -14,9 +14,9 @@
 <div id="screen-login" class="screen">
   <div class="card title-card">
     <div class="crest">🐉</div>
+    <h2 class="pre">The Adventures of</h2>
     <h1>Harlan's Heroes</h1>
-    <h2>Night of the Horde</h2>
-    <p class="muted">Gather a party. Defend Longsaddle. Slay the dragon.</p>
+    <p class="muted">Gather a party. Build your guild. Take on campaign after campaign.</p>
     <form id="login-form">
       <label>Camp password<input id="login-code" autocomplete="current-password" required></label>
       <label>Your name<input id="login-name" autocomplete="nickname" maxlength="20" required placeholder="e.g. Tim"></label>
@@ -29,13 +29,13 @@
 <div id="screen-camp" class="screen hidden">
   <div class="camp">
     <header class="camp-head">
-      <div><h1>Harlan's Heroes</h1><div class="small sub">Night of the Horde · <span id="camp-who"></span></div></div>
+      <div><div class="small sub pre">The Adventures of</div><h1>Harlan's Heroes</h1><div class="small sub"><span id="camp-who"></span></div></div>
       <div class="gold" id="camp-gold"></div>
     </header>
     <canvas id="campfire"></canvas>
     <nav class="tabs" id="camp-tabs">
       <button class="chip on" data-tab="party">⚔️ Party</button>
-      <button class="chip" data-tab="shop">🏕️ Upgrades</button>
+      <button class="chip" data-tab="shop">🌳 Guild Tree</button>
       <button class="chip" data-tab="family">👪 Family</button>
       <button class="chip" data-tab="guide">📖 How to play</button>
     </nav>

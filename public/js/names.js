@@ -53,4 +53,34 @@ export const NAMES = {
   tower: "the Broken Tower",            // where the dragon roosts
   mine: "the Echoing Mine",             // the lost mine
   forge: "the Spellforge",              // the legendary forge inside it
+
+  // ==== Campaign II: a dragon cult (Tier I) ====
+  campaign2: "Wings over Emberfall",
+  town2: "Emberfall",                   // the town the cult burns in chapter 1
+  keep2: "Brightwatch Keep",            // the town's old keep
+  marshal: "Marshal Tessa Brightwell",  // holds the keep; joins in chapter 1
+  marshalShort: "Tessa",
+  monk: "Brother Ivo Calder",           // a monk spying on the cult; rescued in chapter 2
+  monkShort: "Ivo",
+  cult: "the Cult of the Scaled Crown", // the villains
+  cultShort: "the Scaled Crown",
+  queen: "the Scaled Queen",            // the five-headed dragon goddess the cult wants to free
+  koboldBoss: "Snarlscale",             // kobold warlord (chapter 1 town boss)
+  champion: "Cyrrak the Scalebound",    // half-dragon champion (chapter 1 boss)
+  championShort: "Cyrrak",
+  captain2: "Kessa Dawnhook",           // cult captain on the raiders' trail (chapter 2)
+  drakeAlpha: "Sparkmaw",               // the raiders' biggest drake (chapter 2 boss)
+  camp2: "the raiders' camp",
+  hatchery: "the Ashen Hatchery",       // cave where the cult keeps dragon eggs
+  hatchmother: "the Hatchmother",       // a huge drake guarding the eggs (chapter 3)
+  purple: "Morvanna Thule",             // the Purple Wyrmspeaker (chapter 3 boss)
+  road2: "the Coast Road",
+  lizardChief: "Zerrik Mudscale",       // lizardfolk war chief paid by the cult (chapter 4)
+  lodge: "Frostveil Lodge",             // a hunting lodge the cult uses
+  white: "Sable Frostveil",             // the White Wyrmspeaker (chapter 4 boss)
+  skycastle: "the Cloudspire",          // a flying castle carrying the hoard (chapter 5)
+  blueDragon: "Stormtalon the Blue",    // the blue dragon (chapter 5)
+  black: "Vorgath the Black Hand",      // the Black Wyrmspeaker, half-dragon (chapter 5 final boss)
+  blackShort: "Vorgath",
+  city2: "Port Halcyon",                // the city the hoard is shipped through
 };

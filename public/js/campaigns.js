@@ -44,7 +44,9 @@ const CAST = {
 
 export const CAMPAIGNS = {
   lostforge: {
-    id: "lostforge", name: "{campaign}", cast: CAST,
+    id: "lostforge", name: "{campaign}", cast: CAST, tier: 1, pay: 1,
+    // recommended guild power per chapter (progression.js powerScore)
+    power: [0, 20, 45, 75, 110],
     blurb: "A dwarf hires you to haul his wagon to {town}. It goes wrong almost at once.",
     chapters: [
       // ------------------------------------------------------------------ 1
@@ -317,6 +319,272 @@ export const CAMPAIGNS = {
     ],
   },
 };
+
+// ---------------------------------------------------------------------------------------------
+// Campaign II (Tier I): a dragon cult raids a town, and the party follows the trail of its stolen
+// hoard. Fashioned after the shape of a classic dragon-cult campaign; every name is original.
+const SKY = ["rocks", "crystal", "boulder", "rock_big", "banner_red", "crystal"];
+const CAST2 = {
+  marshal: { name: "{marshal}", cls: "fighter", look: { build: "female", heritage: "human", skin: "tan", eyes: "brown", hair: "hair_ponytail", hairColor: "chestnut", beard: "none", outfit: "navy", cls: "fighter" } },
+  monk: { name: "{monk}", cls: "monk", look: { build: "male", heritage: "human", skin: "bronze", eyes: "brown", hair: "hair_buzz", hairColor: "black", beard: "none", outfit: "orange", cls: "monk" } },
+  townsfolk: { name: "Emberfall townsfolk", look: { build: "male", heritage: "halfling", skin: "light", eyes: "blue", hair: "hair_messy", hairColor: "sandy", beard: "none", outfit: "tan", cls: "bard" } },
+  scout: { name: "A dwarf caravan scout", look: { build: "male", heritage: "dwarf", skin: "tan", eyes: "gray", hair: "hair_plain", hairColor: "gray", beard: "beard_full", outfit: "brown", cls: "ranger" } },
+};
+CAMPAIGNS.emberfall = {
+  id: "emberfall", name: "{campaign2}", cast: CAST2, tier: 1, pay: 1.25,
+  power: [25, 60, 100, 150, 210],
+  blurb: "{town2} is burning, and a dragon is circling overhead. Follow the cult that did it all the way to the sky.",
+  chapters: [
+    // ------------------------------------------------------------------ 1
+    {
+      id: 1, name: "{town2} Burns", diff: 1.15, spawn: 1.05,
+      blurb: "A blue dragon and a cult's raiders fall on {town2} by night. Hold the streets, then hold {keep2}.",
+      intro: [
+        { stage: "hill", at: [-300, 40] },
+        { title: ["Chapter 1", "{town2} Burns"] },
+        { say: [null, "You crest the last hill before {town2} at dusk, looking forward to a hot meal and a bed. The town is on fire. That's going to complicate things."] },
+        { walk: [-60, 20] },
+        { say: ["hero", "Something big just flew over the smoke. Something big and blue."] },
+        { say: [null, "A dragon. And under it, filling the streets, a horde of kobolds and cultists in purple, looting everything that isn't nailed down and prying up the things that are."] },
+        { say: ["hero", "Right. Down the hill. Quickly."] },
+        { stage: "streets" },
+        { banner: "🔥 Save the streets of {town2}" },
+      ],
+      stages: {
+        hill: { place: "Above {town2}", floor: "grass", ground: "saturate(0.6) brightness(0.62)", tint: "rgba(80,20,10,0.22)", deco: ["flowers2", "bush", "rocks", "pine4", "sapling"], props: [["sign_post", -120, 30], ["flames", 160, -120], ["flames", 220, -60], ["flames", 120, -180]] },
+        streets: {
+          place: "{town2}", floor: "grass", road: { y: 0, w: 76 }, ground: "saturate(0.55) brightness(0.6)", tint: "rgba(110,30,10,0.2)", deco: ["flames", "barrel", "crate", "hay", "flames", "sacks", "rocks"], decoDensity: 0.3,
+          props: [["house", -260, -150, { w: 5, wallH: 3, style: "timber" }], ["house", -40, -150, { w: 4, wallH: 3, style: "brick" }], ["house", 160, -150, { w: 5, wallH: 3, style: "stone" }], ["flames", -200, -90], ["flames", 40, -100], ["well", 40, 90], ["stall", -160, 100]],
+          waves: [[["kobold", 4]], [["kobold", 4], ["kslinger", 1]], [["kobold", 3], ["kslinger", 2], ["cultist", 1]], [["kobold", 3], ["winged", 2], ["cultist", 2]], [["kobold", 3], ["winged", 2], ["cultist", 2], ["kslinger", 2]], [["kobold", 4], ["winged", 3], ["cultist", 3]]],
+          bosses: [{ at: 150, id: "snarlscale", escort: "kobold", n: 18, ends: true }],
+          events: [{
+            at: 80, steps: [
+              { npc: "townsfolk", near: [70, -30], dir: "left" },
+              { say: ["townsfolk", "Heroes! The keep! Everyone who could run went to {keep2}, and the cult is going there next!"] },
+              { say: ["hero", "Then that's where we're going. Get inside and bar the door."] },
+              { npcWalk: ["townsfolk", 220, -120] }, { remove: "townsfolk" },
+              { push: true },
+            ],
+          }],
+          after: [
+            { say: [null, "{koboldBoss} falls, and the kobolds scatter into the smoke, squealing. Up the hill, {keep2} is ringed with torches. Purple torches."] },
+            { stage: "keep" },
+            { banner: "🏰 Hold {keep2}" },
+          ],
+        },
+        keep: {
+          place: "{keep2}", floor: "stone", ground: "brightness(0.75)", tint: "rgba(90,30,20,0.18)", deco: ["rocks", "barrel", "crate", "banner_red", "flames", "rock_big"], decoDensity: 0.3,
+          waves: [[["cultist", 3], ["kobold", 2]], [["cultist", 3], ["kslinger", 2]], [["cultist", 2], ["dragonclaw", 1], ["kobold", 3]], [["dragonclaw", 2], ["cultist", 3], ["winged", 2]], [["dragonclaw", 2], ["adept", 1], ["cultist", 3]], [["dragonclaw", 3], ["adept", 2], ["winged", 3]]],
+          bosses: [{ at: 150, id: "cyrrak", escort: "dragonclaw", n: 12, ends: true }],
+          events: [{
+            at: 70, steps: [
+              { npc: "marshal", near: [-70, -40], dir: "right" },
+              { say: ["marshal", "You're no cultists. Good! {marshal}, and this is my keep, for as long as it's still standing."] },
+              { say: ["marshal", "Their champion's out there. A half-dragon. He's sworn to burn us out unless we send someone to fight him."] },
+              { say: ["hero", "We'll take that fight."] },
+              { say: ["marshal", "Not alone, you won't. Shields up!"] },
+              { join: "marshal" },
+              { banner: "🛡️ {marshal} joins the party!" },
+              { push: true },
+            ],
+          }],
+          final: true,
+          after: [
+            { say: [null, "{champion} crashes to the flagstones. Overhead the blue dragon gives one long, furious screech and wheels away north, and the raiders follow it, dragging their loot."] },
+            { say: ["marshal", "They didn't come here to kill us. They came for gold. Every coin in {town2}, packed onto carts."] },
+            { say: ["hero", "Then we follow the carts."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 2
+    {
+      id: 2, name: "The Raiders' Trail", diff: 1.35, spawn: 1.1,
+      blurb: "Track the raiders to their camp. Somewhere in it is a prisoner who knows what the cult is really after.",
+      intro: [
+        { stage: "trail", at: [-300, 8] },
+        { title: ["Chapter 2", "The Raiders' Trail"] },
+        { say: [null, "The raiders' trail is easy to follow. Nobody hides cart tracks that deep. Or the dropped coins. Or the kobold who fell asleep in a ditch."] },
+        { say: ["hero", "They've left a rearguard. Here they come."] },
+        { banner: "👣 Follow the raiders" },
+      ],
+      stages: {
+        trail: {
+          place: "The raiders' trail", floor: "grass", road: { y: 0, w: 56 }, ground: "saturate(0.8) brightness(0.8)", deco: [...PINES, "rocks"], decoDensity: 0.45,
+          props: [["tracks", 40, -20], ["tracks", 70, -70], ["cart", -140, -40, 1.0]],
+          waves: [[["kobold", 3], ["cultist", 1]], [["cultist", 3], ["kslinger", 2]], [["cultist", 3], ["dragonclaw", 1], ["wolfb", 2]], [["dragonclaw", 2], ["cultist", 2], ["wolfb", 2]], [["dragonclaw", 2], ["adept", 1], ["kobold", 3]], [["dragonclaw", 3], ["adept", 2], ["wolfb", 3]]],
+          bosses: [{ at: 150, id: "kessa", escort: "dragonclaw", n: 12, ends: true }],
+          after: [
+            { say: [null, "{captain2} goes down. Past the trees, smoke rises from a hundred campfires: {camp2}, sprawled across the valley like a bad rash."] },
+            { stage: "camp" },
+            { banner: "⛺ {camp2}" },
+          ],
+        },
+        camp: {
+          place: "{camp2}", floor: "dirt", ground: "brightness(0.8)", deco: ["tent", "campfire", "crate", "barrel", "sacks", "woodpile", "tent_big"], decoDensity: 0.3,
+          props: [["tent_big", -180, -140], ["tent", 120, -150], ["campfire", 0, -60], ["banner_red", -60, -130], ["banner_red", 60, -130]],
+          waves: [[["cultist", 3], ["kobold", 2]], [["cultist", 3], ["drake", 1]], [["dragonclaw", 2], ["cultist", 2], ["drake", 1]], [["dragonclaw", 2], ["adept", 1], ["drake", 2]], [["dragonclaw", 3], ["adept", 2], ["drake", 2]], [["dragonclaw", 3], ["adept", 2], ["drake", 3], ["kobold", 2]]],
+          bosses: [{ at: 150, id: "sparkmaw", escort: "drake", n: 8, ends: true }],
+          events: [{
+            at: 80, steps: [
+              { npc: "monk", near: [80, -30], dir: "left" },
+              { say: ["monk", "You're not cult! Wonderful! Cut these ropes, would you? {monk}. I was spying on them. Badly, as you can see."] },
+              { say: ["monk", "Listen: the gold isn't the point. They're gathering a hoard for {queen}. They mean to pay her way into the world with it."] },
+              { say: ["hero", "That sounds bad."] },
+              { say: ["monk", "It's the worst thing I've ever heard, and I've heard my abbot sing. Let me fight with you."] },
+              { join: "monk" },
+              { banner: "👊 {monk} joins the party!" },
+              { push: true },
+            ],
+          }],
+          final: true,
+          after: [
+            { say: ["monk", "The carts left before you got here. But the eggs didn't. They keep dragon eggs in a cave up the valley: {hatchery}."] },
+            { say: ["hero", "Dragon eggs. Of course they do."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 3
+    {
+      id: 3, name: "{hatchery}", diff: 1.6, spawn: 1.15,
+      blurb: "A cave full of dragon eggs and the drakes that guard them, and the Purple Wyrmspeaker who rules it.",
+      intro: [
+        { stage: "cavemouth", at: [0, 230] },
+        { npc: "monk", at: [60, 170], dir: "left" },
+        { title: ["Chapter 3", "{hatchery}"] },
+        { walk: [0, 120] },
+        { say: ["monk", "{hatchery}. Warm air, the smell of sulfur, and somewhere inside, a nursery of tiny dragons. I hate everything about it."] },
+        { say: ["monk", "Find the eggs and smash them, before they hatch into something that remembers you."] },
+        { join: "monk" },
+        { stage: "cave" },
+        { banner: "🥚 Into {hatchery}" },
+      ],
+      stages: {
+        cavemouth: { place: "{hatchery}", floor: "dirt", ground: "sepia(0.4) brightness(0.7)", deco: ["rocks", "rock_big", "dead_tree", "boulder"], props: [["cliff", -70, -40, 1.2], ["cave", 0, -30, 1.6], ["cliff", 70, -40, 1.2]] },
+        cave: {
+          place: "{hatchery}", floor: "cave", dark: 0.7, tint: "rgba(40,20,60,0.14)", deco: [...CAVE, "eggs:blue", "torch", "crystal"], decoDensity: 0.36,
+          waves: [[["kobold", 4], ["kslinger", 1]], [["kobold", 3], ["winged", 2], ["drake", 1]], [["kobold", 3], ["drake", 2], ["cultist", 1]], [["drake", 2], ["winged", 3], ["cultist", 2]], [["drake", 3], ["kslinger", 2], ["adept", 1]], [["drake", 3], ["winged", 3], ["adept", 2]]],
+          bosses: [{ at: 150, id: "hatchmother", escort: "drake", n: 8, ends: true }],
+          after: [
+            { say: [null, "The Hatchmother sinks down over her nest with a long hiss. Deeper in, a purple light flickers, and someone is chanting."] },
+            { stage: "nest" },
+            { banner: "💜 The Purple Wyrmspeaker" },
+          ],
+        },
+        nest: {
+          place: "{hatchery}", floor: "cave", dark: 0.6, tint: "rgba(90,30,140,0.16)", deco: ["eggs:purple", "eggs:blue", "crystal", "rocks", "torch", "shroom"], decoDensity: 0.34,
+          props: [["eggs", 0, -120, "purple"], ["eggs", -40, -100, "blue"], ["eggs", 40, -100, "blue"]],
+          waves: [[["cultist", 3], ["adept", 1]], [["cultist", 3], ["drake", 1], ["adept", 1]], [["dragonclaw", 2], ["adept", 2], ["drake", 1]], [["dragonclaw", 2], ["adept", 2], ["drake", 2]], [["dragonclaw", 3], ["adept", 2], ["scaled", 1]], [["dragonclaw", 3], ["adept", 3], ["scaled", 1], ["drake", 2]]],
+          bosses: [{ at: 150, id: "morvanna", escort: "adept", n: 10, ends: true }],
+          final: true,
+          after: [
+            { say: [null, "{purple} falls, and her chanting stops mid-word. The eggs go cold and quiet."] },
+            { say: ["monk", "Her letters. 'The hoard goes north on {road2}. {white} waits at {lodge}.' Another wyrmspeaker."] },
+            { say: ["hero", "How many of these wyrmspeakers are there?"] },
+            { say: ["monk", "Five, I think. One for each of {queen}'s heads. She's very... thematic."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 4
+    {
+      id: 4, name: "The Long Road North", diff: 1.85, spawn: 1.2,
+      blurb: "Catch the hoard caravan on {road2}, then corner the White Wyrmspeaker at {lodge}.",
+      intro: [
+        { stage: "coast", at: [-300, 8] },
+        { title: ["Chapter 4", "The Long Road North"] },
+        { say: [null, "You join a merchant caravan heading north up {road2}. Three of the wagons are much too heavy for what they say they're carrying."] },
+        { npc: "scout", near: [80, -10], dir: "left" },
+        { say: ["scout", "Lizardfolk in the reeds, a big war band. Somebody's paid them to hit us. Somebody who wants these wagons to 'go missing'."] },
+        { say: ["hero", "Then we make sure they don't."] },
+        { remove: "scout" },
+        { banner: "🛒 Defend the caravan" },
+      ],
+      stages: {
+        coast: {
+          place: "{road2}", floor: "grass", road: { y: 0, w: 70 }, ground: "saturate(0.7) hue-rotate(-10deg) brightness(0.78)", tint: "rgba(20,40,60,0.12)", deco: ["cattail", "cattail2", "bush", "rocks", "lily", "pine4"], decoDensity: 0.4,
+          props: [["wagon", -140, -40], ["cart", 120, -40, 1.0], ["barrel", -60, -50]],
+          waves: [[["lizard", 2], ["cultist", 2]], [["lizard", 3], ["cultist", 2]], [["lizard", 3], ["dragonclaw", 1], ["kslinger", 2]], [["lizard", 3], ["dragonclaw", 2], ["adept", 1]], [["lizard", 4], ["dragonclaw", 2], ["troll", 1]], [["lizard", 4], ["dragonclaw", 3], ["adept", 2], ["troll", 1]]],
+          bosses: [{ at: 150, id: "zerrik", escort: "lizard", n: 14, ends: true }],
+          after: [
+            { say: [null, "{lizardChief} falls. In his pack is a purse of cult gold and a map, with a lodge drawn in the snowy hills to the north."] },
+            { stage: "lodge" },
+            { banner: "❄️ {lodge}" },
+          ],
+        },
+        lodge: {
+          place: "{lodge}", floor: "grass", ground: "saturate(0.15) brightness(1.25)", tint: "rgba(180,210,255,0.14)", deco: ["pine1", "pine2", "pine_small", "rocks", "woodpile", "log"], decoDensity: 0.45,
+          props: [["house", -120, -160, { w: 6, wallH: 3, style: "timber" }], ["woodpile", 120, -100], ["campfire", 40, -60]],
+          waves: [[["cultist", 3], ["wdrake", 1]], [["cultist", 3], ["adept", 1], ["wdrake", 1]], [["dragonclaw", 2], ["adept", 2], ["wdrake", 1]], [["dragonclaw", 2], ["adept", 2], ["wdrake", 2]], [["dragonclaw", 3], ["scaled", 1], ["wdrake", 2]], [["dragonclaw", 3], ["adept", 2], ["scaled", 2], ["wdrake", 2]]],
+          bosses: [{ at: 150, id: "sable", escort: "wdrake", n: 8, ends: true }],
+          events: [{
+            at: 80, steps: [
+              { npc: "marshal", near: [-70, -30], dir: "right" },
+              { say: ["marshal", "You didn't think I'd let you have all the fun? {town2} is safe. I came the rest of the way on a borrowed horse. The horse is not happy."] },
+              { join: "marshal" },
+              { banner: "🛡️ {marshal} rejoins the party!" },
+              { push: true },
+            ],
+          }],
+          final: true,
+          after: [
+            { say: [null, "{white} falls into the snow. Out over the hills, something huge is moving against the clouds: a castle, floating, and blue lightning crawling across its towers."] },
+            { say: ["hero", "That's where the hoard went, isn't it?"] },
+            { say: [null, "Yes. Yes, it is."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 5
+    {
+      id: 5, name: "Castle in the Clouds", diff: 2.2, spawn: 1.25,
+      blurb: "Board {skycastle}, face {blueDragon}, and stop {black} before the hoard reaches {queen}.",
+      intro: [
+        { stage: "spire", at: [-260, 40] },
+        { npc: "monk", at: [-200, 70], dir: "right" },
+        { title: ["Chapter 5", "Castle in the Clouds"] },
+        { say: [null, "Getting onto a flying castle turns out to involve a very long rope, a very short cloud, and screaming. But you're aboard."] },
+        { say: ["monk", "The hoard is in the vault at the heart of {skycastle}. {black} is down there with it. Between us and him: the dragon."] },
+        { say: ["hero", "Of course it is."] },
+        { join: "monk" },
+        { banner: "☁️ {skycastle}" },
+      ],
+      stages: {
+        spire: {
+          place: "{skycastle}", floor: "stone", ground: "saturate(0.3) brightness(1.15)", tint: "rgba(150,190,255,0.16)", deco: SKY, decoDensity: 0.26,
+          waves: [[["cultist", 3], ["winged", 2]], [["dragonclaw", 2], ["winged", 2], ["adept", 1]], [["dragonclaw", 2], ["drake", 2], ["adept", 1]], [["dragonclaw", 3], ["scaled", 1], ["drake", 2]], [["dragonclaw", 3], ["scaled", 2], ["adept", 2]], [["scaled", 2], ["dragonclaw", 3], ["drake", 3], ["adept", 2]]],
+          bosses: [{ at: 150, id: "stormtalon", escort: "drake", n: 8, ends: true }],
+          after: [
+            { say: [null, "{blueDragon} crashes into the castle wall hard enough to tilt the whole castle, and does not get up. Below your feet, the floor starts to lean."] },
+            { say: ["monk", "The castle is falling! The vault! Quickly!"] },
+            { stage: "vault" },
+            { banner: "💰 The vault of {skycastle}" },
+          ],
+        },
+        vault: {
+          place: "The vault of {skycastle}", floor: "stone", dark: 0.45, tint: "rgba(60,80,30,0.14)", deco: ["ore:gold", "crate", "barrel", "ore:gold", "crystal", "eggs:black"], decoDensity: 0.32,
+          props: [["ore", -60, -120, "gold"], ["ore", 60, -120, "gold"], ["ore", 0, -150, "gold"], ["minecart", -130, -60, "gold"]],
+          waves: [[["dragonclaw", 3], ["adept", 2]], [["dragonclaw", 3], ["scaled", 1], ["adept", 2]], [["scaled", 2], ["dragonclaw", 2], ["drake", 2]], [["scaled", 2], ["adept", 3], ["drake", 2]], [["scaled", 3], ["dragonclaw", 3], ["adept", 2]], [["scaled", 3], ["dragonclaw", 3], ["drake", 3], ["adept", 3]]],
+          bosses: [{ at: 150, id: "vorgath", escort: "scaled", n: 10, ends: true }],
+          final: true,
+          after: [
+            { say: [null, "{black} falls on his own hoard. The castle groans, tips, and begins its long, slow slide out of the sky."] },
+            { say: [null, "You ride it down into the sea off {city2}, clinging to a chest of gold the whole way. Most of the hoard sinks. Most of the gold in your chest does not."] },
+            { say: ["monk", "{queen} won't get her hoard. Not this one. But there were five wyrmspeakers, and we've only met three."] },
+            { say: ["hero", "Then this isn't over."] },
+            { say: [null, "It isn't. But that's a story for heroes with a much bigger guild. (Tier II campaigns open when you finish a Tier I campaign.)"] },
+          ],
+        },
+      },
+    },
+  ],
+};
+// Campaigns still being written, shown locked in the camp so you can see what's coming.
+export const UPCOMING = [
+  { tier: 2, name: "Crown of the Five Wyrms", blurb: "The cult's last wyrmspeakers race to open a door for {queen}. Dragons, armies and a war council. A Tier II campaign." },
+  { tier: 3, name: "The Lightless Deep", blurb: "Captured, chained and dragged into the world below. Escape, if you can. No new guild should try this. A Tier III campaign." },
+].map((c) => ({ ...c, blurb: fill(c.blurb) }));
 
 export const campaignOf = (id) => CAMPAIGNS[id] || CAMPAIGNS.lostforge;
 export const chapterOfCampaign = (cid, n) => { const c = campaignOf(cid); return c.chapters.find((x) => x.id === n) || c.chapters[0]; };

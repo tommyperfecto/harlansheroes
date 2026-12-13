@@ -1,9 +1,10 @@
-// Harlan's Heroes: Night of the Horde: camp UI, roster, shop, family board.
+// The Adventures of Harlan's Heroes: camp UI, roster, shop, family board.
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
 import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
-import { CLASS_KIT, CLASS_NAMES, ATTACKS, POWERS, UPGRADES, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS } from "./content.js";
-import { CAMPAIGNS, ENDLESS, fill, title } from "./campaigns.js";
+import { CLASS_KIT, CLASS_NAMES, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS } from "./content.js";
+import { CAMPAIGNS, ENDLESS, UPCOMING, fill, title } from "./campaigns.js";
+import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, CLASS_LIST, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, powerScore } from "./progression.js";
 import { startRun, randomLook, FORMATIONS } from "./run.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -14,7 +15,8 @@ const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", p
 const me = () => S.view.me;
 // Two ways to play: Longsaddle free play (endless), or a story campaign chapter by chapter.
 S.mode = localStorage.getItem("hh-mode") === "story" ? "story" : "endless";
-S.campaign = "lostforge";
+S.campaign = CAMPAIGNS[localStorage.getItem("hh-campaign")] ? localStorage.getItem("hh-campaign") : "lostforge";
+S.branch = "arms";
 S.chapter = +localStorage.getItem("hh-chapter") || 0;
 const CAMP = () => CAMPAIGNS[S.campaign];
 const progOf = (p, cid = S.campaign) => p.story?.[cid] || { cleared: 0, frontier: null };
@@ -68,7 +70,11 @@ document.addEventListener("visibilitychange", async () => {
 });
 
 // ---------- camp ----------
-const maxStart = () => 1;
+// Sworn Companions / Warband (Guild Tree) let a run start with more heroes.
+const maxStart = () => Math.min(MAX_ROSTER, 1 + (treeFx(me().up).muster || 0));
+// Tier 1 is open to all; a tier opens when any campaign of the tier below is finished (the server checks too).
+const campOpen = (c) => !c.tier || c.tier <= 1 || Object.values(CAMPAIGNS).some((d) => d.tier === c.tier - 1 && progOf(me(), d.id).cleared >= d.chapters.length);
+const TIER = ["", "Tier I", "Tier II", "Tier III"];
 function validPicked() {
   const ids = new Set(me().heroes.map((h) => h.id));
   S.picked = S.picked.filter((id) => ids.has(id)).slice(0, maxStart());
@@ -89,34 +95,45 @@ function renderCamp() {
   $("#camp-gold").textContent = `🪙 ${me().gold}`;
   document.querySelectorAll("#camp-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.tab === S.tab));
   const body = $("#camp-body");
-  body.innerHTML = ({ party: partyTab, shop: shopTab, family: familyTab, guide: guideTab })[S.tab]();
+  if (S.tab === "build" && !me().heroes.some((h) => h.id === S.buildHero)) S.tab = "party";
+  document.querySelectorAll("#camp-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.tab === S.tab || (S.tab === "build" && c.dataset.tab === "party")));
+  body.innerHTML = ({ party: partyTab, shop: shopTab, family: familyTab, guide: guideTab, build: buildTab })[S.tab]();
   if (S.tab === "party") wireParty(body);
-  if (S.tab === "shop") body.querySelectorAll("[data-buy]").forEach((b) => b.onclick = async () => {
-    b.disabled = true;
-    try { await act("buy", { upgrade: b.dataset.buy }); toast(`${UPGRADES[b.dataset.buy].icon} ${UPGRADES[b.dataset.buy].name} improved!`); } catch (e) { toast(e.message, true); }
-    renderCamp();
-  });
+  if (S.tab === "shop") wireShop(body);
+  if (S.tab === "build") wireBuild(body);
   body.querySelectorAll("canvas[data-look]").forEach((c) => portraitInto(c, JSON.parse(c.dataset.look), +c.dataset.size || 56));
 }
 
+// What a hero's build looks like: subclass (if active) and how many feat slots are filled or waiting.
+function buildLine(h) {
+  const s = SUBCLASSES[h.sub], ok = s && h.level >= SUBCLASS_LEVEL && subUnlocked(me().up, s);
+  const slots = featSlots(h.level), taken = (h.feats || []).slice(0, slots).filter(Boolean).length;
+  const parts = [];
+  if (ok) parts.push(`${s.icon} ${s.name}`);
+  else if (h.level >= SUBCLASS_LEVEL) parts.push(`<span class="todo">✨ Choose a subclass</span>`);
+  if (taken) parts.push(`🎖️ ${(h.feats || []).slice(0, slots).filter(Boolean).map((f) => FEATS[f].name).join(", ")}`);
+  if (slots > taken) parts.push(`<span class="todo">✨ ${slots - taken} feat${slots - taken > 1 ? "s" : ""} to choose</span>`);
+  return parts.join(" · ");
+}
 function heroRow(h) {
   const i = S.picked.indexOf(h.id), K = CLASS_KIT[h.look.cls], A = ATTACKS[K.atk];
   const need = heroXpNeed(h.level), pct = h.level >= MAX_HERO_LEVEL ? 100 : Math.round((h.xp / need) * 100);
-  const b = heroBonus(h.level);
+  const b = heroBonus(h.level), bl = buildLine(h);
   return `<div class="hero-card ${i >= 0 ? "on" : ""}" data-pick="${h.id}">
     <canvas data-look='${esc(JSON.stringify(h.look))}' data-size="56"></canvas>
-    <div class="grow"><h3>${esc(h.name)} <span class="lvl">Lv ${h.level}</span>${i === 0 ? ` <span class="pill lead">Heading out</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
+    <div class="grow"><h3>${esc(h.name)} <span class="lvl">Lv ${h.level}</span>${i === 0 ? ` <span class="pill lead">Leads</span>` : i > 0 ? ` <span class="pill lead">Heading out</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
       <div class="small muted">${HERITAGES[h.look.heritage].name} ${CLASSES[h.look.cls].name} · ${A.icon} ${A.name}${b.startAtk > 1 ? ` (starts at ${b.startAtk})` : ""} · ${POWERS[h.look.cls].icon} ${POWERS[h.look.cls].name}</div>
+      ${bl ? `<div class="small build-line">${bl}</div>` : ""}
       <div class="bar" title="${h.xp}/${need} XP"><i style="width:${pct}%"></i></div></div>
-    <button class="btn small edit" data-edit="${h.id}" aria-label="Edit ${esc(h.name)}">✎</button>
+    <div class="col"><button class="btn small edit" data-edit="${h.id}" aria-label="Edit ${esc(h.name)}">✎</button>${h.level >= SUBCLASS_LEVEL ? `<button class="btn small" data-build="${h.id}" aria-label="Subclass and feats for ${esc(h.name)}">🎓</button>` : ""}</div>
   </div>`;
 }
 function partyTab() {
   if (!S.chapter || S.chapter > unlockedUpTo()) S.chapter = unlockedUpTo();
   const heroes = me().heroes, n = maxStart();
   const lead = heroes.find((h) => h.id === S.picked[0]);
-  return `<h2>Who heads into the night?</h2>
-    <p class="small muted">You start alone. Each level-up can bring a companion: your other heroes from camp, or a wanderer met on the road. Up to 6 in all.</p>
+  return `<h2>Who heads out?</h2>
+    <p class="small muted">${n > 1 ? `Your guild's Sworn Companions let you start with up to ${n} heroes (tap to pick; the first is the leader).` : "You start alone."} Each level-up can bring a companion: your other heroes from camp, or a wanderer met on the road. Up to 6 in all.</p>
     <div class="roster">${heroes.map(heroRow).join("")}
       ${heroes.length < MAX_ROSTER ? `<button class="hero-card new" id="new-hero">＋ Recruit a new hero <span class="small muted">(${heroes.length}/${MAX_ROSTER})</span></button>` : ""}</div>
     <h3>Formation</h3><div class="forms">${Object.entries(FORMATIONS).map(([f, F]) => `<button class="chip ${S.formation === f ? "on" : ""}" data-form="${f}">${F.icon} ${F.name}</button>`).join("")}</div>
@@ -124,37 +141,127 @@ function partyTab() {
     <h3>Choose your adventure</h3>
     <div class="modes">
       <button class="mode ${S.mode === "endless" ? "on" : ""}" data-mode="endless"><span class="mi">🌙</span><span><b>${esc(ENDLESS.name)}</b><small>Survive as long as you can. No clock, no end.</small><small class="muted">${esc(endlessText(me()))}</small></span></button>
-      <button class="mode ${S.mode === "story" ? "on" : ""}" data-mode="story"><span class="mi">📜</span><span><b>Campaign: ${esc(title(CAMP().name))}</b><small>${esc(fill(CAMP().blurb))}</small><small class="muted">${esc(storyText(me()))}</small></span></button>
+      <button class="mode ${S.mode === "story" ? "on" : ""}" data-mode="story"><span class="mi">📜</span><span><b>A campaign</b><small>Story adventures, chapter by chapter. Higher tiers need a strong guild.</small></span></button>
     </div>
+    ${S.mode === "story" ? campaignPicker() : ""}
     ${S.mode === "story" ? `<div class="chapters">${CAMP().chapters.map((c) => {
       const open = c.id <= unlockedUpTo(), done = c.id <= progOf(me()).cleared;
       return `<button class="chapter ${S.chapter === c.id ? "on" : ""} ${open ? "" : "locked"}" data-ch="${c.id}" ${open ? "" : "disabled"}>
-        <span class="chn">${done ? "✅" : open ? "⚔️" : "🔒"} ${c.id}</span><span><b>${esc(title(c.name))}</b><small>${open ? esc(fill(c.blurb)) : "Finish the chapter before to unlock"}</small></span></button>`;
+        <span class="chn">${done ? "✅" : open ? "⚔️" : "🔒"} ${c.id}</span><span><b>${esc(title(c.name))}</b><small>${open ? esc(fill(c.blurb)) : "Finish the chapter before to unlock"}</small>${powerBadge(CAMP().power?.[c.id - 1])}</span></button>`;
     }).join("")}</div>` : `<p class="small muted">${esc(ENDLESS.blurb)}</p>`}
     <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>${S.mode === "story" ? `📜 Play Chapter ${S.chapter}${lead ? ` with ${esc(lead.name)}` : ""}` : `🌙 Into the night${lead ? ` with ${esc(lead.name)}` : ""}`}</button>`;
 }
 function wireParty(body) {
   body.querySelectorAll("[data-pick]").forEach((el) => el.onclick = (e) => {
     if (e.target.closest("[data-edit]")) return;
-    const id = el.dataset.pick, i = S.picked.indexOf(id);
-    if (i < 0) S.picked = [id];
+    const id = el.dataset.pick, i = S.picked.indexOf(id), n = maxStart();
+    if (n === 1) S.picked = [id];
+    else if (i < 0) S.picked = S.picked.length < n ? [...S.picked, id] : [...S.picked.slice(0, n - 1), id];
+    else if (S.picked.length > 1) S.picked.splice(i, 1);
     localStorage.setItem("hh-party", JSON.stringify(S.picked));
     renderCamp();
   });
   body.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openCreator(me().heroes.find((h) => h.id === b.dataset.edit)));
+  body.querySelectorAll("[data-build]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.buildHero = b.dataset.build; S.tab = "build"; renderCamp(); });
+  body.querySelectorAll("[data-camp]").forEach((b) => b.onclick = () => { S.campaign = b.dataset.camp; S.chapter = 0; localStorage.setItem("hh-campaign", S.campaign); renderCamp(); });
   const nh = $("#new-hero"); if (nh) nh.onclick = () => openCreator();
   body.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => { S.formation = b.dataset.form; localStorage.setItem("hh-formation", S.formation); renderCamp(); });
   body.querySelectorAll("[data-ch]").forEach((b) => b.onclick = () => { S.chapter = +b.dataset.ch; localStorage.setItem("hh-chapter", S.chapter); renderCamp(); });
   body.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; localStorage.setItem("hh-mode", S.mode); renderCamp(); });
   $("#go").onclick = beginRun;
 }
+// Recommended guild power for a chapter, against yours.
+function powerBadge(rec) {
+  if (!rec) return "";
+  const mine = powerScore(me()), cls = mine >= rec ? "ok" : mine >= rec * 0.6 ? "warn" : "bad";
+  return `<small class="power ${cls}">💪 Recommended guild power ${rec} (yours: ${mine})</small>`;
+}
+function campaignPicker() {
+  const list = Object.values(CAMPAIGNS).sort((a, b) => (a.tier || 1) - (b.tier || 1));
+  return `<div class="camps">${list.map((c) => {
+    const open = campOpen(c), g = progOf(me(), c.id);
+    return `<button class="camp-pick ${S.campaign === c.id ? "on" : ""} ${open ? "" : "locked"}" data-camp="${c.id}" ${open ? "" : "disabled"}>
+      <span class="tier t${c.tier || 1}">${TIER[c.tier || 1]}</span><b>${open ? "" : "🔒 "}${esc(title(c.name))}</b>
+      <small>${esc(fill(c.blurb))}</small><small class="muted">${open ? esc(storyText(me(), c.id)) : `Finish a ${TIER[(c.tier || 1) - 1]} campaign to unlock`} · ${"★".repeat(g.cleared)}${"☆".repeat(c.chapters.length - g.cleared)}</small></button>`;
+  }).join("")}${UPCOMING.map((c) => `<div class="camp-pick locked soon"><span class="tier t${c.tier}">${TIER[c.tier]}</span><b>🔒 ${esc(c.name)}</b><small>${esc(c.blurb)}</small><small class="muted">Coming in a later update</small></div>`).join("")}</div>`;
+}
 function shopTab() {
-  return `<h2>Camp upgrades</h2><p class="small muted">Gold from your runs buys permanent upgrades for every hero.</p>
-    <div class="list">${Object.entries(UPGRADES).map(([id, u]) => {
-      const r = me().up[id] || 0, maxed = r >= u.max, cost = maxed ? 0 : u.cost(r);
-      return `<div class="item row gap"><span class="ci">${u.icon}</span><div class="grow"><b>${u.name}</b> <span class="pips">${"●".repeat(r)}${"○".repeat(u.max - r)}</span><div class="small muted">${u.desc}</div></div>
-        <button class="btn small ${maxed ? "" : "primary"}" data-buy="${id}" ${maxed || me().gold < cost ? "disabled" : ""}>${maxed ? "Max" : `🪙 ${cost}`}</button></div>`;
-    }).join("")}</div>`;
+  const up = me().up, spent = spentOn(up), B = S.branch;
+  const nodes = Object.values(TREE).filter((n) => n.branch === B);
+  const card = (n) => {
+    const r = up[n.id] || 0, maxed = r >= n.max, cost = maxed ? 0 : n.cost(r), ok = reqMet(up, n.id);
+    const need = n.req ? Object.entries(n.req).map(([k, v]) => `${TREE[k].name} ${v}`).join(", ") : "";
+    return `<div class="node ${maxed ? "maxed" : ok ? "" : "locked"}"><span class="ci">${n.icon}</span><div class="grow"><b>${esc(n.name)}</b> <span class="pips">${"●".repeat(r)}${"○".repeat(n.max - r)}</span>
+      <div class="small muted">${esc(n.desc)}${n.max > 1 ? " per rank" : ""}</div>${!ok ? `<div class="small req">🔒 Needs ${esc(need)}</div>` : ""}</div>
+      <button class="btn small ${maxed || !ok ? "" : "primary"}" data-buy="${n.id}" ${maxed || !ok || me().gold < cost ? "disabled" : ""}>${maxed ? "Max" : `🪙 ${cost}`}</button></div>`;
+  };
+  let list;
+  if (B === "classes") {
+    S.cls = S.cls || me().heroes[0]?.look.cls || "fighter";
+    list = `<div class="chips">${CLASS_LIST.map((c) => `<button class="chip ${S.cls === c ? "on" : ""}" data-cls="${c}">${esc(CLASSES[c].name)}</button>`).join("")}</div>
+      <div class="list">${nodes.filter((n) => n.cls === S.cls).map(card).join("")}</div>
+      <h3>${esc(CLASSES[S.cls].name)} subclasses</h3><div class="list">${subclassesOf(S.cls).map((x) => `<div class="item small"><b>${x.icon} ${esc(x.name)}</b> ${subUnlocked(up, x) ? `<span class="pill ok">Open</span>` : `<span class="pill">🔒 Train ${esc(TREE[x.unlock].name)}</span>`}<br><span class="muted">${esc(x.desc)}</span></div>`).join("")}</div>`;
+  } else list = `<div class="list tree">${nodes.map(card).join("")}</div>`;
+  return `<h2>The Guild Tree</h2>
+    <p class="small muted">Gold buys permanent upgrades for the whole guild. Each hall builds on itself: early ranks open the later ones. Changed your mind? Respec any time at camp for a <b>full refund</b>.</p>
+    <div class="row gap guild-sum"><span>💪 Guild power <b>${powerScore(me())}</b></span><span>🪙 Invested <b>${spent}</b></span>
+      <button class="btn small ghost" id="respec-branch" ${Object.keys(up).some((id) => TREE[id]?.branch === B) ? "" : "disabled"}>↺ Refund this hall</button>
+      <button class="btn small ghost" id="respec-all" ${spent ? "" : "disabled"}>↺ Refund everything</button></div>
+    <div class="chips branches">${Object.entries(BRANCHES).map(([id, b]) => `<button class="chip ${B === id ? "on" : ""}" data-branch="${id}">${b.icon} ${esc(b.name)}</button>`).join("")}</div>
+    <p class="small">${esc(BRANCHES[B].desc)}</p>${list}`;
+}
+function wireShop(body) {
+  body.querySelectorAll("[data-buy]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await act("buy", { upgrade: b.dataset.buy }); const n = TREE[b.dataset.buy]; toast(`${n.icon} ${n.name} ${me().up[n.id]}/${n.max}`); } catch (e) { toast(e.message, true); }
+    renderCamp();
+  });
+  body.querySelectorAll("[data-branch]").forEach((b) => b.onclick = () => { S.branch = b.dataset.branch; renderCamp(); });
+  body.querySelectorAll("[data-cls]").forEach((b) => b.onclick = () => { S.cls = b.dataset.cls; renderCamp(); });
+  const respec = async (branch) => {
+    if (!confirm(branch ? `Refund every rank in ${BRANCHES[branch].name} (and anything that needs it)?` : "Refund the whole Guild Tree? You get every coin back.")) return;
+    try { const r = await act("respec", branch ? { branch } : {}); toast(`↺ Refunded ${r.refund} gold.`); } catch (e) { toast(e.message, true); }
+    renderCamp();
+  };
+  $("#respec-branch").onclick = () => respec(S.branch);
+  $("#respec-all").onclick = () => respec(null);
+}
+// A hero's subclass and feats. Free to change at camp.
+function buildTab() {
+  const h = me().heroes.find((x) => x.id === S.buildHero), cls = h.look.cls, up = me().up;
+  const slots = featSlots(h.level), feats = (h.feats || []).slice();
+  const subs = subclassesOf(cls).map((x) => {
+    const open = subUnlocked(up, x), on = h.sub === x.id;
+    return `<button class="subc ${on ? "on" : ""} ${open ? "" : "locked"}" data-sub="${x.id}" ${open ? "" : "disabled"}><b>${x.icon} ${esc(x.name)}</b><small>${esc(x.desc)}</small>${open ? "" : `<small class="req">🔒 Train "${esc(TREE[x.unlock].name)}" in the Guild Tree (Class Training)</small>`}</button>`;
+  }).join("");
+  const slot = (i) => {
+    const lvl = FEAT_LEVELS[i], open = i < slots, cur = feats[i] || "";
+    if (!open) return `<div class="feat-slot locked"><b>Level ${lvl}${i === 4 ? " · Epic Boon" : ""}</b><small class="muted">Opens at hero level ${lvl}</small></div>`;
+    const taken = new Set(feats.filter((f, j) => f && j !== i && !FEATS[f].repeat));
+    const opts = Object.values(FEATS).filter((f) => featAllowed(f.id, i, cls) && !taken.has(f.id));
+    return `<div class="feat-slot"><b>Level ${lvl}${i === 4 ? " · Epic Boon" : ""}</b><select data-slot="${i}"><option value="">Choose a ${i === 4 ? "boon" : "feat"}…</option>${opts.map((f) => `<option value="${f.id}" ${cur === f.id ? "selected" : ""}>${f.icon} ${esc(f.name)}</option>`).join("")}</select>
+      <small class="muted">${cur ? esc(FEATS[cur].desc) : ""}</small></div>`;
+  };
+  return `<button class="btn small ghost" id="build-back">◀ Back to the party</button>
+    <div class="row gap build-head"><canvas data-look='${esc(JSON.stringify(h.look))}' data-size="64"></canvas><div><h2>${esc(h.name)}</h2><div class="small muted">Level ${h.level} ${HERITAGES[h.look.heritage].name} ${CLASSES[cls].name}</div></div></div>
+    <h3>Subclass</h3><p class="small muted">${h.level >= SUBCLASS_LEVEL ? "Pick one. You can swap it any time at camp." : `Opens at hero level ${SUBCLASS_LEVEL}.`}</p>
+    <div class="subs">${subs}</div>
+    <h3>Feats</h3><p class="small muted">One at levels 4, 8, 12, 16, and an Epic Boon at 19. Swap them any time at camp.</p>
+    <div class="feats">${FEAT_LEVELS.map((_, i) => slot(i)).join("")}</div>`;
+}
+function wireBuild(body) {
+  const h = me().heroes.find((x) => x.id === S.buildHero);
+  $("#build-back").onclick = () => { S.tab = "party"; renderCamp(); };
+  body.querySelectorAll("[data-sub]").forEach((b) => b.onclick = async () => {
+    try { await act("setBuild", { heroId: h.id, sub: h.sub === b.dataset.sub ? null : b.dataset.sub }); } catch (e) { toast(e.message, true); }
+    renderCamp();
+  });
+  body.querySelectorAll("[data-slot]").forEach((sel) => sel.onchange = async () => {
+    const feats = Array.from({ length: featSlots(h.level) }, (_, i) => (h.feats || [])[i] || null);
+    feats[+sel.dataset.slot] = sel.value || null;
+    try { await act("setBuild", { heroId: h.id, feats }); } catch (e) { toast(e.message, true); }
+    renderCamp();
+  });
 }
 function familyTab() {
   const medal = ["🥇", "🥈", "🥉"], n = CAMP().chapters.length;
@@ -183,11 +290,14 @@ function guideTab() {
     <li><b>Formations</b> decide who takes the hits. Tough heroes go in the most exposed spots. Ring keeps your leader in the middle; Battle Line makes a wide front. Switch with the formation button or F.</li>
     <li>Collect <b>experience gems</b> to level up. Each level lets you pick one: upgrade a hero's attack (up to level 8), recruit another hero (up to 6), or take a relic.</li>
     <li><b>Free play (Longsaddle):</b> no clock and no end. Every 5 minutes the road takes you somewhere new and nastier: the trail, the Harpells' lawn, the Evermoors, the Hanging Tree, the dragon's hills, then round again, harder. Each place sends a boss at 2:00 and its big villain at 4:30. The family board ranks the longest night.</li>
-    <li><b>The campaign (${esc(title(CAMP().name))}):</b> a story in five chapters. Each chapter is a short adventure: cut scenes, then two fights of about three minutes, each ending with a boss. Partway through a fight the story can stop for a moment: you might free a prisoner, who then fights at your side. Tap (or press space) to move the story along, or Skip. Finish a chapter to unlock the next.</li>
+    <li><b>Campaigns:</b> each is a story in five chapters. Each chapter is a short adventure: cut scenes, then two fights of about three minutes, each ending with a boss. Partway through a fight the story can stop for a moment: you might free a prisoner, who then fights at your side. Tap (or press space) to move the story along, or Skip. Finish a chapter to unlock the next.</li>
     <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. Watch for a red cone on the ground near a dragon: that's where its breath is about to land. Some villains throw glowing bolts: step out of the way.</li>
     <li><b>Legends of Longsaddle</b> ⭐ sometimes turn up in a level-up offer: Kaew the orc barbarian, Karna the owlbear and Glabbagool the gelatinous cube. They come with their own powers and opinions. Only one of each per party.</li>
     <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Higher-level heroes hit harder, add more health, and start with stronger attacks.</li>
-    <li>Spend gold on <b>camp upgrades</b>. Heroes waiting at camp still earn experience when they join you mid-run, so make a few!</li>
+    <li>Spend gold in the <b>Guild Tree</b>: five halls (Arms, Endurance, Arcana, Command, Fortune) plus Class Training. Early ranks open later, stronger ones. You can refund it all at camp and rebuild, so try things out.</li>
+    <li><b>Subclasses</b> (hero level 3) and <b>feats</b> (levels 4, 8, 12, 16, and an Epic Boon at 19) change how a hero fights: a Warlord fighter who leads instead of hitting, a Spellblade wizard who fights in melee, a druid who becomes a bear, a ranger with a wolf. Tap 🎓 on a hero card. The first subclass of each class is open to all; the others are trained in the Guild Tree.</li>
+    <li><b>Campaigns come in tiers.</b> Tier I campaigns are open to everyone. A higher tier opens when you finish a campaign of the tier below, and expects a much stronger guild: watch the 💪 recommended power on each chapter. Higher tiers pay more gold.</li>
+    <li>Heroes waiting at camp still earn experience when they join you mid-run, so make a few!</li>
   </ul>
   <h3>Legends</h3><div class="list">${Object.values(LEGENDS).map((L) => `<div class="item small"><b>⭐ ${esc(L.name)}</b>, ${esc(L.title)} · ${ATTACKS[CLASS_KIT[L.cls].atk].icon} ${ATTACKS[CLASS_KIT[L.cls].atk].name}<br>${L.power.icon} <b>${esc(L.power.name)}</b> <span class="muted">(every ${L.power.cd}s): ${esc(L.power.desc)}</span></div>`).join("")}</div>
   <h3>The classes</h3><div class="list">${Object.entries(CLASS_KIT).filter(([c]) => CLASSES[c]).map(([c, k]) => `<div class="item small"><b>${CLASSES[c].name}</b> · ${ATTACKS[k.atk].icon} ${ATTACKS[k.atk].name} · ${k.hp} HP<br><span class="muted">${k.blurb}</span><br>${POWERS[c].icon} <b>${POWERS[c].name}</b> <span class="muted">(every ${POWERS[c].cd}s): ${POWERS[c].desc}</span></div>`).join("")}</div>`;
@@ -299,7 +409,7 @@ async function beginRun() {
   show("screen-run");
   const runId = Math.random().toString(36).slice(2, 12);
   let result;
-  try { result = await startRun({ root: $("#screen-run"), party, bench, up: me().up, formation: S.formation, mode: S.mode, campaign: S.campaign, chapter: S.chapter }); }
+  try { result = await startRun({ root: $("#screen-run"), party, bench, up: me().up, formation: S.formation, mode: S.mode, campaign: S.campaign, chapter: S.chapter, best: me().endless?.seconds || 0 }); }
   catch (e) { console.error(e); toast("The run broke: " + e.message, true); return openCamp(); }
   const payload = { type: "runEnd", runId, ...result };
   localStorage.setItem("hh-pending", JSON.stringify(payload));

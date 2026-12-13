@@ -893,14 +893,18 @@ function remap(sheet, fn) {
   const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
   for (let i = 0; i < a.length; i += 4) if (a[i + 3]) { const [r, g, b] = fn(a[i], a[i + 1], a[i + 2]); a[i] = r; a[i + 1] = g; a[i + 2] = b; }
   x.putImageData(d, 0, 0);
-  return { canvas: c, scale: sheet.scale };
+  return { ...sheet, canvas: c };
 }
 // The green dragon is the red one with its reds and greens swapped, a little darker.
 const toGreen = (r, g, b) => [r * 0.22 + g * 0.3, r * 0.6 + g * 0.2, b * 0.4 + r * 0.14];
+// Blue (the storm dragon and its drakes) and white (the frost cult's pets) the same way.
+const toBlue = (r, g, b) => [r * 0.2 + b * 0.25, r * 0.36 + g * 0.3, r * 0.88 + b * 0.3];
+const toWhite = (r, g, b) => { const l = r * 0.45 + g * 0.4 + b * 0.15; return [l * 0.9 + 70, l * 0.95 + 78, l + 96]; };
 
 const ART = {
   owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }], dragon: [dragon, 2.3, true],
-  dragon_green: [dragon, 2.2, true, null, toGreen], bear: [bear, 1.0, true], wolf: [beast(WOLF), 0.9, true],
+  dragon_green: [dragon, 2.2, true, null, toGreen], dragon_blue: [dragon, 2.3, true, null, toBlue],
+  drake: [dragon, 0.95, true, null, toBlue], drake_white: [dragon, 1.0, true, null, toWhite], drake_big: [dragon, 1.6, true, null, toBlue], bear: [bear, 1.0, true], wolf: [beast(WOLF), 0.9, true],
   goblin: [humanoid(GOBLIN), 0.8, true], goblin_archer: [humanoid(GOBLIN_ARCHER), 0.8, true], goblin_lt: [humanoid(GOBLIN_LT), 1.45, true],
   bugbear: [humanoid(BUGBEAR), 1.2, true], bugbear_king: [humanoid(BUGBEAR_KING), 2.0, true], hobgoblin: [humanoid(HOBGOBLIN), 1.0, true],
   drow_mage: [humanoid(DROW_MAGE), 1.7, true], drow: [humanoid(DROW_BLADE), 0.95, true], flameskull: [flameskull, 1.6, true, { color: [60, 16, 6], float: true }],

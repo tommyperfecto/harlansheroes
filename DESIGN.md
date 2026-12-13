@@ -1,4 +1,4 @@
-# Harlan's Heroes: Night of the Horde: design
+# The Adventures of Harlan's Heroes: design
 
 ## Pitch
 A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) where you build a party instead of one character. The party follows the leader in a chain. Each hero's class is a weapon. Between runs, heroes level up permanently and gold buys camp upgrades. Each family member plays solo runs. The roster, best runs and news are shared.
@@ -60,6 +60,26 @@ Mine scenery (drawn in `run.js` `drawScenery`): the `mine` floor, `rails`, `mine
 
 To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its names to names.js. The server and camp UI read the list.
 
+#### Wings over Emberfall (Campaign II, Tier I; beats follow a classic dragon-cult campaign, all names and text original)
+- 1 Emberfall Burns (streets: Snarlscale; keep: Cyrrak the half-dragon, Marshal Tessa joins). 2 The Raiders' Trail (Kessa; the camp: Sparkmaw, Brother Ivo rescued). 3 The Ashen Hatchery (the Hatchmother; Morvanna, Purple Wyrmspeaker). 4 The Long Road North (Zerrik's lizardfolk; Sable, White Wyrmspeaker at Frostveil Lodge). 5 Castle in the Clouds (Stormtalon the Blue; Vorgath, Black Wyrmspeaker).
+- New foes: kobolds (plain, slinger, winged), cultists, dragonclaws, adepts (casters), guard/frost drakes (the dragon critter recolored), dragonsworn half-dragons.
+- Diff 1.15 to 2.2 (a touch above The Lost Forge), pays ×1.25.
+
+### Tiers
+- Every campaign has `tier`, `pay` (gold multiplier) and `power` (recommended guild power per chapter, compared with `powerScore`: invested gold / 100 + 5 × the top three hero levels).
+- Tier I is open to all. A tier opens when any campaign of the tier below is finished (checked on the server in `campaignOpen`).
+- `UPCOMING` lists campaigns still being written, shown locked: Crown of the Five Wyrms (Tier II) and The Lightless Deep (Tier III).
+
+## Guild Tree, subclasses and feats (`progression.js`)
+- Gold buys ranks in six branches: Arms (damage, crits, attack speed, +attack levels), Endurance (HP, armor, damage reduction, extra Second Winds), Arcana (area, power recharge and strength, +projectiles), Command (rally, formation drill, Strength in Numbers, Sworn Companions = start with more heroes), Fortune (gold, XP, rerolls, a 4th level-up choice) and Class Training (per class: Drills, two subclass unlocks, Mastery). About 500k gold in all.
+- Nodes have prerequisites (`req`). Respec refunds every coin, for one hall or everything; nodes that depended on refunded ones go too. The 11 old camp upgrades kept their ids and prices.
+- Subclasses at hero level 3: three per class. The first is SRD 5.2 (Champion, Berserker, Devotion, Life, Evoker, Draconic, Fiend, Hunter, Thief, Open Hand, Land, Lore) and open to all; two original ones are unlocked in Class Training. Some change how a hero fights entirely: Warlord (buffs the party, hits softer), Spellblade/Blade Pact (melee casters), Weapon Master monk, Duelist rogue, Circle of Fangs (fights as a bear), Beastbond (wolf companion).
+- Feats at levels 4, 8, 12, 16 and an Epic Boon at 19. SRD 5.2 names where they exist (Ability Score Improvement, Alert, Savage Attacker, Archery, Defense, Great Weapon Fighting, Two-Weapon Fighting, Magic Initiate, Grappler, Skilled, the Boons), original names for the rest.
+- Everything is a "knob" (`fx`). The run sums tree knobs into `T`/`M` and each hero's into `m.k`: crit chance and damage, boss damage, lifesteal, heal on kill, damage reduction, dodge, healing, power recharge and strength, party auras (allyDmg/allyCd/allyArmor/allyDr), a replacement attack (`atk`), a second attack at 60% (`atk2`, a prototype "twin" of the hero), a shape (`critter`) and a pet. Damage is credited to the hero through `CUR`, so crits and lifesteal work for shots, effects and zones too.
+
+## Quest log
+- A small see-through panel under the HP bar. Story: the chapter's fights in order (✓ done, ▸ current with a countdown to the boss, ○ ??? still to come); a stage can set `quest` text. Free play: the next boss and your longest night.
+
 ## Battlefield
 - Trees, rocks, carts, buildings and other solid scenery block heroes and regular monsters (`SOLID` and `shapesOf` in run.js). Footprints are flat ellipses at the base. Bosses smash through; heroes far behind the party slip through to catch up. Bushes, flowers, small rocks and ore stay walkable.
 - Solid scenery is y-sorted with the sprites and turns see-through when one of your heroes is behind it.
@@ -80,7 +100,7 @@ Preset companions who can appear in a level-up recruit offer (rolled per level-u
 ## Between runs (server)
 - Rewards: gold = coins + kills/8 + 5 per 30s + 250 for a victory (×Greed). Hero XP = 0.6 × run XP + 0.5/s + 200 for a victory (×Wisdom), given to every roster hero who ended in the party.
 - A hero needs 100 × level XP to level up (max 20). Each level gives +4% damage and +6% HP, and the starting attack level is 1 + floor(level/5).
-- Camp upgrades are in `UPGRADES`. Runs start with one hero; the first level-up always offers a companion (a benched roster hero or a wanderer).
+- The Guild Tree, subclasses and feats are in `progression.js` (see below). Runs start with one hero (more with Sworn Companions); the first level-up always offers a companion (a benched roster hero or a wanderer).
 - The server sanity-caps reported results and dedupes them by runId. It trusts the client otherwise; this is a family game, not a competitive ladder.
 
 ## Balance target (bot sims)

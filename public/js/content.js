@@ -1,5 +1,5 @@
-// Harlan's Heroes: Night of the Horde: shared game data (client and server).
-export const GAME_NAME = "Harlan's Heroes: Night of the Horde";
+// The Adventures of Harlan's Heroes: shared game data (client and server).
+export const GAME_NAME = "The Adventures of Harlan's Heroes";
 export const RUN_SECONDS = 600;          // the Vampire Lord rises at 10:00
 export const MAX_PARTY = 6;              // including recruits picked up during a run
 export const MAX_ROSTER = 8;
@@ -88,20 +88,7 @@ export const RELICS = {
   wisdom:  { name: "Crown of Wisdom",   icon: "👑", desc: "+10% experience", max: 5 },
 };
 
-// Camp upgrades bought with gold between runs.
-export const UPGRADES = {
-  rally:     { name: "Rallying Banner", icon: "🚩", desc: "Heroes who join mid-run arrive with +1 attack level", max: 2, cost: (r) => [400, 1500][r] },
-  might:     { name: "Might",         icon: "💪", desc: "+5% damage", max: 5, cost: (r) => 150 * (r + 1) },
-  toughness: { name: "Toughness",     icon: "❤️", desc: "+8% max HP", max: 5, cost: (r) => 150 * (r + 1) },
-  armor:     { name: "Armor",         icon: "🛡️", desc: "+1 armor", max: 3, cost: (r) => 300 * (r + 1) },
-  recovery:  { name: "Recovery",      icon: "🧪", desc: "+0.2 HP per second", max: 3, cost: (r) => 250 * (r + 1) },
-  swift:     { name: "Swiftness",     icon: "🥾", desc: "+5% move speed", max: 3, cost: (r) => 200 * (r + 1) },
-  magnet:    { name: "Magnet",        icon: "🧲", desc: "+20% pickup range", max: 3, cost: (r) => 150 * (r + 1) },
-  greed:     { name: "Greed",         icon: "🪙", desc: "+10% gold", max: 5, cost: (r) => 200 * (r + 1) },
-  wisdom:    { name: "Wisdom",        icon: "📖", desc: "+8% experience", max: 5, cost: (r) => 200 * (r + 1) },
-  reroll:    { name: "Second Thoughts", icon: "🎲", desc: "+1 reroll of level-up choices per run", max: 3, cost: (r) => 300 * (r + 1) },
-  revival:   { name: "Second Wind",   icon: "🕊️", desc: "Once per run, revive at half HP", max: 1, cost: () => 2000 },
-};
+// Camp upgrades (the Guild Tree), subclasses and feats live in progression.js.
 
 import { NAMES } from "./names.js";
 // Monsters: layers for the paper-doll compositor ({id, colors}) plus stats.
@@ -146,6 +133,26 @@ export const MONSTERS = {
   thornjaw: { name: NAMES.dragon, hp: 6200, speed: 58, dmg: 26, xp: 500, scale: 2.2, boss: true, breath: true, breathColor: ["#2fbf3a", "#c8f56a", "#60ff60"], critter: "dragon_green", layers: [] },
   cinderskull: { name: NAMES.wraith, hp: 3600, speed: 56, dmg: 22, xp: 220, scale: 1.6, boss: true, caster: { every: 1.8, count: 5, spread: 0.26, speed: 160, color: "#ff8a2a", dmg: 0.9 }, critter: "flameskull", cscale: 1.7, layers: [] },
   vexa:     { name: `${NAMES.villain}, ${NAMES.villainTitle}`, hp: 7000, speed: 70, dmg: 26, xp: 600, scale: 1.7, boss: true, caster: { every: 1.6, count: 7, spread: 0.22, speed: 170, color: "#b04cff", dmg: 1.0, ring: 5 }, critter: "drow_mage", cscale: 1.7, layers: [] },
+  // ---- Campaign II: the dragon cult ----
+  kobold:   { name: "Kobold",       hp: 9,   speed: 82, dmg: 4,  xp: 1, scale: 0.66, layers: [L("body", { body: "amber" }), L("head_lizard_m", { body: "amber" }), L("tail_lizard", { body: "amber" }), L("pants", { cloth: "brown" }), L("dagger")] },
+  kslinger: { name: "Kobold Slinger", hp: 8, speed: 74, dmg: 4, xp: 2, scale: 0.66, kite: 140, caster: { every: 2.6, count: 1, spread: 0, speed: 200, color: "#b8a888", dmg: 0.9 }, layers: [L("body", { body: "taupe" }), L("head_lizard_m", { body: "taupe" }), L("tail_lizard", { body: "taupe" }), L("pants", { cloth: "leather" }), L("shirt_short", { cloth: "tan" })] },
+  winged:   { name: "Winged Kobold", hp: 10, speed: 104, dmg: 5, xp: 2, scale: 0.68, layers: [L("body", { body: "bronze" }), L("head_lizard_m", { body: "bronze" }), L("wings_dragon", { body: "bronze" }), L("tail_lizard", { body: "bronze" }), L("pants", { cloth: "brown" })] },
+  cultist:  { name: "Cultist",      hp: 22,  speed: 70, dmg: 6,  xp: 2, scale: 0.92, layers: [L("body", { body: "light" }), L("head_human_m", { body: "light" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "purple" }), L("hood", { cloth: "purple" }), L("dagger")] },
+  dragonclaw: { name: "Dragonclaw", hp: 44, speed: 76, dmg: 10, xp: 4, scale: 1.0, layers: [L("body", { body: "bronze" }), L("head_human_m", { body: "bronze" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "purple" }), L("hair_buzz", { hair: "black" }), L("longsword")] },
+  adept:    { name: "Cult Adept",   hp: 26,  speed: 62, dmg: 7,  xp: 4, scale: 0.92, build: "female", kite: 170, caster: { every: 2.4, count: 2, spread: 0.3, speed: 160, color: "#b070ff", dmg: 0.9 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_purple", { cloth: "purple" }), L("hood", { cloth: "black" }), L("staff")] },
+  drake:    { name: "Guard Drake",  hp: 62,  speed: 68, dmg: 12, xp: 6, scale: 1.0, critter: "drake", cscale: 0.58, layers: [] },
+  wdrake:   { name: "Frost Drake",  hp: 70,  speed: 66, dmg: 12, xp: 6, scale: 1.0, critter: "drake_white", cscale: 0.6, layers: [] },
+  scaled:   { name: "Dragonsworn",  hp: 90,  speed: 60, dmg: 15, xp: 8, scale: 1.15, layers: [L("body", { body: "blue" }), L("head_lizard_m", { body: "blue" }), L("horns_curled", { body: "blue" }), L("tail_lizard", { body: "blue" }), L("pants", { cloth: "navy" }), L("armour_plate"), L("waraxe")] },
+  snarlscale: { name: `${NAMES.koboldBoss}, Kobold Warlord`, hp: 1200, speed: 80, dmg: 14, xp: 80, scale: 1.25, boss: true, layers: [L("body", { body: "amber" }), L("head_lizard_m", { body: "amber" }), L("horns_curled", { body: "amber" }), L("tail_lizard", { body: "amber" }), L("pants", { cloth: "maroon" }), L("armour_leather"), L("cape", { cloth: "red" }), L("mace")] },
+  cyrrak:   { name: `${NAMES.champion}, half-dragon champion`, hp: 2200, speed: 66, dmg: 20, xp: 160, scale: 1.6, boss: true, breath: true, breathColor: ["#3a7ad8", "#bfe0ff", "#7ab8ff"], layers: [L("body", { body: "blue" }), L("head_lizard_m", { body: "blue" }), L("horns_back", { body: "blue" }), L("wings_dragon", { body: "blue" }), L("tail_lizard", { body: "blue" }), L("pants", { cloth: "navy" }), L("armour_plate"), L("waraxe")] },
+  kessa:    { name: `${NAMES.captain2}, Cult Captain`, hp: 1800, speed: 72, dmg: 17, xp: 120, scale: 1.45, boss: true, layers: [L("body", { body: "taupe" }), L("head_human_m", { body: "taupe" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "purple" }), L("hair_parted", { hair: "black" }), L("longsword")] },
+  sparkmaw: { name: `${NAMES.drakeAlpha}, the raiders' drake`, hp: 2600, speed: 70, dmg: 22, xp: 200, scale: 1.6, boss: true, breath: true, breathColor: ["#3a7ad8", "#bfe0ff", "#7ab8ff"], critter: "drake_big", cscale: 1.05, layers: [] },
+  hatchmother: { name: `${NAMES.hatchmother}`, hp: 2800, speed: 58, dmg: 22, xp: 200, scale: 1.7, boss: true, breath: true, breathColor: ["#3a7ad8", "#bfe0ff", "#7ab8ff"], critter: "drake_big", cscale: 1.2, layers: [] },
+  morvanna: { name: `${NAMES.purple}, the Purple Wyrmspeaker`, hp: 3600, speed: 60, dmg: 22, xp: 260, scale: 1.5, boss: true, build: "female", caster: { every: 1.9, count: 5, spread: 0.28, speed: 160, color: "#c070ff", dmg: 1.0 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_purple", { cloth: "purple" }), L("cape", { cloth: "black" }), L("hair_long", { hair: "black" }), L("crystal")] },
+  zerrik:   { name: `${NAMES.lizardChief}, Lizardfolk War Chief`, hp: 3200, speed: 64, dmg: 24, xp: 220, scale: 1.8, boss: true, regen: 0.003, layers: [L("body", { body: "dark_green" }), L("head_lizard_m", { body: "dark_green" }), L("tail_lizard", { body: "dark_green" }), L("pants", { cloth: "teal" }), L("armour_leather"), L("cape", { cloth: "forest" }), L("waraxe")] },
+  sable:    { name: `${NAMES.white}, the White Wyrmspeaker`, hp: 4800, speed: 62, dmg: 24, xp: 330, scale: 1.55, boss: true, build: "female", caster: { every: 1.7, count: 6, spread: 0.24, speed: 170, color: "#cfeaff", dmg: 1.0, ring: 4 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_white", { cloth: "white" }), L("cape", { cloth: "sky" }), L("hair_long", { hair: "white" }), L("staff")] },
+  stormtalon: { name: NAMES.blueDragon, hp: 7800, speed: 62, dmg: 28, xp: 550, scale: 2.3, boss: true, breath: true, breathColor: ["#3a7ad8", "#e8f4ff", "#9ad0ff"], critter: "dragon_blue", layers: [] },
+  vorgath:  { name: `${NAMES.black}, the Black Wyrmspeaker`, hp: 8600, speed: 68, dmg: 28, xp: 650, scale: 1.8, boss: true, breath: true, breathColor: ["#3a5a1a", "#b8e05a", "#6aa02a"], caster: { every: 2.2, count: 6, spread: 0.26, speed: 170, color: "#8ad040", dmg: 1.0 }, layers: [L("body", { body: "black" }), L("head_lizard_m", { body: "black" }), L("horns_curled", { body: "black" }), L("wings_dragon", { body: "black" }), L("tail_lizard", { body: "black" }), L("pants", { cloth: "black" }), L("armour_plate"), L("cape", { cloth: "purple" }), L("waraxe")] },
   vlord:    { name: "The Vampire Lord", hp: 6000, speed: 70, dmg: 30, xp: 400, scale: 1.8, boss: true, final: true, layers: [L("body", { body: "porcelain" }), L("head_vampire", { body: "porcelain" }), L("wings_bat"), L("cape", { cloth: "maroon" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "black" }), L("amulet_star")] },
 };
 // Spawn table by minute: [monster, weight]. Elites appear every 75s, bosses at fixed times.
@@ -171,10 +178,11 @@ export const maxMonsters = 300;
 export const xpForLevel = (lvl) => Math.round(5 + lvl * 4 + lvl * lvl * 0.45); // in-run levels
 
 // Rewards after a run (computed by the client, sanity-checked by the server).
-export function runRewards({ seconds, kills, gold, xp, victory, greed = 0, wisdom = 0 }) {
+// goldMul/xpMul are the Guild Tree's bonuses (0.1 = +10%).
+export function runRewards({ seconds, kills, gold, xp, victory, goldMul = 0, xpMul = 0 }) {
   return {
-    gold: Math.round((gold + Math.floor(kills / 8) + Math.floor(seconds / 30) * 5 + (victory ? 250 : 0)) * (1 + 0.1 * greed)),
-    heroXp: Math.round((xp * 0.6 + seconds * 0.5 + (victory ? 200 : 0)) * (1 + 0.08 * wisdom)),
+    gold: Math.round((gold + Math.floor(kills / 8) + Math.floor(seconds / 30) * 5 + (victory ? 250 : 0)) * (1 + goldMul)),
+    heroXp: Math.round((xp * 0.6 + seconds * 0.5 + (victory ? 200 : 0)) * (1 + xpMul)),
   };
 }
 // Hero level bonuses (persistent).

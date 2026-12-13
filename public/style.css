@@ -14,7 +14,8 @@ h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; } h3 { font-size: 1rem; }
 .card { background: var(--parch); border: 3px solid var(--edge); border-radius: 10px; box-shadow: 0 0 0 3px var(--wood), 0 10px 40px #000a;
   padding: 18px; width: min(560px, 100%); max-height: 100%; overflow: auto; }
 .title-card { text-align: center; }
-.title-card h1 { font-size: 2rem; color: #6b2a12; } .title-card h2 { color: var(--muted); font-style: italic; }
+.title-card h1 { font-size: 2rem; color: #6b2a12; margin-top: 0; } .title-card h2 { color: var(--muted); font-style: italic; }
+.title-card h2.pre { margin: 0; font-size: 1rem; } .camp-head .pre { font-style: italic; margin-bottom: -2px; }
 .crest { font-size: 2.6rem; }
 label { display: block; text-align: left; font-weight: 600; margin: .6em 0; }
 input, select { display: block; width: 100%; margin-top: .25em; padding: .55em .6em; font: inherit; border: 2px solid var(--edge); border-radius: 6px; background: #fffaf0; color: var(--ink); }
@@ -168,3 +169,29 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .cut-title small { font: 700 .9rem system-ui; letter-spacing: .25em; text-transform: uppercase; color: var(--gold); }
 .cut-title b { font: 700 2rem Georgia, serif; text-align: center; padding: 0 12px; }
 @keyframes titlein { 0% { opacity: 0; transform: translateY(8px); } 15%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* ---- guild tree, builds, campaigns ---- */
+.hero-card .col { display: flex; flex-direction: column; gap: 4px; }
+.build-line { color: #3d5a2a; margin-top: 2px; } .build-line .todo { color: #b4500f; font-weight: 700; }
+.camps { display: grid; gap: 6px; margin: 6px 0 10px; }
+.camp-pick { display: block; text-align: left; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--edge); background: #fffaf0; color: inherit; font: inherit; cursor: pointer; }
+.camp-pick small { display: block; color: #5a4a36; } .camp-pick small.muted { color: var(--muted); font-size: .8rem; }
+.camp-pick.on { border-color: #6b2a12; background: #fff0cc; box-shadow: 0 0 0 2px #6b2a1233; }
+.camp-pick.locked { opacity: .55; cursor: default; } .camp-pick.soon { border-style: dashed; }
+.tier { float: right; font: 700 .7rem system-ui; padding: 1px 7px; border-radius: 99px; color: #fff; background: #3d7a3a; }
+.tier.t2 { background: #2a5aa8; } .tier.t3 { background: #7a2a8a; }
+.power { display: block; font-weight: 700; font-size: .76rem; } .power.ok { color: #2f7a2f; } .power.warn { color: #b4700f; } .power.bad { color: #b42a1a; }
+.guild-sum { flex-wrap: wrap; align-items: center; margin: 6px 0; font-size: .9rem; }
+.branches { margin: 6px 0; }
+.node { display: flex; align-items: center; gap: .5em; background: #fffaf0; border: 2px solid var(--parch2); border-radius: 8px; padding: .5em .7em; }
+.node.maxed { border-color: #9ac48a; background: #f4fbef; } .node.locked { opacity: .6; }
+.req { color: #9a3a1a; font-weight: 600; }
+.pill.ok { background: #cfe8c4; color: #1f5a1f; }
+.build-head { align-items: center; margin: 8px 0; } .build-head h2 { margin: 0; }
+.build-head canvas { width: 64px; height: 64px; image-rendering: pixelated; background: #d9e8c4; border-radius: 6px; }
+.subs { display: grid; gap: 6px; }
+.subc { text-align: left; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--edge); background: #fffaf0; font: inherit; color: inherit; cursor: pointer; }
+.subc small { display: block; color: #5a4a36; } .subc.on { border-color: #6b2a12; background: #fff0cc; box-shadow: 0 0 0 2px #6b2a1233; } .subc.locked { opacity: .55; cursor: default; }
+.feats { display: grid; gap: 6px; }
+.feat-slot { background: #fffaf0; border: 2px solid var(--parch2); border-radius: 8px; padding: .5em .7em; display: grid; gap: 3px; }
+.feat-slot.locked { opacity: .5; } .feat-slot select { font: inherit; padding: 4px; border-radius: 6px; border: 2px solid var(--edge); background: #fff; }

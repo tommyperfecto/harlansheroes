@@ -1,6 +1,7 @@
 // Server rules: rosters, gold, camp upgrades and run results. One JSON blob holds every player.
 import { cleanLook } from "../../../public/js/looks.js";
-import { UPGRADES, MAX_ROSTER, MAX_HERO_LEVEL, heroXpNeed, runRewards, CLASS_KIT, LEGENDS } from "../../../public/js/content.js";
+import { TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx } from "../../../public/js/progression.js";
+import { MAX_ROSTER, MAX_HERO_LEVEL, heroXpNeed, runRewards, CLASS_KIT, LEGENDS } from "../../../public/js/content.js";
 import { CAMPAIGNS, title } from "../../../public/js/campaigns.js";
 
 export class GameError extends Error {}
@@ -50,15 +51,52 @@ function deleteHero(state, p, { heroId }) {
   return {};
 }
 
+// The Guild Tree: buy a rank (its prerequisites met), or respec for a full refund.
 function buy(state, p, { upgrade }) {
-  const u = UPGRADES[upgrade];
+  const u = TREE[upgrade];
   if (!u) throw new GameError("Unknown upgrade.");
   const rank = p.up[upgrade] || 0;
   if (rank >= u.max) throw new GameError("Already at max rank.");
+  if (!reqMet(p.up, upgrade)) throw new GameError("Train the earlier upgrades in this hall first.");
   const cost = u.cost(rank);
   if (p.gold < cost) throw new GameError(`You need ${cost} gold.`);
   p.gold -= cost; p.up[upgrade] = rank + 1;
   return { rank: rank + 1 };
+}
+function respec(state, p, { branch } = {}) {
+  // Everything, or one hall: a node can only be refunded with the nodes that need it.
+  let ids = Object.keys(p.up).filter((id) => !branch || TREE[id]?.branch === branch);
+  const keep = { ...p.up }; for (const id of ids) delete keep[id];
+  // anything left whose prerequisites are now gone goes too
+  let changed = true;
+  while (changed) { changed = false; for (const id of Object.keys(keep)) if (TREE[id] && reqMet(p.up, id) && !reqMet(keep, id)) { delete keep[id]; ids.push(id); changed = true; } }
+  const refund = spentOn(p.up) - spentOn(keep);
+  p.up = keep; p.gold += refund;
+  return { refund };
+}
+function setBuild(state, p, { heroId, sub, feats }) {
+  const h = p.heroes.find((x) => x.id === heroId);
+  if (!h) throw new GameError("That hero isn't in your roster.");
+  const cls = h.look.cls;
+  if (sub !== undefined) {
+    if (sub === null || sub === "") delete h.sub;
+    else {
+      const s = SUBCLASSES[sub];
+      if (!s || s.cls !== cls) throw new GameError("That subclass isn't for this class.");
+      if (h.level < SUBCLASS_LEVEL) throw new GameError(`Subclasses open at hero level ${SUBCLASS_LEVEL}.`);
+      if (!subUnlocked(p.up, s)) throw new GameError("Train that subclass in the Guild Tree first.");
+      h.sub = sub;
+    }
+  }
+  if (feats !== undefined) {
+    if (!Array.isArray(feats)) throw new GameError("Bad feats.");
+    const n = featSlots(h.level), out = feats.slice(0, n).map((f) => (f && FEATS[f] ? f : null));
+    out.forEach((f, i) => { if (f && !featAllowed(f, i, cls)) throw new GameError(`${FEATS[f].name} can't go in that slot.`); });
+    const seen = new Set();
+    for (const f of out) if (f && !FEATS[f].repeat) { if (seen.has(f)) throw new GameError(`${FEATS[f].name} can only be taken once.`); seen.add(f); }
+    h.feats = out;
+  }
+  return {};
 }
 
 function runEnd(state, p, body, now) {
@@ -77,12 +115,14 @@ function runEnd(state, p, body, now) {
   const prog = story ? (p.story[camp.id] = p.story[camp.id] || { cleared: 0, frontier: null }) : null;
   const chapter = story ? int(body.chapter, 1, camp.chapters.length) || 1 : null;
   if (story && chapter > prog.cleared + 1) throw new GameError("That chapter isn't unlocked yet.");
+  if (story && !campaignOpen(p, camp)) throw new GameError("That campaign isn't unlocked yet.");
   const victory = story && !!body.victory && seconds >= 240;
   const heroIds = [...new Set(Array.isArray(body.heroIds) ? body.heroIds : [])].filter((x) => p.heroes.some((h) => h.id === x)).slice(0, 6);
   if (!heroIds.length) throw new GameError("No heroes from your roster went on that run.");
-  const r = runRewards({ seconds, kills, gold, xp, victory, greed: p.up.greed || 0, wisdom: p.up.wisdom || 0 });
-  // Later chapters pay better; replaying a cleared chapter pays a little less for the win.
-  const cm = story ? 1 + 0.15 * (chapter - 1) : 1;
+  const T = treeFx(p.up);
+  const r = runRewards({ seconds, kills, gold, xp, victory, goldMul: T.gold || 0, xpMul: T.xp || 0 });
+  // Later chapters pay better, and so do higher tiers; replaying a cleared chapter pays a little less for the win.
+  const cm = story ? (1 + 0.15 * (chapter - 1)) * (camp.pay || 1) : 1;
   r.gold = Math.round(r.gold * cm * (victory && chapter <= prog.cleared ? 0.8 : 1)); r.heroXp = Math.round(r.heroXp * cm);
   p.gold += r.gold;
   const levelUps = [];
@@ -119,7 +159,12 @@ function runEnd(state, p, body, now) {
   return { gold: r.gold, heroXp: r.heroXp, levelUps, newBest, unlocked, cleared: prog ? prog.cleared : null, best: p.endless };
 }
 
-const ACTIONS = { saveHero, deleteHero, buy, runEnd };
+// Tier 1 campaigns are open to everyone; a higher tier opens when you finish any campaign of the tier below.
+export function campaignOpen(p, camp) {
+  if (!camp.tier || camp.tier <= 1) return true;
+  return Object.values(CAMPAIGNS).some((c) => c.tier === camp.tier - 1 && (p.story?.[c.id]?.cleared || 0) >= c.chapters.length);
+}
+const ACTIONS = { saveHero, deleteHero, buy, respec, setBuild, runEnd };
 export function act(state, pid, body, now) {
   const p = state.players[pid];
   if (!p) throw new GameError("Not signed in.");

@@ -1,1 +1,1 @@
-{ "name": "Harlan's Heroes: Night of the Horde", "short_name": "Harlan's Heroes", "start_url": "/", "display": "standalone", "background_color": "#2a1d12", "theme_color": "#2a1d12", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{ "name": "The Adventures of Harlan's Heroes", "short_name": "Harlan's Heroes", "start_url": "/", "display": "standalone", "background_color": "#2a1d12", "theme_color": "#2a1d12", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

@@ -8,6 +8,7 @@ import {
   CLASS_KIT, CLASS_NAMES, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
   MAX_PARTY, POWERS, spawnRate, hpScale, hpScaleOpen, maxMonsters, xpForLevel, heroBonus, veteranScale,
 } from "./content.js";
+import { treeFx, heroFx, isMelee } from "./progression.js";
 
 const SPACING = 24;
 // Formation slots: [side, forward] offsets from the leader, rotated to the direction of travel.
@@ -63,7 +64,7 @@ function hashf(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 21474
  * startRun({ root, party:[{id,name,look,level}], bench:[same], up:{upgradeId:rank} })
  * Resolves with { victory, seconds, kills, gold, xp, heroIds, level, quit }
  */
-export async function startRun({ root, party, bench = [], up = {}, formation = "wedge", mode = "endless", campaign = "lostforge", chapter = 1 }) {
+export async function startRun({ root, party, bench = [], up = {}, formation = "wedge", mode = "endless", campaign = "lostforge", chapter = 1, best = 0 }) {
   // Two kinds of run. Free play: Longsaddle's five places come round every 5 minutes, harder each time, until the party falls.
   // Story: a chapter of a campaign, its stages and cut scenes played in order.
   const STORY = mode === "story";
@@ -92,10 +93,12 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   await Promise.all(Object.entries(MONSTERS).filter(([id]) => used.has(id)).map(async ([id, m]) => { monsterSheets[id] = m.critter ? await critterSheet(m.critter, m.cscale || m.scale) : await buildSpec({ layers: m.layers, scale: m.scale, build: m.build }); }));
   overlay.classList.add("hidden");
 
+  // The Guild Tree's party-wide bonuses (see progression.js). Each hero adds their own (m.k).
+  const T = treeFx(up);
   // ---------- state ----------
   const S = {
     t: 0, kills: 0, gold: 0, xpTotal: 0, level: 1, xp: 0, xpNeed: xpForLevel(1), hp: 0, maxHp: 0,
-    relics: {}, rerolls: up.reroll || 0, revives: up.revival || 0, paused: false, over: false, victory: false,
+    relics: {}, rerolls: T.reroll || 0, revives: T.revive || 0, pets: [], paused: false, over: false, victory: false,
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
     nextSpawn: 0, nextElite: 75, nextRing: STORY ? 150 : 240, st: 0, seg: 0, eventIdx: 0, stageDone: false, afterAt: 0, cutting: 0, actors: [], props: [], eshots: [], formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1,
   };
@@ -106,24 +109,31 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   const loop = () => Math.floor(S.seg / CHAPTERS.length);
   // Monster toughness follows the clock. In a story the clock restarts each fight (plus 1:30 per fight already won), so the chapter's level sets the pace.
   const mt = () => (STORY ? S.st + 90 * Math.max(0, (S.fights || 1) - 1) : S.t);
+  // Party auras and party-wide perks from heroes' subclasses and feats (Warlord, War Songs, Fleet of Foot...).
+  const team = (k) => S.members.reduce((a, m) => a + (m.down ? 0 : m.k[k] || 0), 0);
   const mods = () => {
     const r = S.relics;
     return {
-      dmg: 1 + 0.05 * (up.might || 0) + 0.1 * (r.might || 0),
-      area: 1 + 0.1 * (r.tome || 0),
-      cd: Math.pow(0.92, r.haste || 0),
-      speed: 105 * (1 + 0.05 * (up.swift || 0) + 0.1 * (r.boots || 0)),
-      magnet: 80 * (1 + 0.2 * (up.magnet || 0) + 0.35 * (r.lode || 0)),
-      armor: (up.armor || 0) + (r.shield || 0),
-      regen: 0.2 * (up.recovery || 0) + 0.4 * (r.regen || 0),
-      gold: 1 + 0.1 * (up.greed || 0) + 0.2 * (r.coin || 0),
-      xp: 1 + 0.08 * (up.wisdom || 0) + 0.1 * (r.wisdom || 0),
-      proj: r.multi || 0,
-      hp: 1.3 + 0.1 * (up.toughness || 0) + 0.12 * (r.heart || 0),
+      dmg: 1 + (T.dmg || 0) + 0.1 * (r.might || 0) + team("allyDmg") + (T.numbers || 0) * S.members.length,
+      area: (1 + (T.area || 0)) * (1 + 0.1 * (r.tome || 0)),
+      cd: Math.pow(0.92, r.haste || 0) * (1 - (T.cd || 0)) * Math.max(0.6, 1 - team("allyCd")),
+      speed: 105 * (1 + (T.speed || 0) + team("speed") + 0.1 * (r.boots || 0)),
+      magnet: 80 * (1 + (T.magnet || 0) + 0.35 * (r.lode || 0)),
+      armor: (T.armor || 0) + (r.shield || 0) + team("allyArmor"),
+      regen: (T.regen || 0) + 0.4 * (r.regen || 0),
+      gold: 1 + (T.gold || 0) + team("gold") + 0.2 * (r.coin || 0),
+      xp: 1 + (T.xp || 0) + team("xp") + 0.1 * (r.wisdom || 0),
+      proj: (r.multi || 0) + (T.proj || 0),
+      hp: 1.3 + (T.hp || 0) + 0.12 * (r.heart || 0),
+      dr: (T.dr || 0) + team("allyDr"),
     };
   };
   let M = mods();
-  const memberHp = (m) => CLASS_KIT[m.cls].hp * (m.legend ? LEGENDS[m.legend].hpMul : 1) * (1 + heroBonus(m.level).hp);
+  const memberHp = (m) => CLASS_KIT[m.cls].hp * (m.legend ? LEGENDS[m.legend].hpMul : 1) * (1 + heroBonus(m.level).hp) * Math.max(0.5, 1 + (m.k.hp || 0) + (m.k.chp || 0));
+  // How hard a hero's own hits land (subclass, feats, class drills), apart from the party's bonuses.
+  const ownDmg = (m, atk = m.atk) => Math.max(0.3, 1 + (m.k.dmg || 0) + (m.k.cdmg || 0) + (isMelee(atk) ? m.k.melee || 0 : m.k.ranged || 0));
+  const powerCd = (m) => pw(m).cd * Math.sqrt(M.cd) * Math.max(0.35, 1 - (T.pcd || 0) - (m.k.pcd || 0) - (m.k.cpcd || 0));
+  const healMul = (m) => 1 + (m.k.healMul || 0);
   // A legend's power replaces its class power.
   const pw = (m) => (m.legend ? LEGENDS[m.legend].power : POWERS[m.cls]);
   function say(m, text, t = 2.6) { m.say = { text, t }; }
@@ -165,13 +175,24 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   async function addMember(h, temp = false) {
     const Lg = h.legend ? LEGENDS[h.legend] : null;
     const look = Lg && Lg.critter ? null : cleanLook(h.look), cls = Lg ? Lg.cls : look.cls;
+    // Roster heroes bring their subclass, feats and class training; strangers and legends come as they are.
+    const k = temp || Lg ? {} : heroFx(h, up);
+    const critter = (Lg && Lg.critter) || k.critter || null;
     const m = {
-      uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: CLASS_KIT[cls].atk,
-      alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (S.members.length ? up.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: Lg && Lg.critter ? await critterSheet(Lg.critter) : await buildSheet(look),
-      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: (Lg ? Lg.power : POWERS[cls]).cd * 0.5, guardUntil: 0, rageUntil: 0,
+      uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: k.atk || CLASS_KIT[cls].atk, k, critter,
+      alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (T.startAtk || 0) + (k.cstart || 0) + (S.members.length ? T.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: critter ? await critterSheet(critter) : await buildSheet(look),
+      x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: (Lg ? Lg.power : POWERS[cls]).cd * (k.charged || T.charged ? 0 : 0.5), guardUntil: 0, rageUntil: 0,
     };
+    // A second attack (Magic Initiate, Spellblade...): a shadow of the hero with its own attack and cooldown, at 60% power.
+    if (k.atk2 && k.atk2 !== m.atk) {
+      const t = Object.create(m); t.owner = m; t.atk = k.atk2; t.mul = 0.6; t.cd = rnd(0.5, 1.5); t.orbit = 0;
+      Object.defineProperty(t, "alvl", { get: () => Math.max(1, m.alvl - 1) });
+      m.twin = t;
+    }
+    if (k.pet) S.pets.push({ pet: true, owner: m, x: 0, y: 0, dir: "down", frame: 0, moving: false, hp: 1, maxHp: 1, cd: 0, sheet: await critterSheet(k.pet, 0.85) });
     const lead = S.members.length ? leader() : null;
     if (lead) { m.x = lead.x; m.y = lead.y; }
+    for (const p of S.pets) if (p.owner === m) { p.x = m.x - 16; p.y = m.y + 10; }
     S.members.push(m);
     if (Lg) say(m, Lg.say.join, 3);
     recomputeHp();
@@ -273,15 +294,26 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   }
   function rollWave() { const w = waveFor(), tot = w.reduce((a, b) => a + b[1], 0); let r = rnd(tot); for (const [id, n] of w) { if ((r -= n) < 0) return id; } return w[0][0]; }
 
+  // CUR is the hero whose attack is landing right now (set around fire(), powers, shots, effects and zones).
+  let CUR = null;
   function damage(e, amt, opts = {}) {
     if (e.dead) return;
+    const src = CUR, k = src ? src.k : null;
+    let crit = false;
+    if (k) {
+      if (k.bossDmg && (e.boss || e.elite)) amt *= 1 + k.bossDmg;
+      const cc = (k.crit || 0) + (T.crit || 0);
+      if (cc && Math.random() < cc) { crit = true; amt *= 2 + (k.critDmg || 0) + (T.critDmg || 0); }
+      if (k.grab && isMelee(src.atk)) opts = { ...opts, slow: 1, slowK: 0.45 };
+    }
     amt = Math.max(1, Math.round(amt * rnd(0.9, 1.1)));
+    if (k && k.lifesteal) { const h = src.owner || src; if (!h.down) h.hp = Math.min(h.maxHp, h.hp + amt * k.lifesteal); }
     e.hp -= amt; e.flash = 0.1;
     if (opts.kx) { const res = e.boss ? 0.08 : e.elite ? 0.4 : 1; e.kx += opts.kx * res; e.ky += opts.ky * res; }
     if (opts.slow) { e.slow = Math.max(e.slow, opts.slow); e.slowK = opts.slowK || 0.5; }
     if (opts.stun && !e.boss) e.stun = Math.max(e.stun || 0, opts.stun);
-    if (S.nums.length < 70) S.nums.push({ x: e.x + rnd(-6, 6), y: e.y - 30 * e.def.scale, v: amt, t: 0.7, big: amt >= 40 });
-    if (e.hp <= 0) kill(e);
+    if (S.nums.length < 70) S.nums.push({ x: e.x + rnd(-6, 6), y: e.y - 30 * e.def.scale, v: crit ? amt + "!" : amt, t: crit ? 0.9 : 0.7, big: amt >= 40 || crit });
+    if (e.hp <= 0) { kill(e); if (k && k.killHeal) { const h = src.owner || src; if (!h.down) h.hp = Math.min(h.maxHp, h.hp + k.killHeal); } }
   }
   function kill(e) {
     e.dead = true; S.kills++;
@@ -306,16 +338,27 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
 
   // ---------- attacks ----------
   function stats(m) {
-    const s = attackStats(m.atk, m.alvl);
-    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1);
-    if (s.area) s.area *= M.area;
-    s.cd *= M.cd;
+    const s = attackStats(m.atk, m.alvl), k = m.k;
+    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1) * ownDmg(m) * (m.mul || 1);
+    if (s.area) s.area *= M.area * (1 + (k.area || 0));
+    s.cd *= M.cd * Math.max(0.5, 1 - (k.cd || 0));
+    if (s.count) s.count += k.count || 0;
     if (PROJECTILE_ATKS.has(m.atk) && s.count) s.count += M.proj;
+    if (s.pierce !== undefined) s.pierce += k.pierce || 0;
+    if (s.knock) s.knock += k.knock || 0;
+    if (s.heal) s.heal *= healMul(m);
     return s;
+  }
+  // Fires an attack or a power, so its damage (now, or later from a shot, effect or zone) counts as that hero's.
+  function as(m, fn) {
+    const b = S.fx.length, c = S.zones.length;
+    CUR = m; fn(m); CUR = null;
+    for (let i = b; i < S.fx.length; i++) S.fx[i].by = m;
+    for (let i = c; i < S.zones.length; i++) S.zones[i].by = m;
   }
   function shoot(m, tx, ty, s, kind, extra = {}) {
     const a = Math.atan2(ty - m.y, tx - m.x) + (extra.spread || 0);
-    S.shots.push({ kind, x: m.x, y: m.y - 16, vx: Math.cos(a) * s.speed, vy: Math.sin(a) * s.speed, dmg: s.dmg, pierce: s.pierce || 0, life: 1.6, hit: new Set(), r: kind === "fireball" ? 9 : 6, a, ...extra });
+    S.shots.push({ by: m, kind, x: m.x, y: m.y - 16, vx: Math.cos(a) * s.speed, vy: Math.sin(a) * s.speed, dmg: s.dmg, pierce: s.pierce || 0, life: 1.6, hit: new Set(), r: kind === "fireball" ? 9 : 6, a, ...extra });
   }
   function fire(m) {
     const s = stats(m);
@@ -409,7 +452,8 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   }
 
   // ---------- class powers ----------
-  function powerDmg(m, base) { return base * M.dmg * (1 + heroBonus(m.level).dmg) * (1 + 0.15 * (m.alvl - 1)); }
+  function powerDmg(m, base) { return base * M.dmg * (1 + heroBonus(m.level).dmg) * (1 + 0.15 * (m.alvl - 1)) * ownDmg(m) * pmul(m); }
+  const pmul = (m) => 1 + (T.pmul || 0) + (m.k.pmul || 0);
   function crowdCenter(m, r) {
     let best = null, bn = -1;
     for (const e of S.enemies) { if (e.dead || (e.x - m.x) ** 2 + (e.y - m.y) ** 2 > 320 * 320) continue; let n = 0; near(e.x, e.y, r, () => n++); if (n > bn) { bn = n; best = e; } }
@@ -434,6 +478,9 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   }
   function usePower(m) {
     if (m.down || m.pcd > 0 || S.paused || S.over || S.cutting) return;
+    as(m, castPower);
+  }
+  function castPower(m) {
     const P = pw(m), cx = m.x, cy = m.y - 14;
     if (m.legend) say(m, LEGENDS[m.legend].say.power, 3);
     switch (m.legend || m.cls) {
@@ -448,13 +495,13 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         });
         m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.3); break;
       }
-      case "fighter": m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.6); m.guardUntil = S.t + 6; S.fx.push({ kind: "heal", x: m.x, y: m.y, t: 0.8, max: 0.8 }); break;
+      case "fighter": m.hp = Math.min(m.maxHp, m.hp + m.maxHp * Math.min(1, 0.6 * pmul(m))); m.guardUntil = S.t + 6; S.fx.push({ kind: "heal", x: m.x, y: m.y, t: 0.8, max: 0.8 }); break;
       case "barbarian": m.rageUntil = S.t + 8; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 60, color: "#ff5a3c", t: 0.5, max: 0.5 }); break;
       case "paladin": {
         const t = S.members.slice().sort((a, b) => (a.down ? -1 : a.hp / a.maxHp) - (b.down ? -1 : b.hp / b.maxHp))[0];
         if (t.down) { t.down = false; t.downT = 0; } t.hp = t.maxHp; S.fx.push({ kind: "heal", x: t.x, y: t.y, t: 1, max: 1 }); break;
       }
-      case "cleric": for (const q of S.members) { if (q.down) { q.down = false; q.downT = 0; q.hp = 0; } q.hp = Math.min(q.maxHp, q.hp + q.maxHp * 0.35); S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 1, max: 1 }); } break;
+      case "cleric": for (const q of S.members) { if (q.down) { q.down = false; q.downT = 0; q.hp = 0; } q.hp = Math.min(q.maxHp, q.hp + q.maxHp * Math.min(1, 0.35 * pmul(m) * healMul(m))); S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 1, max: 1 }); } break;
       case "wizard": {
         const e = crowdCenter(m, 90); const x = e ? e.x : cx + m.fx * 120, y = e ? e.y : cy + m.fy * 120;
         S.fx.push({ kind: "boom", x, y, r: 115 * M.area, t: 0.5, max: 0.5 }); S.shake = 0.3;
@@ -477,7 +524,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       case "druid": S.zones.push({ x: m.x, y: m.y, r: 150 * M.area, t: 4, tick: 0, tickEvery: 0.5, dmg: powerDmg(m, 6), stun: 0.6 }); break;
       case "bard": S.inspireUntil = S.t + 8; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 70, color: "#ffd84a", t: 0.6, max: 0.6 }); break;
     }
-    m.pcd = P.cd * Math.sqrt(M.cd); m.readyT = 0; S.powerLog = S.powerLog || {}; S.powerLog[m.legend || m.cls] = (S.powerLog[m.legend || m.cls] || 0) + 1;
+    m.pcd = powerCd(m); m.readyT = 0; S.powerLog = S.powerLog || {}; S.powerLog[m.legend || m.cls] = (S.powerLog[m.legend || m.cls] || 0) + 1;
     S.banner = { text: `${P.icon} ${m.name}: ${P.name}!`, t: 1.4 };
     syncPowerBar(true);
   }
@@ -488,7 +535,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       const P = pw(m), b = document.createElement("button"); b.className = "pw" + (m.legend ? " legend" : ""); b.title = `${P.name}: ${P.desc}`;
       b.innerHTML = `<canvas width="44" height="44"></canvas><span class="pi">${P.icon}</span><span class="pk">${i + 1}</span><i class="hpb"><b></b></i><span class="cool"></span>`;
       const c = b.querySelector("canvas").getContext("2d"); c.imageSmoothingEnabled = false;
-      if (m.legend && LEGENDS[m.legend].critter) c.drawImage(m.sheet.canvas, 0, 128, 64, 64, -2, 0, 48, 48);
+      if (m.critter) c.drawImage(m.sheet.canvas, 0, 128, 64, 64, -2, 0, 48, 48);
       else drawFrame(c, m.sheet, "down", 0, 22, 70, 1.4 / (m.sheet.scale || 1));
       b.onpointerdown = (e) => { e.stopPropagation(); e.preventDefault(); usePower(m); };
       m.btn = b; bar_.append(b);
@@ -500,7 +547,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     if (!force && S.t - lastSync < 0.1) return; lastSync = S.t;
     for (const m of S.members) {
       if (!m.btn) continue;
-      const P = pw(m), k = m.down ? 1 : m.pcd / (P.cd * Math.sqrt(M.cd));
+      const k = m.down ? 1 : m.pcd / powerCd(m);
       m.btn.style.setProperty("--p", k.toFixed(3));
       m.btn.classList.toggle("ready", !m.down && m.pcd <= 0); m.btn.classList.toggle("down", m.down);
       m.btn.querySelector(".hpb b").style.width = (m.down ? 0 : (100 * m.hp) / m.maxHp).toFixed(0) + "%";
@@ -532,7 +579,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       opts.push({ kind: "relic", id, w: rank ? 2.2 : 1.5, icon: r.icon, title: `${r.name}${rank ? " " + (rank + 1) : ""}`, desc: r.desc });
     }
     const out = [];
-    while (out.length < 3 && opts.length) {
+    while (out.length < 3 + (T.choice || 0) && opts.length) {
       const tot = opts.reduce((a, o) => a + o.w, 0); let r = rnd(tot), i = 0;
       for (; i < opts.length - 1; i++) if ((r -= opts[i].w) < 0) break;
       out.push(opts.splice(i, 1)[0]);
@@ -666,20 +713,44 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       m.pcd = Math.max(0, m.pcd - dt);
       if (m.rageUntil > S.t && m.atk === "axes") m.orbit = Math.max(m.orbit, 0.2);
       if (m.pcd <= 0 && (m.autoT = (m.autoT || 0) - dt) <= 0) { m.autoT = 0.25; if (wantsPower(m)) usePower(m); }
-      if (m.cd <= 0) fire(m);
+      if (m.cd <= 0) as(m, fire);
+      if (m.twin) { m.twin.cd -= dt * (S.inspireUntil > S.t ? 1.5 : 1); if (m.twin.cd <= 0) as(m.twin, fire); }
       if (m.orbit > 0) {
+        CUR = m;
         m.orbit -= dt; m.orbitA += dt * 4.2;
         const s = stats(m);
         for (let k = 0; k < s.count; k++) {
           const a = m.orbitA + (k / s.count) * Math.PI * 2, ax = m.x + Math.cos(a) * s.area, ay = m.y - 14 + Math.sin(a) * s.area * 0.8;
           near(ax, ay, 14, (e) => { const key = m.uid; if ((e.hitAt.get(key) || 0) <= S.t) { e.hitAt.set(key, S.t + s.hitcd); damage(e, s.dmg, { kx: Math.cos(a) * 60, ky: Math.sin(a) * 60 }); } });
         }
+        CUR = null;
       }
       if (m.atk === "flame") { m.healT -= dt; if (m.healT <= 0) { const s = stats(m); m.healT = s.healcd; healEach(s.heal * 2, 5); for (const q of living()) S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 0.6, max: 0.6 }); } }
+    }
+    movePets(dt, combat);
+  }
+  // Beast companions (Beastbond): heel beside their hero, and bite whatever comes close.
+  function movePets(dt, combat) {
+    for (const p of S.pets) {
+      const o = p.owner, e = combat && !o.down ? nearest(o.x, o.y, 150) : null;
+      const tx = e ? e.x : o.x - (o.fx || 0) * 18 + 14, ty = e ? e.y : o.y - (o.fy || 1) * 14 + 6;
+      const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+      if (d > 420) { p.x = o.x; p.y = o.y; continue; }
+      const stop = e ? e.r + 8 : 4;
+      if (d > stop) { const st = Math.min(d - stop, (e ? 170 : Math.max(M.speed * 1.3, d * 3)) * dt); p.x += (dx / d) * st; p.y += (dy / d) * st; p.moving = st > 0.3; p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"); }
+      else { p.moving = false; if (e) p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"); }
+      p.frame = p.moving ? (p.frame + dt * 10) % 8 : 0;
+      p.cd -= dt;
+      if (e && d < e.r + 16 && p.cd <= 0) {
+        p.cd = 0.55; const a = Math.atan2(dy, dx);
+        CUR = o; damage(e, 13 * M.dmg * (1 + heroBonus(o.level).dmg) * (1 + 0.15 * (o.alvl - 1)) * ownDmg(o), { kx: Math.cos(a) * 60, ky: Math.sin(a) * 60 }); CUR = null;
+        S.fx.push({ kind: "claw", x: e.x, y: e.y - 12, t: 0.18, max: 0.18 });
+      }
     }
   }
   function update(dt) {
     S.t += dt; if (STORY) S.st += dt;
+    if ((S.modT = (S.modT || 0) - dt) <= 0) { S.modT = 0.5; M = mods(); }
     if (!STORY) { const seg = Math.floor(S.t / SEG); if (seg > S.seg) enterSegment(seg); }
     const lead = leader();
     // movement and the formation
@@ -768,6 +839,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         if (p.target) { const a = Math.atan2(p.target.y - 14 - p.y, p.target.x - p.x), cur = Math.atan2(p.vy, p.vx); let da = Math.atan2(Math.sin(a - cur), Math.cos(a - cur)); const na = cur + clamp(da, -7 * dt, 7 * dt), sp = Math.hypot(p.vx, p.vy); p.vx = Math.cos(na) * sp; p.vy = Math.sin(na) * sp; }
       }
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; p.a = Math.atan2(p.vy, p.vx);
+      CUR = p.by || null;
       near(p.x, p.y + 14, p.r, (e) => {
         if (p.life <= 0 || p.hit.has(e)) return;
         p.hit.add(e);
@@ -777,6 +849,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       });
       if (p.life <= 0 && p.kind === "fireball" && !p.boom) explode(p);
     }
+    CUR = null;
     S.shots = S.shots.filter((p) => p.life > 0);
     for (const p of S.eshots) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
@@ -791,7 +864,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
     // effects
     for (const f of S.fx) {
-      f.t -= dt;
+      f.t -= dt; CUR = f.by || null;
       if (f.kind === "flame" && !f.struck && f.t < 0.25) { f.struck = true; near(f.x, f.y, f.r, (e) => damage(e, f.dmg)); }
       if (f.kind === "breath" && !f.struck && f.max - f.t >= f.warn) {
         f.struck = true; S.shake = 0.4;
@@ -802,11 +875,13 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       }
       if (f.kind === "wave") { const r = f.r * (1 - f.t / f.max); near(f.x, f.y, r, (e) => { if (f.hit.has(e)) return; f.hit.add(e); const a = Math.atan2(e.y - f.y, e.x - f.x); damage(e, f.dmg, { kx: Math.cos(a) * f.knock * 3, ky: Math.sin(a) * f.knock * 3 }); }); }
     }
+    CUR = null;
     S.fx = S.fx.filter((f) => f.t > 0);
     for (const z of S.zones) {
-      z.t -= dt; z.tick -= dt;
+      z.t -= dt; z.tick -= dt; CUR = z.by || null;
       if (z.tick <= 0) { z.tick = z.tickEvery; near(z.x, z.y, z.r, (e) => damage(e, z.dmg, { slow: z.slowFor || 0.6, slowK: z.slowK, stun: z.stun })); }
     }
+    CUR = null;
     S.zones = S.zones.filter((z) => z.t > 0);
     S.enemies = S.enemies.filter((e) => !e.dead);
 
@@ -843,6 +918,10 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   // All damage to heroes goes through here, so Kaew can take it.
   function hurtHero(tgt, dmg) {
     if (S.tankUntil > S.t && S.tank && !S.tank.down) { tgt = S.tank; dmg *= 0.6; }
+    const k = tgt.k;
+    if (k.dodge && Math.random() < k.dodge) { if (S.nums.length < 70) S.nums.push({ x: tgt.x, y: tgt.y - 40, v: "miss", t: 0.6 }); return; }
+    const dr = Math.min(0.75, M.dr + (k.dr || 0) + (tgt !== leader() ? T.guardDr || 0 : 0));
+    dmg = Math.max(1, dmg - (k.armor || 0)) * (1 - dr);
     tgt.hp -= dmg * (tgt.guardUntil > S.t || tgt.rageUntil > S.t ? 0.5 : 1); tgt.hurt = 0.2; if (tgt === leader()) S.hurt = 0.25;
     if (tgt.hp <= 0) knockDown(tgt);
   }
@@ -1010,6 +1089,22 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       for (const [px, py, w, h, a] of sh) { ctx.save(); ctx.translate(px, py); ctx.rotate(a); ctx.fillStyle = "#1e3a7a"; ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(-w, -h * 0.75); ctx.lineTo(0, -h); ctx.lineTo(w, -h * 0.75); ctx.lineTo(w, 0); ctx.fill(); ctx.fillStyle = "#4a9aef"; ctx.fillRect(-w + 1, -h * 0.72, w - 1, h * 0.7); ctx.fillStyle = `rgba(200,235,255,${0.6 + p * 0.4})`; ctx.fillRect(-w + 2, -h * 0.7, 1.5, h * 0.5); ctx.restore(); }
       lights.push([x, y - 12, 46, "90,160,255", 0.5 * p]);
     }
+    else if (kind === "eggs") { // a clutch of dragon eggs in a nest of ash; opt = color
+      const C = { blue: ["#1e3a7a", "#3a6ad8", "#a8d0ff"], black: ["#1a1a22", "#3a3a4a", "#8a8aa0"], white: ["#8a9aa8", "#d8e4ee", "#ffffff"], purple: ["#3a1a5a", "#7a3ab0", "#d0a8ff"] }[opt || "blue"];
+      ctx.fillStyle = "rgba(30,25,20,0.55)"; ctx.beginPath(); ctx.ellipse(0, 1, 22, 7, 0, 0, 7); ctx.fill();
+      for (const [px, py, r] of [[-9, -2, 6], [8, -1, 6], [0, -5, 7]]) {
+        ctx.fillStyle = C[0]; ctx.beginPath(); ctx.ellipse(px, py - r, r * 0.78, r * 1.1, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = C[1]; ctx.beginPath(); ctx.ellipse(px - 1, py - r - 1, r * 0.55, r * 0.9, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = C[2]; ctx.fillRect(px - 3, py - r * 1.6, 2, 3); ctx.fillRect(px + 1, py - r * 0.8, 1, 1); ctx.fillRect(px - 2, py - r * 0.5, 1, 1);
+      }
+      lights.push([x, y - 8, 36, "120,150,255", 0.3]);
+    }
+    else if (kind === "flames") { // something burning: a raided town
+      ctx.fillStyle = "#2a1a12"; ctx.fillRect(-12, -4, 24, 6); ctx.fillStyle = "#4a2a18"; ctx.fillRect(-9, -7, 8, 4); ctx.fillRect(2, -6, 9, 3);
+      for (let i = 0; i < 5; i++) { const f = Math.sin(S.t * 9 + i * 1.7 + x) * 3, h = 12 + (i % 3) * 5 + f; ctx.fillStyle = i % 2 ? "#ff8a2a" : "#e8461a"; ctx.beginPath(); ctx.moveTo(-10 + i * 5, -3); ctx.quadraticCurveTo(-12 + i * 5 + f, -h * 0.6, -8 + i * 5, -h); ctx.quadraticCurveTo(-4 + i * 5, -h * 0.5, -5 + i * 5, -3); ctx.fill(); }
+      ctx.fillStyle = "#ffd04a"; ctx.fillRect(-3, -8 + Math.sin(S.t * 11 + x) * 2, 4, 5);
+      lights.push([x, y - 8, 70, "255,120,40", 0.6]);
+    }
     else if (kind === "shroom") { // a little patch of glowing cave mushrooms
       for (const [px, py, r, c] of [[-6, 0, 4, "#c84a8a"], [3, -2, 5, "#e0608a"], [9, 2, 3, "#b03a7a"]]) { ctx.fillStyle = "#e8dcc8"; ctx.fillRect(px - 1, py - r, 2, r); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(px, py - r, r, r * 0.6, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#ffd0e8"; ctx.fillRect(px - 1, py - r - 2, 1, 1); }
       lights.push([x, y - 4, 28, "255,110,180", 0.35]);
@@ -1101,7 +1196,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     }
     // sprites, y-sorted
     const upright = S.props.filter((p) => PROPS[p[0]] || UPRIGHT.has(p[0])).map((p) => ({ scenery: p, y: sceneryBase(p) }));
-    const list = [...S.enemies, ...S.members, ...S.actors, ...upright, ...decoUp].sort((a, b) => a.y - b.y);
+    const list = [...S.enemies, ...S.members, ...S.pets.filter((p) => !p.owner.down), ...S.actors, ...upright, ...decoUp].sort((a, b) => a.y - b.y);
     for (const o of list) {
       if (o.scenery) {
         // see-through when one of your heroes is behind it
@@ -1266,7 +1361,49 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     ctx.textAlign = "right";
     const gtxt = `💀 ${S.kills}   🪙 ${Math.round(S.gold)}`;
     ctx.fillStyle = "#000"; ctx.fillText(gtxt, W - 7, top + 55); ctx.fillStyle = "#fff"; ctx.fillText(gtxt, W - 8, top + 54);
+    drawQuest(8, top + 24, Math.min(200, W * 0.46));
     if (S.banner) { ctx.font = "bold 15px system-ui, sans-serif"; ctx.textAlign = "center"; const y = H * 0.27; ctx.globalAlpha = Math.min(1, S.banner.t * 2); const w = Math.min(W - 20, ctx.measureText(S.banner.text).width + 30); ctx.fillStyle = "rgba(20,10,5,.75)"; ctx.fillRect(W / 2 - w / 2, y - 18, w, 28); ctx.fillStyle = "#ffe9a8"; ctx.fillText(S.banner.text, W / 2, y + 1, W - 30); ctx.globalAlpha = 1; }
+  }
+
+  // ---------- quest log ----------
+  // A small see-through list under the health bar: the chapter's fights in order, done, current, or still a mystery.
+  const bossName = (id) => MONSTERS[id].name.split(",")[0];
+  const FIGHTS = STORY ? (() => {
+    const out = []; let script = CHAP.intro;
+    for (let g = 0; script && g < 8; g++) {
+      const k = script.filter((x) => x.stage).map((x) => x.stage).reverse().find((x) => CHAP.stages[x]?.waves);
+      if (!k || out.includes(k)) break;
+      out.push(k); script = CHAP.stages[k].after;
+    }
+    return out;
+  })() : [];
+  function questLines() {
+    if (!STORY) {
+      const b = ST.bosses[S.bossIdx], L = [["🌙 Free play: survive the night", 0]];
+      L.push([b ? `▸ ${bossName(b.id)} comes in ${fmtTime(Math.max(0, b.at - local()))}` : `▸ Hold out: the road moves on in ${fmtTime(Math.max(0, SEG - local()))}`, 1]);
+      if (best) L.push([`${S.t > best ? "✓" : "○"} Beat your longest night (${fmtTime(best)})`, S.t > best ? 2 : 3]);
+      return L;
+    }
+    const L = [[`📜 Ch. ${CHAP.id}: ${title(CHAP.name)}`, 0]], cur = FIGHTS.indexOf(S.stageKey);
+    FIGHTS.forEach((k, i) => {
+      const st = CHAP.stages[k], end = st.bosses.find((b) => b.ends) || st.bosses[st.bosses.length - 1];
+      if (i < cur || (i === cur && S.stageDone)) L.push([`✓ Defeat ${bossName(end.id)}`, 2]);
+      else if (i === cur) {
+        const up = S.bossIdx > st.bosses.indexOf(end);
+        L.push([up ? `▸ Defeat ${bossName(end.id)}` : `▸ ${st.quest ? fill(st.quest) : `Survive ${title(st.place)}`} · ${fmtTime(Math.max(0, end.at - S.st))}`, 1]);
+      } else L.push(["○ ???", 3]);
+    });
+    return L;
+  }
+  function drawQuest(x, y, w) {
+    const L = questLines(), lh = 13;
+    ctx.save(); ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(15,10,5,0.34)"; ctx.fillRect(x, y, w, L.length * lh + 6);
+    L.forEach(([t, kind], i) => {
+      ctx.fillStyle = ["#ffe9a8", "#ffffff", "rgba(170,230,170,0.85)", "rgba(255,255,255,0.45)"][kind];
+      ctx.fillText(t, x + 5, y + 12 + i * lh, w - 10);
+    });
+    ctx.restore();
   }
 
   // ---------- stages and cut scenes ----------
