@@ -46,7 +46,7 @@ export const LAYERS = {
   amulet_purple: ["headwear/neck/charms/neck_amulet_star", "silver_purple"], beads: ["headwear/neck/neck_necklace_beaded_small"],
   cape: ["torso/cape/cape_solid"], bracers: ["arms/wrists/arms_bracers"],
   bandana: ["headwear/coverings/bandana/hat_bandana"], wizard_hat: ["headwear/hats/magic/hat_magic_wizard", "blue"],
-  hood: ["headwear/coverings/hoods/hat_hood_cloth"], feather_cap: ["headwear/hats/caps/hat_cap_bonnie_feather", "red"],
+  hood: ["headwear/coverings/hoods/hat_hood_cloth"], feather_cap: ["headwear/hats/caps/hat_cap_cavalier", "red"], cap_plume: ["headwear/hats/caps/hat_cap_cavalier_feather", "white"],
   headband: ["headwear/coverings/headbands/hat_headband_tied"],
   tabard: ["torso/jacket/torso_jacket_tabard", "red"],
   dagger: ["weapons/sword/weapon_sword_dagger", "dagger"], longsword: ["weapons/sword/weapon_sword_longsword"],

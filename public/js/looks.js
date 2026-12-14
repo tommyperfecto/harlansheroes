@@ -33,7 +33,7 @@ export const OUTFIT_COLORS = ["brown", "leather", "walnut", "tan", "white", "gra
 // when you choose the class (you can change it). Other cloth layers keep `colors` or brown.
 export const CLASSES = {
   barbarian: { name: "Barbarian", desc: "Bare-armed, war axe in hand, a headband", layers: ["pants", "boots", "belt_leather", "bracers", "headband", "waraxe"], shirt: null, dye: ["pants", "headband"], suggest: "red" },
-  bard: { name: "Bard", desc: "Feathered cap and a rapier", layers: ["pants", "boots", "feather_cap", "rapier"], shirt: { male: "shirt_laced_maroon", female: "shirt_long" }, dye: ["feather_cap"], suggest: "maroon" },
+  bard: { name: "Bard", desc: "Feathered cap and a rapier", layers: ["pants", "boots", "feather_cap", "cap_plume", "rapier"], shirt: { male: "shirt_laced_maroon", female: "shirt_long" }, dye: ["feather_cap"], colors: { cap_plume: "white" }, suggest: "maroon" },
   cleric: { name: "Cleric", desc: "Holy symbol and a mace", layers: ["pants", "shoes", "amulet_star", "mace"], shirt: { male: "shirt_long", female: "robe_white" }, suggest: "white" },
   druid: { name: "Druid", desc: "Gnarled staff and beads", layers: ["pants", "shoes", "sash_forest", "beads", "gnarled"], shirt: { male: "shirt_laced_forest", female: "tunic_forest" }, colors: { sash_forest: "forest" }, suggest: "green" },
   fighter: { name: "Fighter", desc: "Chainmail, a tabard, sword and shield", layers: ["pants", "boots", "chainmail", "tabard", "belt_leather", "longsword", "shield_round"], shirt: { male: "shirt_long", female: "shirt_long" }, dye: ["tabard", "pants"], suggest: "red" },
@@ -45,6 +45,9 @@ export const CLASSES = {
   warlock: { name: "Warlock", desc: "Dark cape and eldritch hood", layers: ["pants", "boots", "cape", "hood", "sash_purple"], shirt: { male: "shirt_long", female: "robe_black" }, dye: ["hood"], colors: { cape: "purple", sash_purple: "purple" }, suggest: "black" },
   wizard: { name: "Wizard", desc: "Pointed hat and a staff", layers: ["pants", "shoes", "wizard_hat", "staff"], shirt: { male: "shirt_long", female: "robe_blue" }, dye: ["wizard_hat"], suggest: "blue" },
 };
+
+const HATS = new Set(["wizard_hat", "hood", "feather_cap"]);
+const UNDER_HAT = { hair_messy: "hair_plain", hair_pixie: "hair_plain", hair_topknot: "hair_plain", hair_afro: "hair_curly", hair_dreads: "hair_long", hair_spiked: "hair_plain", hair_mohawk: "hair_buzz" };
 
 export const DEFAULT_LOOK = { build: "male", heritage: "human", skin: "light", eyes: "brown", hair: "hair_plain", hairColor: "chestnut", beard: "none", outfit: "brown", cls: "fighter" };
 
@@ -78,7 +81,10 @@ export function layersFor(look) {
     const c = K.dye?.includes(id) ? outfit : K.colors?.[id] || (id === "boots" || id === "shoes" ? "leather" : id === "pants" ? (outfit === "brown" ? "walnut" : "brown") : outfit);
     out.push({ id, colors: { cloth: c } });
   }
-  if (!H.noHair && L.hair !== "none") out.push({ id: L.hair, colors: { hair: L.hairColor } });
+  // Tall or bushy hair pokes through hats and hoods, so under one it's swapped for a style that fits.
+  const hatted = K.layers.some((id) => HATS.has(id));
+  const hair = hatted ? UNDER_HAT[L.hair] || L.hair : L.hair;
+  if (!H.noHair && hair !== "none") out.push({ id: hair, colors: { hair: L.hairColor } });
   if (!H.noHair && L.beard !== "none") out.push({ id: L.beard, colors: { hair: L.hairColor } });
   return { layers: out, scale: H.scale || 1 };
 }

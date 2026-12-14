@@ -140,7 +140,7 @@ for (const n of NODES) n.cls = n.id.includes("_") ? n.id.split("_")[0] : null;
 export const TREE = Object.fromEntries(NODES.map((n) => [n.id, n]));
 
 // ---- feats ----
-const MELEE = new Set(["cleave", "axes", "aura", "flurry", "maul", "engulf"]);
+const MELEE = new Set(["cleave", "greataxe", "axes", "aura", "flurry", "maul", "engulf"]);
 export const isMelee = (atk) => MELEE.has(atk);
 const feat = (id, name, srd, icon, desc, fx, opt = {}) => ({ id, name, srd, icon, desc, fx, ...opt });
 export const FEATS = Object.fromEntries([
@@ -162,6 +162,31 @@ export const FEATS = Object.fromEntries([
   feat("rousing", "Rousing Leader", false, "📣", "Every hero gets +5% damage.", { allyDmg: 0.05 }),
   feat("elemental", "Elemental Focus", false, "🔥", "Spells deal +12% damage and cover 10% more area.", { dmg: 0.12, area: 0.1 }, { casters: true }),
   feat("fleet", "Fleet of Foot", false, "🥾", "The party moves 5% faster.", { speed: 0.05 }),
+  // Class feats: only one class can take each. Names follow the SRD 5.2 class features they're based on where it has them.
+  feat("riposte", "Riposte", false, "🤺", "Every time a foe hits this fighter, they strike back for 150% of their attack.", { riposte: 1.5 }, { cls: "fighter" }),
+  feat("shieldwall", "Shield Wall", false, "🧱", "Every hero in the party takes 8% less damage, and this fighter +1 armor.", { allyDr: 0.08, armor: 1 }, { cls: "fighter" }),
+  feat("reckless", "Reckless Attack", true, "😡", "+30% damage, but takes 10% more damage.", { dmg: 0.3, dr: -0.1 }, { cls: "barbarian" }),
+  feat("stomp", "Thundering Stomp", false, "🦶", "Every few seconds the ground shakes: a Thunderwave as a second attack.", { atk2: "wave" }, { cls: "barbarian" }),
+  feat("smite", "Divine Smite", true, "⚡", "+15% crit chance; crits deal +50%. Bosses take +20%.", { crit: 0.15, critDmg: 0.5, bossDmg: 0.2 }, { cls: "paladin" }),
+  feat("courage", "Aura of Courage", true, "🦁", "The aura grows 25% wider and every hero deals +8% damage.", { area: 0.25, allyDmg: 0.08 }, { cls: "paladin" }),
+  feat("guardians", "Spirit Guardians", true, "👼", "Radiant spirits circle the cleric: a burning aura as a second attack.", { atk2: "aura" }, { cls: "cleric" }),
+  feat("blessed", "Blessed Healer", true, "💗", "All healing +50%, and the cleric regenerates 1 HP a second.", { healMul: 0.5, regen: 1 }, { cls: "cleric" }),
+  feat("ward", "Arcane Ward", false, "🔰", "A shimmering ward: takes 18% less damage and +15% HP.", { dr: 0.18, hp: 0.15 }, { cls: "wizard" }),
+  feat("sculpt", "Sculpt Spells", false, "🧩", "+20% area, +10% damage, and the Fireball power hits 25% harder.", { area: 0.2, dmg: 0.1, pmul: 0.25 }, { cls: "wizard" }),
+  feat("twinned", "Twinned Spell", false, "♊", "+1 fireball every cast.", { count: 1 }, { cls: "sorcerer" }),
+  feat("quickened", "Quickened Spell", false, "💨", "Attacks 18% faster.", { cd: 0.18 }, { cls: "sorcerer" }),
+  feat("agonizing", "Agonizing Blast", false, "💜", "+20% damage, and blasts knock foes back.", { dmg: 0.2, knock: 50 }, { cls: "warlock" }),
+  feat("devilsight", "Devil's Sight", false, "👁️", "+12% crit chance and +25% damage to bosses and elites.", { crit: 0.12, bossDmg: 0.25 }, { cls: "warlock" }),
+  feat("volleymaster", "Volley Master", false, "🏹", "+1 arrow and arrows pierce 1 more foe.", { count: 1, pierce: 1 }, { cls: "ranger" }),
+  feat("favoredfoe", "Favored Foe", true, "🎯", "+35% damage to bosses and elites.", { bossDmg: 0.35 }, { cls: "ranger" }),
+  feat("sneak", "Sneak Attack", true, "🗡️", "+20% crit chance; crits deal +50%.", { crit: 0.2, critDmg: 0.5 }, { cls: "rogue" }),
+  feat("uncanny", "Uncanny Dodge", true, "🌀", "Dodges 15% more hits.", { dodge: 0.15 }, { cls: "rogue" }),
+  feat("deflect", "Deflect Attacks", true, "🖐️", "Dodges 12% more hits, and strikes back when hit.", { dodge: 0.12, riposte: 1 }, { cls: "monk" }),
+  feat("diamond", "Diamond Soul", false, "💎", "Regenerates 1.5 HP a second and takes 8% less damage.", { regen: 1.5, dr: 0.08 }, { cls: "monk" }),
+  feat("wildgrowth", "Wild Growth", false, "🌿", "+1 thorn patch, and patches last longer and hit 15% harder.", { count: 1, dmg: 0.15 }, { cls: "druid" }),
+  feat("barkskin", "Barkskin", false, "🪵", "+2 armor and regenerates 1 HP a second.", { armor: 2, regen: 1 }, { cls: "druid" }),
+  feat("countercharm", "Countercharm", true, "🎼", "Every hero takes 7% less damage.", { allyDr: 0.07 }, { cls: "bard" }),
+  feat("jack", "Jack of All Trades", true, "🃏", "+10% experience and gold for the party, and +1 reroll.", { xp: 0.1, gold: 0.1, reroll: 1 }, { cls: "bard" }),
   // Epic Boons (the level 19 slot only)
   feat("boon_prowess", "Boon of Combat Prowess", true, "⚔️", "+15% crit chance.", { crit: 0.15 }, { boon: true }),
   feat("boon_offense", "Boon of Irresistible Offense", true, "💥", "+20% damage and attacks pierce 1 more foe.", { dmg: 0.2, pierce: 1 }, { boon: true }),
@@ -176,6 +201,7 @@ export function featAllowed(fid, slot, cls) {
   if (!f) return false;
   if (slot === 4 ? !f.boon : f.boon) return false;
   if (f.casters && !CASTERS.has(cls)) return false;
+  if (f.cls && f.cls !== cls) return false;
   return true;
 }
 

@@ -117,8 +117,11 @@ function runEnd(state, p, body, now) {
   if (story && chapter > prog.cleared + 1) throw new GameError("That chapter isn't unlocked yet.");
   if (story && !campaignOpen(p, camp)) throw new GameError("That campaign isn't unlocked yet.");
   const victory = story && !!body.victory && seconds >= 240;
-  const heroIds = [...new Set(Array.isArray(body.heroIds) ? body.heroIds : [])].filter((x) => p.heroes.some((h) => h.id === x)).slice(0, 6);
-  if (!heroIds.length) throw new GameError("No heroes from your roster went on that run.");
+  const ids = [...new Set(Array.isArray(body.heroIds) ? body.heroIds : [])];
+  const heroIds = ids.filter((x) => p.heroes.some((h) => h.id === x)).slice(0, 6);
+  // Legends who fought in the party (found this run, or brought from camp) join the camp for good and level up like heroes.
+  const legendKeys = [...new Set([...ids.filter((x) => typeof x === "string" && x.startsWith("legend:")).map((x) => x.slice(7)), ...(Array.isArray(body.party) ? body.party : []).map((m) => m?.legend)])].filter((k) => LEGENDS[k]).slice(0, 3);
+  if (!heroIds.length && !legendKeys.length) throw new GameError("No heroes from your roster went on that run.");
   const T = treeFx(p.up);
   const r = runRewards({ seconds, kills, gold, xp, victory, goldMul: T.gold || 0, xpMul: T.xp || 0 });
   // Later chapters pay better, and so do higher tiers; replaying a cleared chapter pays a little less for the win.
@@ -135,6 +138,24 @@ function runEnd(state, p, body, now) {
     while (h.level < MAX_HERO_LEVEL && h.xp >= heroXpNeed(h.level)) { h.xp -= heroXpNeed(h.level); h.level++; }
     if (h.level >= MAX_HERO_LEVEL) h.xp = 0;
     if (h.level > before) levelUps.push({ id: h.id, name: h.name, level: h.level });
+  }
+  p.legends = p.legends || {};
+  const newLegends = [];
+  for (const key of legendKeys) {
+    let L = p.legends[key];
+    if (!L) {
+      // A legend starts at the level of the party they met.
+      const lv = heroIds.map((hid) => p.heroes.find((x) => x.id === hid).level);
+      L = p.legends[key] = { level: Math.max(1, Math.round(lv.reduce((a, b) => a + b, 0) / (lv.length || 1))), xp: 0, runs: 0, kills: 0, found: now };
+      newLegends.push({ key, name: LEGENDS[key].name });
+      log(state, `${LEGENDS[key].name} the ${LEGENDS[key].title} joined ${p.name}'s camp!`, now);
+    }
+    L.runs++; L.kills += Math.round(kills / (heroIds.length + legendKeys.length));
+    if (L.level >= MAX_HERO_LEVEL) continue;
+    L.xp += r.heroXp; const before = L.level;
+    while (L.level < MAX_HERO_LEVEL && L.xp >= heroXpNeed(L.level)) { L.xp -= heroXpNeed(L.level); L.level++; }
+    if (L.level >= MAX_HERO_LEVEL) L.xp = 0;
+    if (L.level > before) levelUps.push({ id: `legend:${key}`, name: LEGENDS[key].name, level: L.level });
   }
   p.runs++; p.totalKills += kills; if (victory) p.victories++;
   const party = (Array.isArray(body.party) ? body.party : []).slice(0, 6).map((m) => ({ name: cleanName(m?.name, 18), cls: CLASS_KIT[m?.cls] ? m.cls : "fighter", legend: LEGENDS[m?.legend] ? m.legend : null, alvl: int(m?.alvl, 1, 8), temp: !!m?.temp }));
@@ -156,7 +177,7 @@ function runEnd(state, p, body, now) {
     log(state, `${p.name}'s party held out for ${t} around Longsaddle (${kills} foes).${newBest ? " A new personal best!" : ""}`, now);
   }
   p.recentRuns.unshift(runId); p.recentRuns.length = Math.min(p.recentRuns.length, 10);
-  return { gold: r.gold, heroXp: r.heroXp, levelUps, newBest, unlocked, cleared: prog ? prog.cleared : null, best: p.endless };
+  return { gold: r.gold, heroXp: r.heroXp, levelUps, newLegends, newBest, unlocked, cleared: prog ? prog.cleared : null, best: p.endless };
 }
 
 // Tier 1 campaigns are open to everyone; a higher tier opens when you finish any campaign of the tier below.

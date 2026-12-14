@@ -2,10 +2,11 @@
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
 import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
-import { CLASS_KIT, CLASS_NAMES, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS } from "./content.js";
+import { CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS } from "./content.js";
 import { CAMPAIGNS, ENDLESS, UPCOMING, fill, title } from "./campaigns.js";
 import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, CLASS_LIST, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, powerScore } from "./progression.js";
 import { startRun, randomLook, FORMATIONS } from "./run.js";
+import { critterPortrait } from "./critters.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -75,8 +76,11 @@ const maxStart = () => Math.min(MAX_ROSTER, 1 + (treeFx(me().up).muster || 0));
 // Tier 1 is open to all; a tier opens when any campaign of the tier below is finished (the server checks too).
 const campOpen = (c) => !c.tier || c.tier <= 1 || Object.values(CAMPAIGNS).some((d) => d.tier === c.tier - 1 && progOf(me(), d.id).cleared >= d.chapters.length);
 const TIER = ["", "Tier I", "Tier II", "Tier III"];
+// Legends who joined your camp can head out like heroes. Their ids are "legend:<key>".
+const campLegends = () => Object.entries(me().legends || {}).filter(([k]) => LEGENDS[k]).map(([key, L]) => ({ id: `legend:${key}`, key, legend: key, name: LEGENDS[key].name, look: LEGENDS[key].look, level: L.level, xp: L.xp }));
+const pickable = (id) => me().heroes.find((h) => h.id === id) || campLegends().find((l) => l.id === id);
 function validPicked() {
-  const ids = new Set(me().heroes.map((h) => h.id));
+  const ids = new Set([...me().heroes.map((h) => h.id), ...campLegends().map((l) => l.id)]);
   S.picked = S.picked.filter((id) => ids.has(id)).slice(0, maxStart());
   if (!S.picked.length && me().heroes.length) S.picked = me().heroes.slice().sort((a, b) => b.level - a.level).slice(0, maxStart()).map((h) => h.id);
   localStorage.setItem("hh-party", JSON.stringify(S.picked));
@@ -102,6 +106,7 @@ function renderCamp() {
   if (S.tab === "shop") wireShop(body);
   if (S.tab === "build") wireBuild(body);
   body.querySelectorAll("canvas[data-look]").forEach((c) => portraitInto(c, JSON.parse(c.dataset.look), +c.dataset.size || 56));
+  body.querySelectorAll("canvas[data-critter]").forEach(async (c) => { const src = await critterPortrait(c.dataset.critter, 56); const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, c.width, c.height); });
 }
 
 // What a hero's build looks like: subclass (if active) and how many feat slots are filled or waiting.
@@ -114,6 +119,15 @@ function buildLine(h) {
   if (taken) parts.push(`🎖️ ${(h.feats || []).slice(0, slots).filter(Boolean).map((f) => FEATS[f].name).join(", ")}`);
   if (slots > taken) parts.push(`<span class="todo">✨ ${slots - taken} feat${slots - taken > 1 ? "s" : ""} to choose</span>`);
   return parts.join(" · ");
+}
+function legendRow(l) {
+  const i = S.picked.indexOf(l.id), Lg = LEGENDS[l.key], A = ATTACKS[Lg.atk || CLASS_KIT[Lg.cls].atk];
+  const need = heroXpNeed(l.level), pct = l.level >= MAX_HERO_LEVEL ? 100 : Math.round((l.xp / need) * 100);
+  return `<div class="hero-card legend ${i >= 0 ? "on" : ""}" data-pick="${l.id}">
+    ${Lg.critter ? `<canvas data-critter="${Lg.critter}" width="56" height="56"></canvas>` : `<canvas data-look='${esc(JSON.stringify(Lg.look))}' data-size="56"></canvas>`}
+    <div class="grow"><h3>⭐ ${esc(l.name)} <span class="lvl">Lv ${l.level}</span>${i === 0 ? ` <span class="pill lead">Leads</span>` : i > 0 ? ` <span class="pill lead">Heading out</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
+      <div class="small muted">${esc(Lg.title)} · ${A.icon} ${A.name} · ${Lg.power.icon} ${esc(Lg.power.name)}</div>
+      <div class="bar" title="${l.xp}/${need} XP"><i style="width:${pct}%"></i></div></div></div>`;
 }
 function heroRow(h) {
   const i = S.picked.indexOf(h.id), K = CLASS_KIT[h.look.cls], A = ATTACKS[K.atk];
@@ -131,11 +145,12 @@ function heroRow(h) {
 function partyTab() {
   if (!S.chapter || S.chapter > unlockedUpTo()) S.chapter = unlockedUpTo();
   const heroes = me().heroes, n = maxStart();
-  const lead = heroes.find((h) => h.id === S.picked[0]);
+  const lead = pickable(S.picked[0]), legs = campLegends();
   return `<h2>Who heads out?</h2>
-    <p class="small muted">${n > 1 ? `Your guild's Sworn Companions let you start with up to ${n} heroes (tap to pick; the first is the leader).` : "You start alone."} Each level-up can bring a companion: your other heroes from camp, or a wanderer met on the road. Up to 6 in all.</p>
+    <p class="small muted">${n > 1 ? `Your guild's Sworn Companions let you start with up to ${n} heroes (tap to pick; the first is the leader).` : "You start alone."} Each Valor rank in a run can bring a companion: your other heroes from camp, or a wanderer met on the road. Up to 6 in all.</p>
     <div class="roster">${heroes.map(heroRow).join("")}
       ${heroes.length < MAX_ROSTER ? `<button class="hero-card new" id="new-hero">＋ Recruit a new hero <span class="small muted">(${heroes.length}/${MAX_ROSTER})</span></button>` : ""}</div>
+    ${legs.length ? `<h3>⭐ Legends in your camp</h3><p class="small muted">They joined for good when you found them. Pick them like heroes; on the road they turn up about five times as often.</p><div class="roster">${legs.map(legendRow).join("")}</div>` : ""}
     <h3>Formation</h3><div class="forms">${Object.entries(FORMATIONS).map(([f, F]) => `<button class="chip ${S.formation === f ? "on" : ""}" data-form="${f}">${F.icon} ${F.name}</button>`).join("")}</div>
     <p class="small muted">${FORMATIONS[S.formation].desc} Change it any time during a run with the ${FORMATIONS[S.formation].icon} button (or F).</p>
     <h3>Choose your adventure</h3>
@@ -239,8 +254,13 @@ function buildTab() {
     if (!open) return `<div class="feat-slot locked"><b>Level ${lvl}${i === 4 ? " · Epic Boon" : ""}</b><small class="muted">Opens at hero level ${lvl}</small></div>`;
     const taken = new Set(feats.filter((f, j) => f && j !== i && !FEATS[f].repeat));
     const opts = Object.values(FEATS).filter((f) => featAllowed(f.id, i, cls) && !taken.has(f.id));
-    return `<div class="feat-slot"><b>Level ${lvl}${i === 4 ? " · Epic Boon" : ""}</b><select data-slot="${i}"><option value="">Choose a ${i === 4 ? "boon" : "feat"}…</option>${opts.map((f) => `<option value="${f.id}" ${cur === f.id ? "selected" : ""}>${f.icon} ${esc(f.name)}</option>`).join("")}</select>
-      <small class="muted">${cur ? esc(FEATS[cur].desc) : ""}</small></div>`;
+    // Every choice shows what it does. Class feats first: they are what makes this class play differently.
+    const card = (f) => `<button class="featc ${cur === f.id ? "on" : ""} ${f.cls ? "mine" : ""}" data-slot="${i}" data-feat="${f.id}"><b>${f.icon} ${esc(f.name)}</b><small>${esc(f.desc)}</small></button>`;
+    const mine = opts.filter((f) => f.cls), any = opts.filter((f) => !f.cls);
+    const open_ = S.featOpen === i || !cur;
+    return `<div class="feat-slot"><div class="row gap"><b class="grow">Level ${lvl}${i === 4 ? " · Epic Boon" : ""}</b>${cur ? `<button class="btn small ghost" data-toggle="${i}">${open_ ? "Close" : "Change"}</button>` : ""}</div>
+      ${cur ? `<div class="featc on cur"><b>${FEATS[cur].icon} ${esc(FEATS[cur].name)}</b><small>${esc(FEATS[cur].desc)}</small></div>` : ""}
+      ${open_ ? `${mine.length ? `<small class="fgrp">${CLASSES[cls].name} feats</small><div class="featgrid">${mine.map(card).join("")}</div>` : ""}<small class="fgrp">${i === 4 ? "Epic boons" : "Any class"}</small><div class="featgrid">${any.map(card).join("")}</div>${cur ? `<button class="btn small ghost" data-slot="${i}" data-feat="">Clear this slot</button>` : ""}` : ""}</div>`;
   };
   return `<button class="btn small ghost" id="build-back">◀ Back to the party</button>
     <div class="row gap build-head"><canvas data-look='${esc(JSON.stringify(h.look))}' data-size="64"></canvas><div><h2>${esc(h.name)}</h2><div class="small muted">Level ${h.level} ${HERITAGES[h.look.heritage].name} ${CLASSES[cls].name}</div></div></div>
@@ -256,9 +276,10 @@ function wireBuild(body) {
     try { await act("setBuild", { heroId: h.id, sub: h.sub === b.dataset.sub ? null : b.dataset.sub }); } catch (e) { toast(e.message, true); }
     renderCamp();
   });
-  body.querySelectorAll("[data-slot]").forEach((sel) => sel.onchange = async () => {
+  body.querySelectorAll("[data-toggle]").forEach((b) => b.onclick = () => { S.featOpen = S.featOpen === +b.dataset.toggle ? null : +b.dataset.toggle; renderCamp(); });
+  body.querySelectorAll("[data-feat]").forEach((sel) => sel.onclick = async () => {
     const feats = Array.from({ length: featSlots(h.level) }, (_, i) => (h.feats || [])[i] || null);
-    feats[+sel.dataset.slot] = sel.value || null;
+    feats[+sel.dataset.slot] = sel.dataset.feat || null; S.featOpen = null;
     try { await act("setBuild", { heroId: h.id, feats }); } catch (e) { toast(e.message, true); }
     renderCamp();
   });
@@ -288,19 +309,20 @@ function guideTab() {
     <li><b>Attacks are automatic.</b> Each hero's class has its own attack. Your job is positioning: kite the horde, grab gems, don't get surrounded.</li>
     <li>Every hero has their own <b>health</b>. A hero who drops to 0 is knocked down for 12 seconds, then gets back up. Healing speeds that up. The run ends only when the whole party is down.</li>
     <li><b>Formations</b> decide who takes the hits. Tough heroes go in the most exposed spots. Ring keeps your leader in the middle; Battle Line makes a wide front. Switch with the formation button or F.</li>
-    <li>Collect <b>experience gems</b> to level up. Each level lets you pick one: upgrade a hero's attack (up to level 8), recruit another hero (up to 6), or take a relic.</li>
+    <li>Collect <b>experience gems</b> to build the party's <b>Valor</b> for this run. Each Valor rank lets you pick one: upgrade a hero's attack (up to 8, then repeatable Overdrive), recruit another hero (up to 6), take a relic, or a Heroic Boon. Valor resets every run; hero levels (below) are what you keep.</li>
+    <li><b>Roles matter.</b> Fighters and paladins are Defenders: they take much less damage, step in front of hits on allies beside them, and foes go for them first. Melee heroes build <b>Fury</b> (an ember glow) while they keep hitting: up to +30% damage and +15% damage resistance. Casters hit hard from range but are fragile. Put your tanks on the flanks and keep the casters behind them.</li>
     <li><b>Free play (Longsaddle):</b> no clock and no end. Every 5 minutes the road takes you somewhere new and nastier: the trail, the Harpells' lawn, the Evermoors, the Hanging Tree, the dragon's hills, then round again, harder. Each place sends a boss at 2:00 and its big villain at 4:30. The family board ranks the longest night.</li>
     <li><b>Campaigns:</b> each is a story in five chapters. Each chapter is a short adventure: cut scenes, then two fights of about three minutes, each ending with a boss. Partway through a fight the story can stop for a moment: you might free a prisoner, who then fights at your side. Tap (or press space) to move the story along, or Skip. Finish a chapter to unlock the next.</li>
     <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. Watch for a red cone on the ground near a dragon: that's where its breath is about to land. Some villains throw glowing bolts: step out of the way.</li>
-    <li><b>Legends of Longsaddle</b> ⭐ sometimes turn up in a level-up offer: Kaew the orc barbarian, Karna the owlbear and Glabbagool the gelatinous cube. They come with their own powers and opinions. Only one of each per party.</li>
-    <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Higher-level heroes hit harder, add more health, and start with stronger attacks.</li>
+    <li><b>Legends of Longsaddle</b> ⭐ very rarely turn up in a Valor offer, even when the party is full (they take a wanderer's place): Kaew the orc barbarian, Karna the owlbear and Glabbagool the gelatinous cube. Find one once and they join your camp for good: they level up, can start runs, and turn up about five times as often.</li>
+    <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Hero levels are slow on purpose (about one per chapter once you're past the first few, more for a strong run), up to level 20. Higher-level heroes hit harder, add more health, start with stronger attacks, and open subclasses and feats.</li>
     <li>Spend gold in the <b>Guild Tree</b>: five halls (Arms, Endurance, Arcana, Command, Fortune) plus Class Training. Early ranks open later, stronger ones. You can refund it all at camp and rebuild, so try things out.</li>
     <li><b>Subclasses</b> (hero level 3) and <b>feats</b> (levels 4, 8, 12, 16, and an Epic Boon at 19) change how a hero fights: a Warlord fighter who leads instead of hitting, a Spellblade wizard who fights in melee, a druid who becomes a bear, a ranger with a wolf. Tap 🎓 on a hero card. The first subclass of each class is open to all; the others are trained in the Guild Tree.</li>
     <li><b>Campaigns come in tiers.</b> Tier I campaigns are open to everyone. A higher tier opens when you finish a campaign of the tier below, and expects a much stronger guild: watch the 💪 recommended power on each chapter. Higher tiers pay more gold.</li>
     <li>Heroes waiting at camp still earn experience when they join you mid-run, so make a few!</li>
   </ul>
-  <h3>Legends</h3><div class="list">${Object.values(LEGENDS).map((L) => `<div class="item small"><b>⭐ ${esc(L.name)}</b>, ${esc(L.title)} · ${ATTACKS[CLASS_KIT[L.cls].atk].icon} ${ATTACKS[CLASS_KIT[L.cls].atk].name}<br>${L.power.icon} <b>${esc(L.power.name)}</b> <span class="muted">(every ${L.power.cd}s): ${esc(L.power.desc)}</span></div>`).join("")}</div>
-  <h3>The classes</h3><div class="list">${Object.entries(CLASS_KIT).filter(([c]) => CLASSES[c]).map(([c, k]) => `<div class="item small"><b>${CLASSES[c].name}</b> · ${ATTACKS[k.atk].icon} ${ATTACKS[k.atk].name} · ${k.hp} HP<br><span class="muted">${k.blurb}</span><br>${POWERS[c].icon} <b>${POWERS[c].name}</b> <span class="muted">(every ${POWERS[c].cd}s): ${POWERS[c].desc}</span></div>`).join("")}</div>`;
+  <h3>Legends</h3><div class="list">${Object.values(LEGENDS).map((L) => `<div class="item small"><b>⭐ ${esc(L.name)}</b>, ${esc(L.title)} · ${ATTACKS[L.atk || CLASS_KIT[L.cls].atk].icon} ${ATTACKS[L.atk || CLASS_KIT[L.cls].atk].name}<br>${L.power.icon} <b>${esc(L.power.name)}</b> <span class="muted">(every ${L.power.cd}s): ${esc(L.power.desc)}</span></div>`).join("")}</div>
+  <h3>The classes</h3><div class="list">${Object.entries(CLASS_KIT).filter(([c]) => CLASSES[c]).map(([c, k]) => `<div class="item small"><b>${CLASSES[c].name}</b> <span class="pill">${CLASS_ROLE[c].role}</span> · ${ATTACKS[k.atk].icon} ${ATTACKS[k.atk].name} · ${k.hp} HP<br><span class="muted">${k.blurb} ${CLASS_ROLE[c].trait}</span><br>${POWERS[c].icon} <b>${POWERS[c].name}</b> <span class="muted">(every ${POWERS[c].cd}s): ${POWERS[c].desc}</span></div>`).join("")}</div>`;
 }
 
 // little campfire scene with the chosen party
@@ -363,7 +385,7 @@ function renderCreator() {
   const sws = (key, mat, opts) => `<div class="chips">${opts.map((o) => `<button class="sw ${L[key] === o ? "on" : ""}" style="background:${swatch(mat, o)}" title="${o.replace(/_/g, " ")}" data-k="${key}" data-v="${o}"></button>`).join("")}</div>`;
   const K = CLASSES[L.cls], kit = CLASS_KIT[L.cls], A = ATTACKS[kit.atk];
   let h = `<div class="opt"><b>Name</b><input id="cr-name" maxlength="18" value="${esc(draft.name)}" placeholder="e.g. Brannoc"></div>`;
-  if (!draft.id) h += `<div class="opt"><b>Class</b>${chips("cls", Object.keys(CLASSES), CLASSES)}<div class="classbox"><b>${A.icon} ${A.name}</b> · ${kit.hp} HP<br>${esc(kit.blurb)}<br><b>${POWERS[L.cls].icon} Power: ${POWERS[L.cls].name}</b><br>${esc(POWERS[L.cls].desc)}</div><div class="small muted">Class can't be changed later.</div></div>`;
+  if (!draft.id) h += `<div class="opt"><b>Class</b>${chips("cls", Object.keys(CLASSES), CLASSES)}${handbook(L.cls)}<div class="small muted">Class can't be changed later.</div></div>`;
   else h += `<div class="opt"><b>Class</b><div class="classbox"><b>${K.name}: ${A.icon} ${A.name}</b><br>${esc(kit.blurb)}<br><b>${POWERS[L.cls].icon} Power: ${POWERS[L.cls].name}</b><br>${esc(POWERS[L.cls].desc)}</div></div>`;
   h += `<div class="opt"><b>Heritage</b>${chips("heritage", Object.keys(HERITAGES), HERITAGES)}</div>`;
   h += `<div class="opt"><b>Build</b>${chips("build", ["male", "female"], { male: "Broad", female: "Slender" })}</div>`;
@@ -389,6 +411,19 @@ function renderCreator() {
   $("#cr-random").onclick = () => { draft.look = { ...randomLook(L.cls) }; renderCreator(); };
   const nm = $("#cr-name"); nm.oninput = () => (draft.name = nm.value);
 }
+// The class "handbook" page: what a class is for and everything it can grow into, before you commit to it.
+function handbook(cls) {
+  const kit = CLASS_KIT[cls], A = ATTACKS[kit.atk], P = POWERS[cls], R0 = CLASS_ROLE[cls];
+  const subs = subclassesOf(cls).map((x) => `<li><b>${x.icon} ${esc(x.name)}</b>${x.tier ? ` <span class="muted">(Guild Tree)</span>` : ""}: ${esc(x.desc)}</li>`).join("");
+  const feats = Object.values(FEATS).filter((f) => f.cls === cls).map((f) => `<li><b>${f.icon} ${esc(f.name)}</b>: ${esc(f.desc)}</li>`).join("");
+  return `<div class="classbox handbook"><div class="row gap"><b class="grow">${CLASSES[cls].name}</b><span class="pill">${R0.role}</span></div>
+    <small class="muted">${R0.tags} · ${kit.hp} HP</small>
+    <p><b>${A.icon} ${A.name}</b>: ${esc(kit.blurb)}</p>
+    <p><b>🎯 Trait</b>: ${esc(R0.trait)}</p>
+    <p><b>${P.icon} Power: ${P.name}</b> <span class="muted">(every ${P.cd}s)</span>: ${esc(P.desc)}</p>
+    <b>Subclasses</b> <small class="muted">(from hero level ${SUBCLASS_LEVEL})</small><ul>${subs}</ul>
+    <b>Class feats</b> <small class="muted">(levels ${FEAT_LEVELS.slice(0, 4).join(", ")})</small><ul>${feats}</ul></div>`;
+}
 async function saveCreator() {
   try {
     const r = await act("saveHero", { hero: { id: draft.id, name: draft.name, look: cleanLook(draft.look) } });
@@ -402,14 +437,14 @@ async function saveCreator() {
 async function beginRun() {
   validPicked();
   const heroes = me().heroes;
-  const party = S.picked.map((id) => heroes.find((h) => h.id === id)).filter(Boolean);
+  const party = S.picked.map(pickable).filter(Boolean);
   if (!party.length) return;
   const bench = heroes.filter((h) => !S.picked.includes(h.id)).sort((a, b) => b.level - a.level);
   cancelAnimationFrame(campRaf);
   show("screen-run");
   const runId = Math.random().toString(36).slice(2, 12);
   let result;
-  try { result = await startRun({ root: $("#screen-run"), party, bench, up: me().up, formation: S.formation, mode: S.mode, campaign: S.campaign, chapter: S.chapter, best: me().endless?.seconds || 0 }); }
+  try { result = await startRun({ root: $("#screen-run"), party, bench, legends: me().legends || {}, up: me().up, formation: S.formation, mode: S.mode, campaign: S.campaign, chapter: S.chapter, best: me().endless?.seconds || 0 }); }
   catch (e) { console.error(e); toast("The run broke: " + e.message, true); return openCamp(); }
   const payload = { type: "runEnd", runId, ...result };
   localStorage.setItem("hh-pending", JSON.stringify(payload));
@@ -433,11 +468,12 @@ function showResults(r, reward) {
     : `You held out around Longsaddle for ${fmtTime(r.seconds)}.${reward?.newBest ? " Your longest night yet!" : me().endless ? ` (Your best: ${fmtTime(me().endless.seconds)}.)` : ""}`;
   if (nextCh) { S.chapter = nextCh.id; localStorage.setItem("hh-chapter", S.chapter); }
   $("#results").innerHTML = `<h1>${head}</h1><p class="muted">${sub}</p>
-    <div class="stats"><div><b>${fmtTime(r.seconds)}</b><small>survived</small></div><div><b>${r.kills}</b><small>foes slain</small></div><div><b>${r.level}</b><small>party level</small></div></div>
+    <div class="stats"><div><b>${fmtTime(r.seconds)}</b><small>survived</small></div><div><b>${r.kills}</b><small>foes slain</small></div><div><b>${r.level}</b><small>valor</small></div></div>
     ${reward ? `<div class="rewards"><p>🪙 <b>+${reward.gold}</b> gold &nbsp; ✨ <b>+${reward.heroXp}</b> experience for each hero</p>
+      ${(reward.newLegends || []).map((l) => `<p class="lvlup">⭐ ${esc(l.name)} joined your camp for good! Pick them from the party tab.</p>`).join("")}
       ${reward.levelUps.map((l) => `<p class="lvlup">⬆️ ${esc(l.name)} reached level ${l.level}!</p>`).join("")}
       ${reward.newBest && story && !r.victory ? `<p class="lvlup">⭐ Your best try at this chapter yet!</p>` : ""}${reward.newBest && !story ? `<p class="lvlup">🌙 A new personal best!</p>` : ""}</div>` : `<p class="small muted">Rewards will be added when the camp can be reached.</p>`}
-    <h3>Your party</h3><ul class="small">${r.party.map((m) => `<li>${m.legend ? "⭐ " : ""}${esc(m.name)}${m.legend ? ` (${esc(LEGENDS[m.legend].title)})` : m.npc ? " (ally)" : m.temp ? " (wanderer)" : ""}: ${ATTACKS[CLASS_KIT[m.cls].atk].icon} ${ATTACKS[CLASS_KIT[m.cls].atk].name} level ${m.alvl}</li>`).join("")}</ul>
+    <h3>Your party</h3><ul class="small">${r.party.map((m) => `<li>${m.legend ? "⭐ " : ""}${esc(m.name)}${m.legend ? ` (${esc(LEGENDS[m.legend].title)})` : m.npc ? " (ally)" : m.temp ? " (wanderer)" : ""}: ${ATTACKS[(m.legend && LEGENDS[m.legend].atk) || CLASS_KIT[m.cls].atk].icon} ${ATTACKS[(m.legend && LEGENDS[m.legend].atk) || CLASS_KIT[m.cls].atk].name} level ${m.alvl}</li>`).join("")}</ul>
     <button class="btn primary big" id="to-camp">Back to camp</button>`;
   $("#to-camp").onclick = () => { S.tab = "party"; openCamp(); };
 }

@@ -1,6 +1,6 @@
 # The Adventures of Harlan's Heroes
 
-A survivors-style horde game for a D&D family. You build a party of heroes that follow your leader in a line. Two ways to play: **free play** around Longsaddle (no clock, survive as long as you can) and **story campaigns** with cut scenes in tiers (Tier I: *The Lost Forge* and *Wings over Emberfall*, five chapters each). Gold goes into a deep Guild Tree; heroes pick subclasses and feats. Rosters, gold, upgrades, best nights and campaign progress are shared on a family leaderboard. See `DESIGN.md`.
+A survivors-style horde game for a D&D family. You build a party of heroes that follow your leader in a line. Two ways to play: **free play** around Longsaddle (no clock, survive as long as you can) and **story campaigns** with cut scenes in tiers (Tier I: *The Lost Forge* and *Wings over Emberfall*, five chapters each). Gold goes into a deep Guild Tree; heroes pick subclasses and feats, and every class has a role (Defenders tank, melee builds Fury). Rare legends join your camp for good once found. Rosters, gold, upgrades, best nights and campaign progress are shared on a family leaderboard. See `DESIGN.md`.
 
 - **To rename story characters and places, edit `public/js/names.js`.** The story scripts are in `public/js/campaigns.js`.
 

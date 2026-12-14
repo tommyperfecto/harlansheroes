@@ -195,3 +195,13 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .feats { display: grid; gap: 6px; }
 .feat-slot { background: #fffaf0; border: 2px solid var(--parch2); border-radius: 8px; padding: .5em .7em; display: grid; gap: 3px; }
 .feat-slot.locked { opacity: .5; } .feat-slot select { font: inherit; padding: 4px; border-radius: 6px; border: 2px solid var(--edge); background: #fff; }
+/* feat cards: every option explains itself */
+.featgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.featc { text-align: left; padding: 6px 8px; border-radius: 8px; border: 2px solid var(--parch2); background: #fff; font: inherit; color: inherit; cursor: pointer; }
+.featc small { display: block; color: #5a4a36; font-size: .8rem; line-height: 1.25; }
+.featc.mine { border-color: #c9a25a; background: #fff8e6; }
+.featc.on { border-color: #6b2a12; background: #fff0cc; box-shadow: 0 0 0 2px #6b2a1233; }
+.featc.cur { cursor: default; }
+.fgrp { font-weight: 700; color: #6b2a12; margin-top: 4px; }
+.handbook p { margin: .35em 0; } .handbook ul { margin: .2em 0 .5em; padding-left: 1.1em; } .handbook li { margin: .2em 0; font-size: .85rem; }
+.hero-card.legend { border-color: #c9a25a; background: linear-gradient(#fffaf0, #fff3d6); }

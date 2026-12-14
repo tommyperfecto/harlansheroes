@@ -5,10 +5,10 @@ import { loadTiles, tileImg, drawProp, drawBuilding, PROPS } from "./map.js";
 import { campaignOf, chapterOfCampaign, chapterMonsters, fill, title } from "./campaigns.js";
 import { HERITAGES, HAIR, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, cleanLook } from "./looks.js";
 import {
-  CLASS_KIT, CLASS_NAMES, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
+  CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
   MAX_PARTY, POWERS, spawnRate, hpScale, hpScaleOpen, maxMonsters, xpForLevel, heroBonus, veteranScale,
 } from "./content.js";
-import { treeFx, heroFx, isMelee } from "./progression.js";
+import { treeFx, heroFx, isMelee, SUBCLASSES, FEATS, FEAT_LEVELS, featAllowed } from "./progression.js";
 
 const SPACING = 24;
 // Formation slots: [side, forward] offsets from the leader, rotated to the direction of travel.
@@ -64,7 +64,7 @@ function hashf(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 21474
  * startRun({ root, party:[{id,name,look,level}], bench:[same], up:{upgradeId:rank} })
  * Resolves with { victory, seconds, kills, gold, xp, heroIds, level, quit }
  */
-export async function startRun({ root, party, bench = [], up = {}, formation = "wedge", mode = "endless", campaign = "lostforge", chapter = 1, best = 0 }) {
+export async function startRun({ root, party, bench = [], legends = {}, up = {}, formation = "wedge", mode = "endless", campaign = "lostforge", chapter = 1, best = 0 }) {
   // Two kinds of run. Free play: Longsaddle's five places come round every 5 minutes, harder each time, until the party falls.
   // Story: a chapter of a campaign, its stages and cut scenes played in order.
   const STORY = mode === "story";
@@ -98,7 +98,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   // ---------- state ----------
   const S = {
     t: 0, kills: 0, gold: 0, xpTotal: 0, level: 1, xp: 0, xpNeed: xpForLevel(1), hp: 0, maxHp: 0,
-    relics: {}, rerolls: T.reroll || 0, revives: T.revive || 0, pets: [], paused: false, over: false, victory: false,
+    relics: {}, left: [], boon: 0, rerolls: T.reroll || 0, revives: T.revive || 0, pets: [], paused: false, over: false, victory: false,
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
     nextSpawn: 0, nextElite: 75, nextRing: STORY ? 150 : 240, st: 0, seg: 0, eventIdx: 0, stageDone: false, afterAt: 0, cutting: 0, actors: [], props: [], eshots: [], formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1,
   };
@@ -114,7 +114,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   const mods = () => {
     const r = S.relics;
     return {
-      dmg: 1 + (T.dmg || 0) + 0.1 * (r.might || 0) + team("allyDmg") + (T.numbers || 0) * S.members.length,
+      dmg: 1 + (T.dmg || 0) + 0.04 * (S.boon || 0) + 0.1 * (r.might || 0) + team("allyDmg") + (T.numbers || 0) * S.members.length,
       area: (1 + (T.area || 0)) * (1 + 0.1 * (r.tome || 0)),
       cd: Math.pow(0.92, r.haste || 0) * (1 - (T.cd || 0)) * Math.max(0.6, 1 - team("allyCd")),
       speed: 105 * (1 + (T.speed || 0) + team("speed") + 0.1 * (r.boots || 0)),
@@ -124,7 +124,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       gold: 1 + (T.gold || 0) + team("gold") + 0.2 * (r.coin || 0),
       xp: 1 + (T.xp || 0) + team("xp") + 0.1 * (r.wisdom || 0),
       proj: (r.multi || 0) + (T.proj || 0),
-      hp: 1.3 + (T.hp || 0) + 0.12 * (r.heart || 0),
+      hp: 1.3 + (T.hp || 0) + 0.04 * (S.boon || 0) + 0.12 * (r.heart || 0),
       dr: (T.dr || 0) + team("allyDr"),
     };
   };
@@ -157,7 +157,15 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   function knockDown(m) {
     m.down = true; m.hp = 0; m.downT = 12; m.orbit = 0;
     if (m.legend) say(m, LEGENDS[m.legend].say.down, 3);
-    if (S.tank === m && S.tankUntil > S.t) { S.tankUntil = 0; }
+    if (S.tank === m && S.tankUntil > S.t) {
+      // He could not take it. His fall buys the party a breath.
+      S.tankUntil = 0;
+      if (living().length) {
+        healEach(40); for (const q of living()) S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 0.8, max: 0.8 });
+        near(m.x, m.y, 200, (q) => { if (!q.boss) { const a = Math.atan2(q.y - m.y, q.x - m.x); q.kx += Math.cos(a) * 420; q.ky += Math.sin(a) * 420; } });
+        S.banner = { text: `💀 ${m.name} could not take it. The party is healed by his sacrifice.`, t: 3.5 };
+      }
+    }
     if (!living().length) {
       if (S.revives > 0) {
         S.revives--; for (const q of S.members) { q.down = false; q.hp = q.maxHp * 0.5; }
@@ -176,10 +184,12 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     const Lg = h.legend ? LEGENDS[h.legend] : null;
     const look = Lg && Lg.critter ? null : cleanLook(h.look), cls = Lg ? Lg.cls : look.cls;
     // Roster heroes bring their subclass, feats and class training; strangers and legends come as they are.
-    const k = temp || Lg ? {} : heroFx(h, up);
+    // Wanderers bring the subclass and feats rolled for them; every class has its role's traits (CLASS_ROLE).
+    const k = Lg ? {} : temp ? (h.sub ? heroFx({ ...h, level: Math.max(3, h.level || 1) }, { ...up, [`${cls}_sub1`]: 1, [`${cls}_sub2`]: 1 }) : {}) : heroFx(h, up);
+    for (const src of [CLASS_ROLE[cls]?.k, Lg?.k]) if (src) for (const [kk, v] of Object.entries(src)) k[kk] = (k[kk] || 0) + v;
     const critter = (Lg && Lg.critter) || k.critter || null;
     const m = {
-      uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: k.atk || CLASS_KIT[cls].atk, k, critter,
+      uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: k.atk || Lg?.atk || CLASS_KIT[cls].atk, k, critter, fury: 0, over: 0,
       alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (T.startAtk || 0) + (k.cstart || 0) + (S.members.length ? T.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: critter ? await critterSheet(critter) : await buildSheet(look),
       x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: (Lg ? Lg.power : POWERS[cls]).cd * (k.charged || T.charged ? 0 : 0.5), guardUntil: 0, rageUntil: 0,
     };
@@ -305,6 +315,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       const cc = (k.crit || 0) + (T.crit || 0);
       if (cc && Math.random() < cc) { crit = true; amt *= 2 + (k.critDmg || 0) + (T.critDmg || 0); }
       if (k.grab && isMelee(src.atk)) opts = { ...opts, slow: 1, slowK: 0.45 };
+      if (isMelee(src.atk)) (src.owner || src).furyHit = S.t;
     }
     amt = Math.max(1, Math.round(amt * rnd(0.9, 1.1)));
     if (k && k.lifesteal) { const h = src.owner || src; if (!h.down) h.hp = Math.min(h.maxHp, h.hp + amt * k.lifesteal); }
@@ -339,7 +350,9 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   // ---------- attacks ----------
   function stats(m) {
     const s = attackStats(m.atk, m.alvl), k = m.k;
-    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1) * ownDmg(m) * (m.mul || 1);
+    const h = m.owner || m;
+    // Fury (melee heroes in the thick of it), Overdrive (repeatable once an attack is maxed), and Kaew's "cast it, I can take it".
+    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1) * ownDmg(m) * (m.mul || 1) * (1 + 0.02 * (h.fury || 0)) * (1 + 0.12 * (h.over || 0)) * (spellsUp(h) && !isMelee(m.atk) ? 1.5 : 1);
     if (s.area) s.area *= M.area * (1 + (k.area || 0));
     s.cd *= M.cd * Math.max(0.5, 1 - (k.cd || 0));
     if (s.count) s.count += k.count || 0;
@@ -348,6 +361,15 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     if (s.knock) s.knock += k.knock || 0;
     if (s.heal) s.heal *= healMul(m);
     return s;
+  }
+  const spellsUp = (m) => S.tankUntil > S.t && S.tank && !S.tank.down && m !== S.tank;
+  // Kaew stands in the blast. Every time.
+  function singe(x, y, r) {
+    for (const m of S.members) {
+      if (m.down || m.legend !== "kaew" || (m.x - x) ** 2 + (m.y - 14 - y) ** 2 > r * r) continue;
+      m.hp = Math.max(1, m.hp - Math.ceil(rnd(1, 3))); m.hurt = 0.2;
+      if ((m.singeT || 0) <= S.t) { m.singeT = S.t + 4; say(m, pick(LEGENDS.kaew.say.singe), 2.2); }
+    }
   }
   // Fires an attack or a power, so its damage (now, or later from a shot, effect or zone) counts as that hero's.
   function as(m, fn) {
@@ -365,10 +387,10 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     m.cd = s.cd;
     const cx = m.x, cy = m.y - 14;
     switch (m.atk) {
-      case "cleave": {
+      case "cleave": case "greataxe": {
         const tgt = nearest(cx, cy, s.area + 50);
         const dirs = [tgt ? Math.atan2(tgt.y - cy, tgt.x - cx) : Math.atan2(m.fy, m.fx)]; if (s.back) dirs.push(dirs[0] + Math.PI);
-        for (const d of dirs) S.fx.push({ kind: "arc", x: cx, y: cy, a: d, arc: s.full ? Math.PI * 2 : s.arc, r: s.area, t: 0.18, max: 0.18 });
+        for (const d of dirs) S.fx.push({ kind: "arc", x: cx, y: cy, a: d, arc: s.full ? Math.PI * 2 : s.arc, r: s.area, t: 0.18, max: 0.18, color: m.atk === "greataxe" ? "#ffb02e" : null });
         near(cx, cy, s.area, (e) => {
           const ea = Math.atan2(e.y - cy, e.x - cx);
           if (s.full || dirs.some((d) => Math.abs(Math.atan2(Math.sin(ea - d), Math.cos(ea - d))) < s.arc / 2 + 0.2)) damage(e, s.dmg, { kx: Math.cos(ea) * 90, ky: Math.sin(ea) * 90 });
@@ -420,7 +442,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         for (let i = 0; i < s.count && pool.length; i++) {
           const e = pool.splice((Math.random() * pool.length) | 0, 1)[0], a = Math.atan2(e.y - cy, e.x - cx);
           damage(e, s.dmg, { kx: Math.cos(a) * s.knock * 2, ky: Math.sin(a) * s.knock * 2 });
-          S.fx.push({ kind: "punch", x: e.x, y: e.y - 14, t: 0.15, max: 0.15 });
+          S.fx.push({ kind: "dash", x: cx, y: cy, tx: e.x, ty: e.y - 14, t: 0.16, max: 0.16 }, { kind: "punch", x: e.x, y: e.y - 14, a, t: 0.22, max: 0.22 });
         }
         break;
       }
@@ -446,13 +468,14 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         break;
       }
       case "engulf":
-        near(m.x, m.y - 8, s.area, (e) => damage(e, s.dmg, { slow: 0.6, slowK: 0.3 }));
+        near(m.x, m.y - 8, s.area, (e) => { damage(e, s.dmg, { slow: 0.6, slowK: 0.3 }); if (S.fx.length < 260) S.fx.push({ kind: "bubble", x: e.x + rnd(-6, 6), y: e.y - 12, t: 0.5, max: 0.5 }); });
+        m.gulpT = 0.35;
         break;
     }
   }
 
   // ---------- class powers ----------
-  function powerDmg(m, base) { return base * M.dmg * (1 + heroBonus(m.level).dmg) * (1 + 0.15 * (m.alvl - 1)) * ownDmg(m) * pmul(m); }
+  function powerDmg(m, base) { return base * M.dmg * (1 + heroBonus(m.level).dmg) * (1 + 0.15 * (m.alvl - 1)) * ownDmg(m) * pmul(m) * (1 + 0.12 * (m.over || 0)) * (spellsUp(m) ? 1.5 : 1); }
   const pmul = (m) => 1 + (T.pmul || 0) + (m.k.pmul || 0);
   function crowdCenter(m, r) {
     let best = null, bn = -1;
@@ -484,7 +507,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     const P = pw(m), cx = m.x, cy = m.y - 14;
     if (m.legend) say(m, LEGENDS[m.legend].say.power, 3);
     switch (m.legend || m.cls) {
-      case "kaew": S.tank = m; S.tankUntil = S.t + 60; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 80, color: "#ffb02e", t: 0.7, max: 0.7 }); break;
+      case "kaew": S.tank = m; S.tankUntil = S.t + 20; S.fx.push({ kind: "power", x: m.x, y: m.y - 10, r: 80, color: "#ffb02e", t: 0.7, max: 0.7 }); break;
       case "karna":
         near(cx, cy, 150 * M.area, (e) => { const a = Math.atan2(e.y - cy, e.x - cx); damage(e, powerDmg(m, 30), { stun: 2.5, kx: Math.cos(a) * 120, ky: Math.sin(a) * 120 }); });
         S.fx.push({ kind: "wave", x: cx, y: cy, r: 150 * M.area, t: 0.45, max: 0.45, dmg: 0, knock: 0, hit: new Set() }); S.shake = 0.35; break;
@@ -504,7 +527,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       case "cleric": for (const q of S.members) { if (q.down) { q.down = false; q.downT = 0; q.hp = 0; } q.hp = Math.min(q.maxHp, q.hp + q.maxHp * Math.min(1, 0.35 * pmul(m) * healMul(m))); S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 1, max: 1 }); } break;
       case "wizard": {
         const e = crowdCenter(m, 90); const x = e ? e.x : cx + m.fx * 120, y = e ? e.y : cy + m.fy * 120;
-        S.fx.push({ kind: "boom", x, y, r: 115 * M.area, t: 0.5, max: 0.5 }); S.shake = 0.3;
+        S.fx.push({ kind: "boom", x, y, r: 115 * M.area, t: 0.5, max: 0.5 }); S.shake = 0.3; singe(x, y, 115 * M.area);
         near(x, y, 115 * M.area, (q) => { const a = Math.atan2(q.y - y, q.x - x); damage(q, powerDmg(m, 90), { kx: Math.cos(a) * 200, ky: Math.sin(a) * 200 }); });
         break;
       }
@@ -557,20 +580,37 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   // ---------- level-ups ----------
   function choices() {
     const opts = [];
-    for (const m of S.members) if (m.alvl < 8) opts.push({ kind: "atk", m, w: 3, icon: ATTACKS[m.atk].icon, title: `${m.name}: ${ATTACKS[m.atk].name} ${m.alvl + 1}`, desc: levelUpText(m.atk, m.alvl + 1) });
+    for (const m of S.members) {
+      if (m.alvl < 8) opts.push({ kind: "atk", m, w: 3, icon: ATTACKS[m.atk].icon, title: `${m.name}: ${ATTACKS[m.atk].name} ${m.alvl + 1}`, desc: levelUpText(m.atk, m.alvl + 1) });
+      // Once an attack is maxed it can still be pushed further, as often as you like.
+      else opts.push({ kind: "over", m, w: 1.4, icon: "💥", title: `${m.name}: Overdrive ${m.over + 1}`, desc: `+12% damage on ${ATTACKS[m.atk].name} and ${m.name}'s power (now +${12 * m.over}%). Repeatable.` });
+    }
+    opts.push({ kind: "boon", w: 0.5, icon: "🎖️", title: `Heroic Boon${S.boon ? " " + (S.boon + 1) : ""}`, desc: "+4% damage and +4% max HP for the whole party. Repeatable." });
+    // Legends of Longsaddle: rare on a first meeting, about 5x as common once they have joined your camp.
+    // With a full party one can still turn up, and takes the place of a wanderer (or your lowest-level hero).
+    const names = new Set(S.members.map((m) => m.name.trim().toLowerCase()));
+    const full = S.members.length >= MAX_PARTY;
+    const out_ = full ? S.members.filter((m) => !m.legend && !m.npc).sort((a, b) => (!a.id ? -1 : 0) - (!b.id ? -1 : 0) || a.level - b.level)[0] : null;
+    for (const [key, Lg] of Object.entries(LEGENDS)) {
+      if (names.has(Lg.name.toLowerCase()) || Math.random() >= Lg.chance * (legends[key] ? 5 : 1)) continue;
+      if (full && !out_) continue;
+      const lvl = legends[key]?.level;
+      opts.push({ kind: "recruit", legend: key, replace: out_, cls: Lg.cls, w: full ? 4 : S.members.length === 1 ? 1000 : 3.5, icon: "⭐",
+        title: `${Lg.name} the ${Lg.title} ${full ? `takes ${out_.name}'s place!` : "joins!"}`,
+        desc: `${lvl ? `Lv ${lvl}, from your camp. ` : "A legend! Find them once and they join your camp. "}${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}${full ? ` (${out_.name} heads back to camp, keeping what they earned.)` : ""}` });
+    }
     if (S.members.length < MAX_PARTY) {
       // Your own camp heroes come first; a wandering stranger is the other option.
       const solo = S.members.length === 1, w = solo ? 1000 : S.members.length <= 2 ? 6 : 3.5;
       const h = bench2[0];
       if (h) { const cls = cleanLook(h.look).cls; opts.push({ kind: "recruit", h, cls, w, icon: "➕", title: `${h.name} joins!`, desc: `Lv ${h.level} ${CLASSES[cls].name}: ${CLASS_KIT[cls].blurb}` }); }
-      // Now and then a legend of Longsaddle turns up. Never two of the same name in one party.
-      const names = new Set(S.members.map((m) => m.name.trim().toLowerCase()));
-      for (const [key, Lg] of Object.entries(LEGENDS)) {
-        if (names.has(Lg.name.toLowerCase()) || Math.random() >= Lg.chance) continue;
-        opts.push({ kind: "recruit", legend: key, cls: Lg.cls, w, icon: "⭐", title: `${Lg.name} the ${Lg.title} joins!`, desc: `${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}` });
-      }
+      // Wanderers come trained: a random subclass and feats, so a stranger is worth taking on.
       const cls = pick(Object.keys(CLASSES).filter((c) => !S.members.some((m) => m.cls === c)));
-      opts.push({ kind: "recruit", cls, w: h ? (solo ? 500 : 1.5) : w, icon: "🧭", title: `A wandering ${clsName(cls).toLowerCase()} joins!`, desc: `${CLASS_KIT[cls].blurb} (just for this run)` });
+      const subs = Object.entries(SUBCLASSES).filter(([, x]) => x.cls === cls), [sub, SB] = pick(subs);
+      const lvl = Math.max(3, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1), feats = [];
+      FEAT_LEVELS.forEach((L, i) => { if (lvl >= L) { const ok = Object.keys(FEATS).filter((f) => featAllowed(f, i, cls) && (FEATS[f].repeat || !feats.includes(f))); const cf = ok.filter((f) => FEATS[f].cls); feats.push(pick(cf.length && Math.random() < 0.6 ? cf : ok)); } });
+      opts.push({ kind: "recruit", cls, sub, feats, lvl, w: h ? (solo ? 500 : 1.5) : w, icon: "🧭", title: `A wandering ${clsName(cls).toLowerCase()} joins!`,
+        desc: `${SB.icon} ${SB.name}${feats.length ? ` · ${feats.map((f) => FEATS[f].name).join(", ")}` : ""}. ${CLASS_ROLE[cls].role}: ${CLASS_KIT[cls].blurb} (just for this run)` });
     }
     const owned = Object.keys(S.relics);
     for (const [id, r] of Object.entries(RELICS)) {
@@ -584,24 +624,39 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       for (; i < opts.length - 1; i++) if ((r -= opts[i].w) < 0) break;
       out.push(opts.splice(i, 1)[0]);
     }
-    if (!out.length) out.push({ kind: "gold", icon: "🪙", title: "A purse of gold", desc: "+25 gold" }, { kind: "heal", icon: "🍗", title: "A hearty meal", desc: "Heal 40% HP" });
+    for (const o of [{ kind: "heal", icon: "🍗", title: "A hearty meal", desc: "Heal 40% HP" }, { kind: "gold", icon: "🪙", title: "A purse of gold", desc: "+25 gold" }]) if (out.length < 3) out.push(o);
     return out;
   }
   async function apply(o) {
     if (o.kind === "atk") o.m.alvl++;
-    else if (o.kind === "recruit" && o.legend) { const Lg = LEGENDS[o.legend]; await addMember({ name: Lg.name, look: Lg.look, legend: o.legend, level: Math.max(1, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length)) }, true); }
+    else if (o.kind === "over") { o.m.over++; }
+    else if (o.kind === "boon") { S.boon = (S.boon || 0) + 1; recomputeHp(); }
+    else if (o.kind === "recruit" && o.legend) {
+      const Lg = LEGENDS[o.legend], known = legends[o.legend];
+      if (o.replace && S.members.includes(o.replace)) removeMember(o.replace);
+      const m = await addMember({ name: Lg.name, look: Lg.look, legend: o.legend, level: known?.level || Math.max(1, Math.round(S.members.reduce((a, q) => a + q.level, 0) / S.members.length)) }, true);
+      m.id = `legend:${o.legend}`;
+    }
     else if (o.kind === "relic") { S.relics[o.id] = (S.relics[o.id] || 0) + 1; recomputeHp(); }
     else if (o.kind === "recruit") {
       if (o.h) { bench2.splice(bench2.indexOf(o.h), 1); await addMember(o.h); }
-      else await addMember({ name: pick(WANDERER_NAMES.filter((n) => !S.members.some((m) => m.name === n))), look: randomLook(o.cls), level: Math.max(1, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1) }, true);
+      else await addMember({ name: pick(WANDERER_NAMES.filter((n) => !S.members.some((m) => m.name === n))), look: randomLook(o.cls), level: o.lvl || 1, sub: o.sub, feats: o.feats }, true);
     } else if (o.kind === "gold") S.gold += 25;
     else if (o.kind === "heal") healEach(40, 99);
+  }
+  // A hero leaving mid-run (a legend took their place) still gets their share at the end.
+  function removeMember(m) {
+    S.members.splice(S.members.indexOf(m), 1); if (m.id) S.left.push(m.id);
+    S.pets = S.pets.filter((p) => p.owner !== m);
+    if (S.tank === m) S.tankUntil = 0;
+    S.banner = { text: `${m.name} heads back to camp.`, t: 2 };
+    recomputeHp(); buildPowerBar();
   }
   async function showLevelUp() {
     if (S.bot) {
       S.paused = true;
       while (S.pendingLevels > 0) {
-        const list = choices(), pri = { recruit: 0, atk: 1, relic: 2, gold: 3, heal: 3 };
+        const list = choices(), pri = { recruit: 0, atk: 1, over: 2, relic: 2, boon: 3, gold: 4, heal: 4 };
         list.sort((a, b) => pri[a.kind] - pri[b.kind]);
         await apply(list[0]); S.pendingLevels--; if (S.pendingLevels > 0) S.level++;
       }
@@ -610,7 +665,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     S.paused = true;
     const render = () => {
       const list = choices();
-      overlay.innerHTML = `<div class="card levelup"><h2>Level ${S.level}!</h2><p class="muted">Choose one</p>
+      overlay.innerHTML = `<div class="card levelup"><h2>Valor ${S.level}!</h2><p class="muted">Choose one</p>
         <div class="choices">${list.map((o, i) => `<button class="choice" data-i="${i}"><span class="ci">${o.icon}</span><span><b>${esc(o.title)}</b><small>${esc(o.desc)}</small></span></button>`).join("")}</div>
         ${S.rerolls ? `<button class="btn small reroll">🎲 Reroll (${S.rerolls})</button>` : ""}</div>`;
       overlay.classList.remove("hidden");
@@ -660,7 +715,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     cleanup();
     resolveRun({
       victory, quit, mode: STORY ? "story" : "endless", campaign: STORY ? CAMP.id : null, chapter: STORY ? CHAP.id : null, seconds: Math.floor(S.t), kills: S.kills, gold: Math.round(S.gold), xp: Math.round(S.xpTotal), level: S.level,
-      heroIds: S.members.filter((m) => m.id).map((m) => m.id),
+      heroIds: [...S.members.filter((m) => m.id).map((m) => m.id), ...S.left],
       party: S.members.map((m) => ({ name: m.name, cls: m.cls, legend: m.legend, npc: m.npc || null, alvl: m.alvl, temp: !m.id })),
     });
   }
@@ -704,7 +759,10 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         if (dd > 0.5) { const step = Math.min(dd, Math.max(M.speed * 1.5 * dt, dd * 0.2)); m.x += (dx / dd) * step; m.y += (dy / dd) * step; if (combat && dd < 90) collide(m, 7); /* far-behind heroes slip through to catch up */ if (dd > 3) { m.fx = dx / dd; m.fy = dy / dd; } else { m.fx = lead.fx; m.fy = lead.fy; } m.moving = dd > 2; } else { m.moving = false; m.fx = lead.fx; m.fy = lead.fy; }
       } else m.moving = moving;
       m.hurt = Math.max(0, m.hurt - dt);
-      m.hp = Math.min(m.maxHp, m.hp + M.regen * dt);
+      m.hp = Math.min(m.maxHp, m.hp + (M.regen + (m.k.regen || 0)) * dt);
+      // Fury: builds while a melee hero keeps landing hits, fades fast once they stop.
+      m.fury = S.t - (m.furyHit ?? -9) < 0.7 ? Math.min(15, m.fury + 2 * dt) : Math.max(0, m.fury - 3 * dt);
+      if (m.gulpT) m.gulpT = Math.max(0, m.gulpT - dt);
       m.dir = Math.abs(m.fx) > Math.abs(m.fy) ? (m.fx > 0 ? "right" : "left") : (m.fy > 0 ? "down" : "up");
       m.frame = m.moving ? (m.frame + dt * 10) % 8 : 0;
       if (!combat) continue;
@@ -787,9 +845,10 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     buildGrid();
     for (const e of S.enemies) {
       if (e.dead) continue;
-      let tgt = lead, bd = 9e9;
-      for (const m of S.members) { if (m.down) continue; const d = (m.x - e.x) ** 2 + (m.y - e.y) ** 2; if (d < bd) { bd = d; tgt = m; } }
-      const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.sqrt(bd) || 1;
+      // Foes go for the closest hero, but taunting heroes (Defenders, Bruisers) look a lot closer than they are.
+      let tgt = lead, bw = 9e9;
+      for (const m of S.members) { if (m.down) continue; let w = (m.x - e.x) ** 2 + (m.y - e.y) ** 2; if (m.k.taunt) w *= 0.5 / m.k.taunt; if (w < bw) { bw = w; tgt = m; } }
+      const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
       if (e.def.regen && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.def.regen * dt);
       if (e.def.breath && (e.breathT -= dt) <= 0 && d < 300) {
         e.breathT = rnd(4.5, 6);
@@ -829,7 +888,9 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
         const dmg = Math.max(1, e.dmg - M.armor);
         if (!e.boss) { e.kx -= (dx / d) * 140; e.ky -= (dy / d) * 140; }
         if (S.dashUntil > S.t) continue;
-        hurtHero(tgt, dmg); if (S.over) return;
+        const who = hurtHero(tgt, dmg); if (S.over) return;
+        // Riposte: the hero who took the hit answers it.
+        if (who && who.k.riposte && !who.down) { CUR = who; damage(e, stats(who).dmg * who.k.riposte, { kx: (-dx / d) * 80, ky: (-dy / d) * 80 }); CUR = null; S.fx.push({ kind: "arc", x: who.x, y: who.y - 14, a: Math.atan2(-dy, -dx), arc: 1.2, r: 40, t: 0.15, max: 0.15, color: "#9fd3ff" }); }
       }
     }
     // shots
@@ -859,7 +920,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     S.eshots = S.eshots.filter((p) => p.life > 0);
     function explode(p) {
       if (p.boom) return; p.boom = true;
-      S.fx.push({ kind: "boom", x: p.x, y: p.y, r: p.area, t: 0.3, max: 0.3 });
+      S.fx.push({ kind: "boom", x: p.x, y: p.y, r: p.area, t: 0.3, max: 0.3 }); singe(p.x, p.y, p.area);
       near(p.x, p.y + 14, p.area, (e) => damage(e, p.dmg));
     }
     // effects
@@ -918,12 +979,17 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   // All damage to heroes goes through here, so Kaew can take it.
   function hurtHero(tgt, dmg) {
     if (S.tankUntil > S.t && S.tank && !S.tank.down) { tgt = S.tank; dmg *= 0.6; }
+    else if (!tgt.k.defend) {
+      // Defenders step in front of hits meant for an ally beside them, while they can stand it.
+      for (const q of S.members) if (q !== tgt && !q.down && q.k.defend && q.hp > q.maxHp * 0.25 && (q.x - tgt.x) ** 2 + (q.y - tgt.y) ** 2 < 55 * 55) { tgt = q; q.blockT = 0.25; break; }
+    }
     const k = tgt.k;
-    if (k.dodge && Math.random() < k.dodge) { if (S.nums.length < 70) S.nums.push({ x: tgt.x, y: tgt.y - 40, v: "miss", t: 0.6 }); return; }
-    const dr = Math.min(0.75, M.dr + (k.dr || 0) + (tgt !== leader() ? T.guardDr || 0 : 0));
+    if (k.dodge && Math.random() < k.dodge) { if (S.nums.length < 70) S.nums.push({ x: tgt.x, y: tgt.y - 40, v: "miss", t: 0.6 }); return tgt; }
+    const dr = Math.min(0.8, M.dr + (k.dr || 0) + 0.01 * (tgt.fury || 0) + (tgt !== leader() ? T.guardDr || 0 : 0));
     dmg = Math.max(1, dmg - (k.armor || 0)) * (1 - dr);
     tgt.hp -= dmg * (tgt.guardUntil > S.t || tgt.rageUntil > S.t ? 0.5 : 1); tgt.hurt = 0.2; if (tgt === leader()) S.hurt = 0.25;
     if (tgt.hp <= 0) knockDown(tgt);
+    return tgt;
   }
   // XP goes into a bank that pays out at most about one level every 2s, so big pickups don't flood level-ups.
   function gainXp(v) { v *= M.xp; S.xpBank = (S.xpBank || 0) + v; S.xpTotal += v; }
@@ -991,7 +1057,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   const SOLID = {
     pine1: 10, pine2: 10, pine3: 10, pine4: 9, pine_big: 15, pine_small: 7, pine_tiny: 5, oak_trunk: 10, dead_tree: 9,
     woodpile: 16, sacks: 14, log: 9, outhouse: 14, well: 20, cart: 24, fountain: 24, hay: 13, hay_stack: 30, barrel: 9,
-    wheelbarrow: 16, target: 8, stall: 30, stocks: 28, tent: 38, tent_big: 52, wagon: 36, sign_post: 5, anvil: 12,
+    wheelbarrow: 16, target: 8, stall: 30, stocks: 28, tent: 38, tent_big: 38, wagon: 36, sign_post: 5, anvil: 12,
     crate: 20, cave: 18, cliff: 26, boulder: 15, rock_big: 11, spikes: 9, lamp: 4,
     minecart: 18, torch: 4, crystal: 9,
   };
@@ -1185,7 +1251,20 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
       if (z.dark) continue;
       for (let k = 0; k < 6; k++) { const a = k * 1.05 + z.x, rr = z.r * 0.6; ctx.fillStyle = "#a7e07a"; ctx.fillRect(z.x + Math.cos(a) * rr - 1, z.y + Math.sin(a) * rr * 0.7 - 5, 2, 6); } }
     // auras
-    for (const m of S.members) if (m.atk === "aura") { const s = stats(m); ctx.globalAlpha = 0.18 + 0.06 * Math.sin(S.t * 5); ctx.fillStyle = "#ffe27a"; ctx.beginPath(); ctx.ellipse(m.x, m.y - 6, s.area, s.area * 0.75, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    for (const m of S.members) {
+      if (m.down) continue;
+      if (m.atk === "aura") { const s = stats(m); ctx.globalAlpha = 0.18 + 0.06 * Math.sin(S.t * 5); ctx.fillStyle = "#ffe27a"; ctx.beginPath(); ctx.ellipse(m.x, m.y - 6, s.area, s.area * 0.75, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      // Glabbagool's reach: anything inside the green is being digested.
+      if (m.atk === "engulf") {
+        const s = stats(m), p = 0.5 + 0.5 * Math.sin(S.t * 4), g = m.gulpT ? 1 + m.gulpT : 1;
+        ctx.globalAlpha = (0.16 + 0.08 * p) * g; ctx.fillStyle = "#6fe07a"; ctx.beginPath(); ctx.ellipse(m.x, m.y - 6, s.area, s.area * 0.72, 0, 0, 7); ctx.fill();
+        ctx.globalAlpha = 0.45 * g; ctx.strokeStyle = "#a8ffb0"; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -S.t * 20; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+      // Fury: an ember glow under a melee hero who has been fighting for a while.
+      if (m.fury > 2) { ctx.globalAlpha = Math.min(0.55, m.fury / 25) * (0.8 + 0.2 * Math.sin(S.t * 9)); ctx.fillStyle = "#ff7a2a"; ctx.beginPath(); ctx.ellipse(m.x, m.y, 18 + m.fury, 6 + m.fury * 0.35, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      // A defender just stepped in front of a hit.
+      if (m.blockT > 0) { ctx.globalAlpha = m.blockT * 4; ctx.strokeStyle = "#9fd3ff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(m.x, m.y - 18, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.globalAlpha = 1; m.blockT -= 1 / 60; }
+    }
     // gems and pickups
     for (const g of S.gems) { const c = g.v >= 25 ? "#e5484d" : g.v >= 5 ? "#3fbf6f" : "#4da3ff"; const s = g.v >= 25 ? 6 : g.v >= 5 ? 5 : 4; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(g.x, g.y - s); ctx.lineTo(g.x + s * 0.7, g.y); ctx.lineTo(g.x, g.y + s); ctx.lineTo(g.x - s * 0.7, g.y); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.fillRect(g.x - 1, g.y - s * 0.5, 1.5, 2); }
     const PICK = { gold: "🪙", chicken: "🍗", magnet: "📜", chest: "🎁" };
@@ -1251,13 +1330,20 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
     // effects
     for (const f of S.fx) {
       const k = f.t / f.max;
-      if (f.kind === "arc") { ctx.globalAlpha = k; ctx.strokeStyle = "#fff"; ctx.lineWidth = 6 * k + 2; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.1 - k * 0.3), f.a - f.arc / 2, f.a + f.arc / 2); ctx.stroke(); ctx.globalAlpha = 1; }
+      if (f.kind === "arc") { ctx.globalAlpha = k; ctx.strokeStyle = f.color || "#fff"; ctx.lineWidth = 6 * k + 2; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.1 - k * 0.3), f.a - f.arc / 2, f.a + f.arc / 2); ctx.stroke(); ctx.globalAlpha = 1; }
       else if (f.kind === "flame") { ctx.globalAlpha = Math.min(1, k * 2); ctx.fillStyle = f.struck ? "#ffcf4a" : "rgba(255,240,180,.5)"; const w = f.struck ? f.r : 6; ctx.fillRect(f.x - w / 2, f.y - 120, w, 120); ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r, f.r * 0.6, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else if (f.kind === "boom") { ctx.globalAlpha = k; ctx.fillStyle = "#ff8a2a"; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1.2 - k * 0.5), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else if (f.kind === "wave") { const r = f.r * (1 - k); ctx.globalAlpha = k; ctx.strokeStyle = "#cfe8ff"; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(f.x, f.y, r, r * 0.75, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
       else if (f.kind === "bolt") { ctx.globalAlpha = k; ctx.strokeStyle = "#cfe9ff"; ctx.lineWidth = 3; ctx.beginPath(); f.pts.forEach(([x, y], i) => { const jx = i ? rnd(-4, 4) : 0; i ? ctx.lineTo(x + jx, y + jx) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1; }
       else if (f.kind === "power") { ctx.globalAlpha = k; ctx.strokeStyle = f.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * (1.2 - k * 0.6), f.r * 0.75 * (1.2 - k * 0.6), 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
-      else if (f.kind === "punch") { ctx.globalAlpha = k; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(f.x, f.y, 10 * (1.5 - k), 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      else if (f.kind === "punch") {
+        // An impact star, so each blow of the flurry reads on its own.
+        const r = 9 + 10 * (1 - k); ctx.globalAlpha = k; ctx.fillStyle = "#fff7d6"; ctx.strokeStyle = "#ffb02e"; ctx.lineWidth = 2; ctx.beginPath();
+        for (let i = 0; i < 10; i++) { const a = (f.a || 0) + (i / 10) * Math.PI * 2, rr = i % 2 ? r * 0.45 : r; i ? ctx.lineTo(f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr) : ctx.moveTo(f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr); }
+        ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      else if (f.kind === "dash") { ctx.globalAlpha = k * 0.8; ctx.strokeStyle = "#fff"; ctx.lineWidth = 4 * k + 1; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(f.x + (f.tx - f.x) * (1 - k) * 0.6, f.y + (f.ty - f.y) * (1 - k) * 0.6); ctx.lineTo(f.tx, f.ty); ctx.stroke(); ctx.lineCap = "butt"; ctx.globalAlpha = 1; }
+      else if (f.kind === "bubble") { const q = 1 - k; ctx.globalAlpha = k * 0.9; ctx.strokeStyle = "#c8ffcf"; ctx.fillStyle = "rgba(111,224,122,.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(f.x, f.y - q * 18, 2 + q * 4, 0, 7); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1; }
       else if (f.kind === "breath") {
         const fire = f.max - f.t >= f.warn, len = fire ? f.len : f.len * Math.min(1, (f.max - f.t) / f.warn);
         ctx.globalAlpha = fire ? Math.min(1, f.t * 2) * 0.85 : 0.25 + 0.15 * Math.sin(S.t * 30);
@@ -1346,7 +1432,7 @@ export async function startRun({ root, party, bench = [], up = {}, formation = "
   function bar(x, y, w, h, k, fg, bg = "rgba(0,0,0,.55)") { ctx.fillStyle = bg; ctx.fillRect(x, y, w, h); ctx.fillStyle = fg; ctx.fillRect(x + 1, y + 1, Math.max(0, (w - 2) * clamp(k, 0, 1)), h - 2); }
   function drawHud() {
     bar(0, 0, W, 10, S.xp / S.xpNeed, "#4da3ff", "rgba(0,0,0,.7)");
-    ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.fillText(`LV ${S.level}`, W - 6, 9);
+    ctx.font = "bold 10px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.fillText(`VALOR ${S.level}`, W - 6, 9);
     const top = 16;
     ctx.textAlign = "center"; ctx.font = "bold 20px system-ui, sans-serif";
     ctx.fillStyle = "#000"; const clock = fmtTime(S.t);

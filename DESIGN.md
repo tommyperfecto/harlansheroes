@@ -9,10 +9,16 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
 - Formations (Column, Wedge, Battle Line, Ring) set follower slots relative to the leader, rotated toward the direction of travel. Tougher classes fill the exposed slots first. You can switch mid-run (button or F) and set a default at camp.
 - Class powers (`POWERS` in content.js): each class has one signature move on a 20–50s cooldown (runs start half charged). It fires automatically when its trigger condition is met (wantsPower in run.js), or early with a tap on the hero's button or keys 1–6. Damage scales with hero level and attack level.
 - Attacks are automatic. Each class has one attack with 8 levels (`ATTACKS` and `ATTACK_LEVELS` in `content.js`).
-- XP gems give level-ups. Each level-up offers 3 weighted choices:
-  - upgrade a hero's attack;
-  - recruit (a benched roster hero first, else a temporary wanderer; party max 6);
-  - a relic (max 6 kinds, 5 ranks each).
+- XP gems give **Valor** ranks (the in-run level; it resets every run, so it is not confused with hero levels). Each rank offers at least 3 weighted choices:
+  - upgrade a hero's attack (to 8); once maxed, **Overdrive** (+12% damage to that hero's attack and power, repeatable);
+  - recruit (a benched roster hero first, else a wanderer with a random subclass and feats, shown on the card; party max 6);
+  - a relic (max 6 kinds, 5 ranks each);
+  - **Heroic Boon** (+4% party damage and HP, repeatable, low weight);
+  - a legend (see below); a meal or gold only fill out the list.
+- **Roles** (`CLASS_ROLE` in content.js) give every class innate knobs and a one-line trait. Defenders (fighter 30% DR, paladin 22%) have `defend` (take hits meant for an ally within 55px while above 25% HP) and `taunt` (foes rank them as half as far away; Kaew has taunt 2). Bruiser barbarian: 20% DR, 3% lifesteal, taunt. Monk: 12% DR, 10% dodge. Casters have none: their damage is the payoff for being fragile.
+- **Fury**: a melee hero who keeps landing hits gains up to 15 stacks (2/s, fades 3/s after 0.7s without a hit): +2% damage and +1% DR per stack. Drawn as an ember glow under the hero.
+- **Riposte** (fighter/monk feats): the hero who took a contact hit strikes back for 1.5x/1x of their attack.
+- Melee base damage was raised (cleave 28, axes 15, aura 8, flurry 15, maul 26) and caster damage trimmed slightly, so a front line pays off for being close.
 - Elites every 75s and bosses drop chests (1 to 3 free upgrades plus gold). Bosses arrive with a ring of escorts.
 - Monster HP follows `hpScale` (+30% per minute, plus a curve from minute 4), times the mode's difficulty, times the party's veteran scale (`veteranScale` in content.js, regular monsters only, not bosses): monsters gain 90% of the party's average damage advantage over level-1 heroes as health, and 65% of its health advantage as damage. A party of level 20s faces about 2.6x health and 1.7x damage. The cap is 300 on screen; far monsters are recycled.
 - Every 60s a ring of monsters spawns around the party, so standing still stops working.
@@ -75,6 +81,7 @@ To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its 
 - Nodes have prerequisites (`req`). Respec refunds every coin, for one hall or everything; nodes that depended on refunded ones go too. The 11 old camp upgrades kept their ids and prices.
 - Subclasses at hero level 3: three per class. The first is SRD 5.2 (Champion, Berserker, Devotion, Life, Evoker, Draconic, Fiend, Hunter, Thief, Open Hand, Land, Lore) and open to all; two original ones are unlocked in Class Training. Some change how a hero fights entirely: Warlord (buffs the party, hits softer), Spellblade/Blade Pact (melee casters), Weapon Master monk, Duelist rogue, Circle of Fangs (fights as a bear), Beastbond (wolf companion).
 - Feats at levels 4, 8, 12, 16 and an Epic Boon at 19. SRD 5.2 names where they exist (Ability Score Improvement, Alert, Savage Attacker, Archery, Defense, Great Weapon Fighting, Two-Weapon Fighting, Magic Initiate, Grappler, Skilled, the Boons), original names for the rest.
+- 24 class feats (two per class, `cls` on the feat) are what make a class feel different: Riposte and Shield Wall (fighter), Reckless Attack and Thundering Stomp (barbarian), Divine Smite and Aura of Courage (paladin), Spirit Guardians and Blessed Healer (cleric), Arcane Ward and Sculpt Spells, Twinned/Quickened Spell, Agonizing Blast and Devil's Sight, Volley Master and Favored Foe, Sneak Attack and Uncanny Dodge, Deflect Attacks and Diamond Soul, Wild Growth and Barkskin, Countercharm and Jack of All Trades. The camp shows every feat as a card with its effect, class feats first. The hero creator shows a "handbook" of the chosen class: role, trait, attack, power, all three subclasses and its class feats.
 - Everything is a "knob" (`fx`). The run sums tree knobs into `T`/`M` and each hero's into `m.k`: crit chance and damage, boss damage, lifesteal, heal on kill, damage reduction, dodge, healing, power recharge and strength, party auras (allyDmg/allyCd/allyArmor/allyDr), a replacement attack (`atk`), a second attack at 60% (`atk2`, a prototype "twin" of the hero), a shape (`critter`) and a pet. Damage is credited to the hero through `CUR`, so crits and lifesteal work for shots, effects and zones too.
 
 ## Quest log
@@ -91,15 +98,17 @@ To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its 
 - Creatures drawn in code (critters.js) go through a finishing pass so they sit with the LPC art: colors snap to the drawn palette (no muddy blended edges), each frame's feet go on the ground line (y=61), forms at least 3px thick get a lit top and a cooler shaded bottom, and outlines are a dark tint of what they wrap. Ground shadows size to each creature's footprint. The bear is drawn as pixel art from scratch (5-tone fur ramp, strand texture, clawed paws, proper 3/4 front and back views).
 
 ## Legends of Longsaddle (`LEGENDS` in content.js)
-Preset companions who can appear in a level-up recruit offer (rolled per level-up offer: Kaew 4%, Karna 2.5%, Glabbagool 2.5%). A legend is never offered if a party member already has that name. They are temporary (like wanderers). They speak only when they join, use their power or go down, and their power replaces their class power.
-- **Kaew**, orc barbarian (1.7× HP). "I can take it.": for 60s every hit on the party lands on Kaew instead (at 60%). If he goes down the effect ends: "I... could not take it."
+Preset companions who can appear in a Valor offer, rarely: rolled per offer (Kaew 0.25%, Karna and Glabbagool 0.18%), five times as often once they belong to your camp. With a full party a legend still turns up and takes the place of a wanderer (else the lowest-level hero, who still gets their share of the rewards; story allies are never replaced). Never two of the same name.
+- The first time a legend ends a run in your party, they join the camp for good (`p.legends = {key: {level, xp}}` on the server, starting at the party's average level). They level like heroes, can be picked to start a run (ids `legend:<key>`), and bring their camp level when they turn up on the road.
+- They speak when they join, use their power or go down, and their power replaces their class power.
+- **Kaew**, orc barbarian (1.9× HP, 25% extra DR, taunt 2, defender, Reckless Greataxe: a full-circle swing). Based on a real table moment: the wizard wanted to fireball the crowd Kaew was fighting, Kaew said "I can take it", and he could not. "I can take it.": for 20s every hit on the party lands on Kaew (at 60%) and every other hero's non-melee attacks and powers hit 50% harder. The party's fireballs and the wizard's blast singe him for 1–3 HP (never lethal) with a grumble. If he goes down during it: "Kaew could not take it.", the party heals 40% and foes around him are thrown back.
 - **Karna**, owlbear (Maul: hits the nearest 2+ foes). "HOO-RAWR!": stuns everything within 150px for 2.5s.
-- **Glabbagool**, sentient gelatinous cube (Engulf: damage and slow aura). "Friends go inside now.": instantly eats up to 10 nearby non-boss monsters and heals 30%.
+- **Glabbagool**, sentient gelatinous cube (Engulf: damage and slow aura, drawn as a pulsing green zone with bubbles on whatever is being digested). "Friends go inside now.": instantly eats up to 10 nearby non-boss monsters and heals 30%.
 - The owlbear and cube are drawn in code (`critters.js`) since LPC has no art for them. To add a legend: add an entry to `LEGENDS`, plus a `case` in `usePower` (run.js) if the power is new.
 
 ## Between runs (server)
 - Rewards: gold = coins + kills/8 + 5 per 30s + 250 for a victory (×Greed). Hero XP = 0.6 × run XP + 0.5/s + 200 for a victory (×Wisdom), given to every roster hero who ended in the party.
-- A hero needs 100 × level XP to level up (max 20). Each level gives +4% damage and +6% HP, and the starting attack level is 1 + floor(level/5).
+- A hero needs 2000 + 400 × level XP to level up (max 20), about 114k XP in all: a first chapter gives 1–2 levels, later chapters about one. (Before this it was 100 × level, which put a hero at 20 after one chapter.) Each level gives +4% damage and +6% HP, and the starting attack level is 1 + floor(level/5).
 - The Guild Tree, subclasses and feats are in `progression.js` (see below). Runs start with one hero (more with Sworn Companions); the first level-up always offers a companion (a benched roster hero or a wanderer).
 - The server sanity-caps reported results and dedupes them by runId. It trusts the client otherwise; this is a family game, not a competitive ladder.
 

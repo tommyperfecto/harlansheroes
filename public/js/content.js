@@ -3,7 +3,9 @@ export const GAME_NAME = "The Adventures of Harlan's Heroes";
 export const RUN_SECONDS = 600;          // the Vampire Lord rises at 10:00
 export const MAX_PARTY = 6;              // including recruits picked up during a run
 export const MAX_ROSTER = 8;
-export const heroXpNeed = (level) => 100 * level;
+// Hero levels are the long game: roughly one per chapter early on, slower later (about 30 chapter wins to reach 20).
+// The levels a party gains during a run are "Valor", and reset every run.
+export const heroXpNeed = (level) => 2000 + 400 * level;
 export const MAX_HERO_LEVEL = 20;
 
 // Class stats and their automatic attack. Each attack has 8 levels.
@@ -24,23 +26,41 @@ export const CLASS_KIT = {
   cube:      { hp: 210, atk: "engulf",    blurb: "Slowly digests anything that touches it. Friendly, mostly." },
 };
 export const CLASS_NAMES = { owlbear: "Owlbear", cube: "Gelatinous Cube" };
+// What each class is built to do, and the traits it always has (knobs, see progression.js).
+// Defenders step in front of hits meant for allies close by, and foes would rather fight them.
+// Melee heroes build Fury while they keep hitting: +2% damage and +1% damage reduction a stack, up to 15.
+export const CLASS_ROLE = {
+  fighter:   { role: "Defender", tags: "Tank · Melee", k: { dr: 0.3, lifesteal: 0.02, defend: 1, taunt: 1 }, trait: "Takes 30% less damage, steps in front of hits meant for allies close by, and draws foes to them." },
+  paladin:   { role: "Defender", tags: "Tank · Healer", k: { dr: 0.22, lifesteal: 0.02, defend: 1, taunt: 1 }, trait: "Takes 22% less damage and protects allies close by. The aura heals the party." },
+  barbarian: { role: "Bruiser", tags: "Melee · Damage", k: { dr: 0.2, lifesteal: 0.03, taunt: 1 }, trait: "Takes 20% less damage and heals 3% of the damage dealt. Foes are drawn to them." },
+  monk:      { role: "Skirmisher", tags: "Melee · Control", k: { dr: 0.12, dodge: 0.1, lifesteal: 0.02 }, trait: "Takes 12% less damage, dodges 10% of hits, and knocks foes away." },
+  cleric:    { role: "Healer", tags: "Support · Caster", k: { dr: 0.1 }, trait: "Takes 10% less damage. Sacred Flame heals the party every few seconds." },
+  druid:     { role: "Controller", tags: "Caster · Control", k: {}, trait: "Thorns slow everything that walks through them." },
+  bard:      { role: "Support", tags: "Support · Control", k: {}, trait: "Thunderwaves push foes back. Inspiration speeds up the whole party." },
+  wizard:    { role: "Artillery", tags: "Ranged · Damage", k: {}, trait: "Homing missiles that never miss. Fragile." },
+  sorcerer:  { role: "Artillery", tags: "Ranged · Area", k: {}, trait: "Fireballs that hit whole crowds. Fragile." },
+  warlock:   { role: "Striker", tags: "Ranged · Pierce", k: {}, trait: "Blasts that punch through lines of foes." },
+  ranger:    { role: "Striker", tags: "Ranged · Damage", k: {}, trait: "Arrows that pierce; strong against big targets." },
+  rogue:     { role: "Striker", tags: "Ranged · Speed", k: { dodge: 0.08 }, trait: "Dodges 8% of hits. A blur of knives at whatever is closest." },
+};
 
 // Base attack stats; per-level changes are in ATTACK_LEVELS (cumulative).
 export const ATTACKS = {
-  cleave:   { name: "Cleave",          icon: "⚔️", dmg: 20, cd: 1.1, area: 62, arc: 2.1 },
-  axes:     { name: "Whirling Axes",   icon: "🪓", dmg: 11, cd: 3.6, area: 58, count: 1, dur: 2.6, hitcd: 0.45 },
-  aura:     { name: "Divine Aura",     icon: "✨", dmg: 6,  cd: 0.65, area: 62, heal: 0 },
+  cleave:   { name: "Cleave",          icon: "⚔️", dmg: 28, cd: 1.1, area: 62, arc: 2.1 },
+  axes:     { name: "Whirling Axes",   icon: "🪓", dmg: 15, cd: 3.6, area: 58, count: 1, dur: 2.6, hitcd: 0.45 },
+  aura:     { name: "Divine Aura",     icon: "✨", dmg: 8,  cd: 0.65, area: 62, heal: 0 },
   flame:    { name: "Sacred Flame",    icon: "🔥", dmg: 26, cd: 1.5, area: 26, count: 1, heal: 3, healcd: 9 },
-  missile:  { name: "Magic Missile",   icon: "🔹", dmg: 11, cd: 0.95, count: 2, speed: 300 },
-  fireball: { name: "Fireball",        icon: "☄️", dmg: 24, cd: 1.9, area: 46, count: 1, speed: 260 },
-  blast:    { name: "Eldritch Blast",  icon: "🟣", dmg: 15, cd: 1.05, count: 1, pierce: 3, speed: 420 },
+  missile:  { name: "Magic Missile",   icon: "🔹", dmg: 10, cd: 0.95, count: 2, speed: 300 },
+  fireball: { name: "Fireball",        icon: "☄️", dmg: 22, cd: 1.9, area: 46, count: 1, speed: 260 },
+  blast:    { name: "Eldritch Blast",  icon: "🟣", dmg: 14, cd: 1.05, count: 1, pierce: 3, speed: 420 },
   volley:   { name: "Volley",          icon: "🏹", dmg: 12, cd: 0.9, count: 1, pierce: 1, speed: 380 },
   knives:   { name: "Knives",          icon: "🗡️", dmg: 8,  cd: 0.4, count: 1, pierce: 1, speed: 440 },
-  flurry:   { name: "Flurry",          icon: "👊", dmg: 11, cd: 0.5, area: 56, count: 2, knock: 70 },
+  flurry:   { name: "Flurry",          icon: "👊", dmg: 15, cd: 0.5, area: 56, count: 2, knock: 70 },
   thorns:   { name: "Thorn Patch",     icon: "🌿", dmg: 6,  cd: 2.8, area: 42, count: 1, dur: 3.2, tick: 0.4 },
   wave:     { name: "Thunderwave",     icon: "🎵", dmg: 14, cd: 2.2, area: 115, knock: 90 },
-  maul:     { name: "Maul",            icon: "🐾", dmg: 22, cd: 0.8, area: 58, count: 2, knock: 90 },
-  engulf:   { name: "Engulf",          icon: "🟩", dmg: 9,  cd: 0.5, area: 40 },
+  maul:     { name: "Maul",            icon: "🐾", dmg: 26, cd: 0.8, area: 58, count: 2, knock: 90 },
+  greataxe: { name: "Reckless Greataxe", icon: "🪓", dmg: 32, cd: 1.25, area: 70, arc: 6.3, full: 1 },
+  engulf:   { name: "Engulf",          icon: "🟩", dmg: 11, cd: 0.5, area: 40 },
 };
 // Levels 2..8: each entry is added to the base (numbers add; "x" fields multiply).
 export const ATTACK_LEVELS = {
@@ -57,6 +77,7 @@ export const ATTACK_LEVELS = {
   thorns:   [{ count: 1 }, { dmg: 3 }, { area: 10, dur: 0.8 }, { count: 1 }, { dmg: 4, cdx: 0.85 }, { count: 1, area: 10 }, { dmg: 6, dur: 1.5 }],
   wave:     [{ dmg: 5 }, { area: 15 }, { cdx: 0.85 }, { dmg: 6, knock: 30 }, { area: 20 }, { dmg: 8, cdx: 0.85 }, { dmg: 12, area: 25 }],
   maul:     [{ dmg: 6 }, { count: 1 }, { area: 10 }, { dmg: 8, cdx: 0.9 }, { count: 1 }, { dmg: 10 }, { count: 2, area: 12 }],
+  greataxe: [{ dmg: 8 }, { area: 10 }, { dmg: 10 }, { cdx: 0.88 }, { dmg: 12, area: 10 }, { cdx: 0.88 }, { dmg: 18, area: 14 }],
   engulf:   [{ dmg: 3 }, { area: 8 }, { dmg: 4 }, { area: 8, cdx: 0.9 }, { dmg: 5 }, { area: 10 }, { dmg: 8 }],
 };
 export const LEVEL_TEXT = {
@@ -265,21 +286,25 @@ export const CHAPTERS = [
 ];
 
 // ---------- legendary companions ----------
-// They sometimes turn up in a level-up recruit offer, never twice in the same party.
+// Very rarely one turns up in a level-up recruit offer (never twice in the same party). The first time
+// you meet one, they join your camp for good: they level up like heroes, can start runs with you,
+// and turn up about five times as often from then on. Once the party is full they can take a spot.
 export const LEGENDS = {
   kaew: {
-    name: "Kaew", title: "Orc Barbarian", cls: "barbarian", chance: 0.04, hpMul: 1.7,
+    // The party's wizard once wanted to drop a fireball on the crowd Kaew was fighting. "Do it. I can take it." He could not take it.
+    name: "Kaew", title: "Orc Barbarian", cls: "barbarian", chance: 0.0025, hpMul: 1.9, atk: "greataxe",
+    k: { dr: 0.25, taunt: 2, defend: 1 },
     look: { build: "male", heritage: "orc", skin: "green", eyes: "red", hair: "hair_mohawk", hairColor: "black", beard: "none", outfit: "brown", cls: "barbarian" },
-    power: { name: "I can take it.", icon: "🛡️", cd: 50, desc: "For 60s, every hit on the party lands on Kaew instead." },
-    say: { join: "Let me at 'em. I can take it.", power: "I can take it.", down: "I... could not take it." },
+    power: { name: "I can take it.", icon: "🛡️", cd: 45, desc: "For 20s every hit on the party lands on Kaew, and the party's spells hit 50% harder (cast it, he can take it). If he falls, the party is healed by his sacrifice." },
+    say: { join: "Let me at 'em. I can take it.", power: "Cast it! I can take it.", down: "I... could not take it.", singe: ["...I can take it.", "Fine. I'm fine.", "Was that on purpose?", "Still taking it."] },
   },
   karna: {
-    name: "Karna", title: "Owlbear", cls: "owlbear", chance: 0.025, hpMul: 1, critter: "owlbear",
+    name: "Karna", title: "Owlbear", cls: "owlbear", chance: 0.0018, hpMul: 1, critter: "owlbear",
     power: { name: "HOO-RAWR!", icon: "🦉", cd: 30, desc: "A terrible roar stuns everything nearby for 2.5s, then Karna pounces." },
     say: { join: "Rooarhoo hoo!", power: "HOO-RAWR!", down: "...rooarhoo." },
   },
   glabbagool: {
-    name: "Glabbagool", title: "Sentient Gelatinous Cube", cls: "cube", chance: 0.025, hpMul: 1, critter: "cube",
+    name: "Glabbagool", title: "Sentient Gelatinous Cube", cls: "cube", chance: 0.0018, hpMul: 1, critter: "cube",
     power: { name: "Glabbagool is friend.", icon: "🟩", cd: 32, desc: "Engulfs up to 10 nearby monsters whole. Bosses are too big. For now." },
     say: { join: "Glabbagool is friend.", power: "Friends go inside now.", down: "Glabbagool... is puddle." },
   },

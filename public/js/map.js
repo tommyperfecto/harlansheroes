@@ -26,7 +26,7 @@ export const PROPS = {
   fountain: ["deco", 2, 516, 62, 62, 2], hay: ["deco", 5, 649, 51, 78, 2], hay_stack: ["deco", 96, 686, 128, 50, 2],
   barrel: ["deco", 67, 710, 25, 53, 2], wheelbarrow: ["deco", 224, 656, 64, 50, 2], woodshed: ["deco", 288, 656, 128, 107, 2],
   campfire: ["deco", 256, 1527, 32, 40, 2], target: ["deco", 142, 1517, 34, 48, 2], stall: ["deco", 401, 1352, 91, 81, 2],
-  stocks: ["deco", 199, 1408, 116, 71, 2], tent: ["deco", 386, 1733, 124, 150, 4], tent_big: ["deco", 23, 1728, 177, 160, 4],
+  stocks: ["deco", 199, 1408, 116, 71, 2], tent: ["deco", 386, 1733, 124, 150, 4], tent_big: ["deco", 386, 1733, 124, 150, 4] /* the sheet's big tent is loose pieces, so it reuses the whole small one */,
   fence_h: ["deco", 0, 352, 160, 48, 4], lamp: ["deco", 384, 2, 23, 30, 0], wagon: ["deco", 192, 160, 128, 200, 6],
   sign_post: ["deco", 192, 128, 64, 64, 2], banner_red: ["deco", 96, 1050, 32, 72, 0],
   anvil: ["out", 586, 480, 36, 40, 2], crate: ["deco", 369, 457, 64, 48, 2],
