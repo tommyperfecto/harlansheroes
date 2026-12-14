@@ -9,8 +9,21 @@ const id = () => Math.random().toString(36).slice(2, 10);
 const cleanName = (s, max = 20) => String(s || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)));
 
-export function newState(now) { return { v: 2, created: now, players: {}, tokens: {}, log: [] }; }
-export function tick() { return false; }
+// Bump RESET to wipe every player's hero levels, gold and Guild Tree once (on the next request after deploy).
+// Heroes (names and looks), legends found, campaign progress and records are kept.
+const RESET = 1;
+export function newState(now) { return { v: 2, reset: RESET, created: now, players: {}, tokens: {}, log: [] }; }
+export function tick(state, now) {
+  if ((state.reset || 0) >= RESET) return false;
+  for (const p of Object.values(state.players)) {
+    p.gold = 0; p.up = {};
+    for (const h of p.heroes) { h.level = 1; h.xp = 0; h.sub = null; h.feats = []; }
+    for (const L of Object.values(p.legends || {})) { L.level = 1; L.xp = 0; }
+  }
+  state.reset = RESET;
+  log(state, "A fresh start: every hero is back to level 1, and gold and the Guild Tree are reset.", now);
+  return true;
+}
 
 function log(state, text, now) { state.log.unshift({ at: now, text }); state.log.length = Math.min(state.log.length, 40); }
 
