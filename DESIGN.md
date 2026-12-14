@@ -87,7 +87,7 @@ To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its 
 
 ## Camp screens
 - Campaign picker is a tree: each campaign is a card (tier, stars, progress); the chosen one opens with its chapters branching beneath it (✅ done, ⚔️ open, 🔒 locked, recommended power).
-- The Leaderboard has a board per mode: Free play (records: longest night, most foes in one night, highest Valor, most foes ever; ranked by longest night) and one per campaign (records: first to finish, and per chapter the most foes slain in a win; ranked by chapters cleared, then who finished first). Each record shows its holder (👑), so different people can hold different records. Server keeps `p.endlessKills`, `p.endlessValor`, and per campaign `story[c].rec[chapter]` and `doneAt`.
+- The Leaderboard has a board per mode, made of camp-wide top-5 lists (`state.records` on the server; one player can hold several places; ties go to the earlier run). Each entry shows the value, the player, the party and when. Free play: Longest Survival, Highest Valor, Most foes slain. Each campaign: First to finish, then per chapter (chapter chips) Fastest win and Most foes slain in a win, plus everyone's progress. The lists were seeded once from each player's existing bests.
 
 ## Quest log
 - A small see-through panel under the HP bar. Story: the chapter's fights in order (✓ done, ▸ current with a countdown to the boss, ○ ??? still to come); a stage can set `quest` text. Free play: the next boss and your longest night.

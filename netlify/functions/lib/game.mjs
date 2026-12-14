@@ -13,7 +13,33 @@ const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0))
 // Heroes (names and looks), legends found, campaign progress and records are kept.
 const RESET = 1;
 export function newState(now) { return { v: 2, reset: RESET, created: now, players: {}, tokens: {}, log: [] }; }
+// Camp-wide top-5 lists. state.records = { endless: {time, valor, kills}, [campaign]: {first, ch: {[n]: {fast, kills}}} }.
+// Entries: { who, party, v, at }. One player can hold several places.
+const TOP = 5;
+function addRec(list, e, asc = false) {
+  list.push(e);
+  list.sort((a, b) => (asc ? a.v - b.v : b.v - a.v) || a.at - b.at);
+  list.length = Math.min(list.length, TOP);
+}
+function recsOf(state, key) { state.records = state.records || {}; return (state.records[key] = state.records[key] || (key === "endless" ? { time: [], valor: [], kills: [] } : { first: null, ch: {} })); }
+// First time the lists exist: fill them from what players already hold.
+function seedRecords(state) {
+  state.records = {};
+  for (const p of Object.values(state.players)) {
+    const E = recsOf(state, "endless");
+    if (p.endless) addRec(E.time, { who: p.name, party: [], v: p.endless.seconds, at: p.endless.at });
+    const k = p.endlessKills || p.endless; if (k) addRec(E.kills, { who: p.name, party: [], v: k.kills, at: k.at });
+    if (p.endlessValor) addRec(E.valor, { who: p.name, party: [], v: p.endlessValor.level, at: p.endlessValor.at });
+    for (const [cid, g] of Object.entries(p.story || {})) {
+      if (!CAMPAIGNS[cid]) continue;
+      const C = recsOf(state, cid);
+      if (g.doneAt && (!C.first || g.doneAt < C.first.at)) C.first = { who: p.name, at: g.doneAt };
+      for (const [n, r] of Object.entries(g.rec || {})) { const ch = (C.ch[n] = C.ch[n] || { fast: [], kills: [] }); addRec(ch.kills, { who: p.name, party: [], v: r.kills, at: r.at }); addRec(ch.fast, { who: p.name, party: [], v: r.seconds, at: r.at }, true); }
+    }
+  }
+}
 export function tick(state, now) {
+  if (!state.records) { seedRecords(state); if ((state.reset || 0) >= RESET) return true; }
   if ((state.reset || 0) >= RESET) return false;
   for (const p of Object.values(state.players)) {
     p.gold = 0; p.up = {};
@@ -176,6 +202,7 @@ function runEnd(state, p, body, now) {
   }
   p.runs++; p.totalKills += kills; if (victory) p.victories++;
   const party = (Array.isArray(body.party) ? body.party : []).slice(0, 6).map((m) => ({ name: cleanName(m?.name, 18), cls: CLASS_KIT[m?.cls] ? m.cls : "fighter", legend: LEGENDS[m?.legend] ? m.legend : null, alvl: int(m?.alvl, 1, 8), temp: !!m?.temp }));
+  const partyNames = party.map((m) => (m.legend ? "⭐" : "") + m.name).slice(0, 6);
   const run = { at: now, mode: story ? "story" : "endless", campaign: story ? camp.id : null, chapter, seconds, kills, victory, level: int(body.level, 1, 400), party };
   p.lastRun = run;
   let newBest = false, unlocked = null;
@@ -185,7 +212,12 @@ function runEnd(state, p, body, now) {
     const CH = camp.chapters[chapter - 1];
     if (victory && chapter > prog.cleared) { prog.cleared = chapter; prog.frontier = null; newBest = true; unlocked = camp.chapters[chapter] ? chapter + 1 : null; if (chapter === camp.chapters.length) prog.doneAt = now; }
     // Per-chapter record: the most foes slain in a win.
-    if (victory) { prog.rec = prog.rec || {}; const r0 = prog.rec[chapter]; if (!r0 || kills > r0.kills) prog.rec[chapter] = { kills, seconds, at: now }; }
+    if (victory) {
+      prog.rec = prog.rec || {}; const r0 = prog.rec[chapter]; if (!r0 || kills > r0.kills) prog.rec[chapter] = { kills, seconds, at: now };
+      const C = recsOf(state, camp.id), ch = (C.ch[chapter] = C.ch[chapter] || { fast: [], kills: [] }), e = { who: p.name, party: partyNames, at: now };
+      addRec(ch.fast, { ...e, v: seconds }, true); addRec(ch.kills, { ...e, v: kills });
+      if (prog.doneAt === now && !C.first) C.first = { who: p.name, party: partyNames, at: now };
+    }
     else if (!victory && chapter === prog.cleared + 1) {
       const f = prog.frontier;
       if (!f || seconds > f.seconds) { prog.frontier = { chapter, seconds }; newBest = true; }
@@ -194,6 +226,8 @@ function runEnd(state, p, body, now) {
   } else {
     if (!p.endless || seconds > p.endless.seconds) { p.endless = { seconds, kills, level: run.level, at: now }; newBest = true; }
     if (!p.endlessKills || kills > p.endlessKills.kills) p.endlessKills = { kills, seconds, at: now };
+    const E = recsOf(state, "endless"), e = { who: p.name, party: partyNames, at: now };
+    addRec(E.time, { ...e, v: seconds }); addRec(E.kills, { ...e, v: kills }); addRec(E.valor, { ...e, v: run.level });
     if (!p.endlessValor || run.level > p.endlessValor.level) p.endlessValor = { level: run.level, at: now };
     log(state, `${p.name}'s party held out for ${t} around Longsaddle (${kills} foes).${newBest ? " A new personal best!" : ""}`, now);
   }
@@ -219,5 +253,5 @@ export function view(state, pid, now) {
   const p = state.players[pid];
   const pub = (q) => ({ id: q.id, name: q.name, endless: q.endless || null, endlessKills: q.endlessKills || null, endlessValor: q.endlessValor || null, story: q.story || {}, runs: q.runs, victories: q.victories, totalKills: q.totalKills, best: q.best, lastRun: q.lastRun, heroes: q.heroes.map((h) => ({ name: h.name, look: h.look, level: h.level })) });
   const { recentRuns, ...me } = p; me.story = me.story || {};
-  return { now, me, players: Object.values(state.players).map(pub), log: state.log.slice(0, 20) };
+  return { now, me, players: Object.values(state.players).map(pub), records: state.records || {}, log: state.log.slice(0, 20) };
 }

@@ -231,3 +231,13 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .rec .ri { font-size: 1.3rem; min-width: 1.4em; text-align: center; font-weight: 700; color: #6b2a12; }
 .rec small { display: block; font-size: .72rem; line-height: 1.2; color: #5a4a36; } .rec small.muted { color: var(--muted); }
 .rec b { display: block; }
+/* leaderboard top-5 lists */
+.top5 { background: #fffaf0; border: 2px solid var(--parch2); border-radius: 10px; padding: .4em .7em .5em; margin: .5em 0; }
+.top5 h3 { margin: .2em 0 .3em; }
+.top5 ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.top5 li { display: flex; gap: 8px; align-items: center; padding: 3px 0; border-top: 1px dotted var(--parch2); }
+.top5 li:first-child { border-top: 0; }
+.top5 li.first { background: #fff3d6; border-radius: 6px; padding: 4px 6px; margin: 0 -6px; }
+.top5 .rk { min-width: 1.6em; text-align: center; color: #6b2a12; }
+.top5 small { display: block; font-size: .75rem; }
+.rec.first-finish { margin: .4em 0 .6em; }
