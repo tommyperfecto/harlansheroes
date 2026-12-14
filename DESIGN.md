@@ -39,7 +39,7 @@ No clock and no end. Every 5 minutes the run moves to the next of Longsaddle's f
 
 - After all five (25:00) it goes round again as "Night 2": each place's toughest waves mixed with the dragon hills', bosses +50% HP per night.
 - Difficulty = 1.2 + 0.2 per place passed; monster HP uses `hpScaleOpen` (the same curve, never leveling off); damage ×(1 + t/420). Death is certain eventually; the goal is the longest night.
-- Server: best `p.endless = {seconds, kills, level, at}`; the family board ranks it.
+- Server: best `p.endless = {seconds, kills, level, at}`; the Leaderboard ranks it.
 
 ### Story campaigns (`CAMPAIGNS` in campaigns.js, names in names.js)
 Story-driven, like an old RPG. A chapter is one run: an intro cut scene, then fights ("stages") of about 3 minutes, each ending with a boss (`ends: true`, arrives at 2:30 of the stage). Killing it plays the stage's `after` script, which moves to the next scene. Stages can have `events`: cut scenes at a set time that freeze the fight (a prisoner is found and joins, a patron cheers). When the `after` script of a `final` stage ends, the chapter is won.
