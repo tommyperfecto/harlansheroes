@@ -133,10 +133,10 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     };
   };
   let M = mods();
-  const memberHp = (m) => CLASS_KIT[m.cls].hp * (m.legend ? LEGENDS[m.legend].hpMul : 1) * (1 + heroBonus(m.level).hp) * Math.max(0.5, 1 + (m.k.hp || 0) + (m.k.chp || 0));
+  const memberHp = (m) => CLASS_KIT[m.cls].hp * (m.legend ? LEGENDS[m.legend].hpMul : 1) * (1 + heroBonus(m.level).hp) * Math.max(0.5, 1 + (m.k.hp || 0));
   // How hard a hero's own hits land (subclass, feats, class drills), apart from the party's bonuses.
-  const ownDmg = (m, atk = m.atk) => Math.max(0.3, 1 + (m.k.dmg || 0) + (m.k.cdmg || 0) + (isMelee(atk) ? m.k.melee || 0 : m.k.ranged || 0));
-  const powerCd = (m) => pw(m).cd * Math.sqrt(M.cd) * Math.max(0.35, 1 - (T.pcd || 0) - (m.k.pcd || 0) - (m.k.cpcd || 0));
+  const ownDmg = (m, atk = m.atk) => Math.max(0.3, 1 + (m.k.dmg || 0) + (isMelee(atk) ? m.k.melee || 0 : m.k.ranged || 0));
+  const powerCd = (m) => pw(m).cd * Math.sqrt(M.cd) * Math.max(0.35, 1 - (T.pcd || 0) - (m.k.pcd || 0));
   const healMul = (m) => 1 + (m.k.healMul || 0);
   // A legend's power replaces its class power.
   const pw = (m) => (m.legend ? LEGENDS[m.legend].power : POWERS[m.cls]);
@@ -187,9 +187,9 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
   async function addMember(h, temp = false) {
     const Lg = h.legend ? LEGENDS[h.legend] : null;
     const look = Lg && Lg.critter ? null : cleanLook(h.look), cls = Lg ? Lg.cls : look.cls;
-    // Roster heroes bring their subclass, feats and class training; strangers and legends come as they are.
+    // Roster heroes bring their subclass, feats and training; strangers and legends come as they are.
     // Wanderers bring the subclass and feats rolled for them; every class has its role's traits (CLASS_ROLE).
-    const k = Lg ? {} : temp ? (h.sub ? heroFx({ ...h, level: Math.max(3, h.level || 1) }, { ...up, [`${cls}_sub1`]: 1, [`${cls}_sub2`]: 1 }) : {}) : heroFx(h, up);
+    const k = Lg ? {} : temp ? (h.sub ? heroFx({ ...h, level: Math.max(3, h.level || 1), train: { sub1: 1, sub2: 1 } }) : {}) : heroFx(h);
     for (const src of [CLASS_ROLE[cls]?.k, Lg?.k]) if (src) for (const [kk, v] of Object.entries(src)) k[kk] = (k[kk] || 0) + v;
     const critter = (Lg && Lg.critter) || k.critter || null;
     const m = {

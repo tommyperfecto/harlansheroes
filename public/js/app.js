@@ -4,7 +4,7 @@ import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites
 import { loadTiles, drawProp } from "./map.js";
 import { CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS, CHAPTERS } from "./content.js";
 import { CAMPAIGNS, ENDLESS, UPCOMING, fill, title } from "./campaigns.js";
-import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, CLASS_LIST, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, powerScore } from "./progression.js";
+import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, powerScore, trainingOf, trainRank, trainReqMet, trainCost, trainSpent } from "./progression.js";
 import { startRun, randomLook, FORMATIONS } from "./run.js";
 import { critterPortrait } from "./critters.js";
 
@@ -112,7 +112,7 @@ function renderCamp() {
 
 // What a hero's build looks like: subclass (if active) and how many feat slots are filled or waiting.
 function buildLine(h) {
-  const s = SUBCLASSES[h.sub], ok = s && h.level >= SUBCLASS_LEVEL && subUnlocked(me().up, s);
+  const s = SUBCLASSES[h.sub], ok = s && h.level >= SUBCLASS_LEVEL && subUnlocked(h, s);
   const slots = featSlots(h.level), taken = (h.feats || []).slice(0, slots).filter(Boolean).length;
   const parts = [];
   if (ok) parts.push(`${s.icon} ${s.name}`);
@@ -140,7 +140,7 @@ function heroRow(h) {
       <div class="small muted">${HERITAGES[h.look.heritage].name} ${CLASSES[h.look.cls].name} · ${A.icon} ${A.name}${b.startAtk > 1 ? ` (starts at ${b.startAtk})` : ""} · ${POWERS[h.look.cls].icon} ${POWERS[h.look.cls].name}</div>
       ${bl ? `<div class="small build-line">${bl}</div>` : ""}
       <div class="bar" title="${h.xp}/${need} XP"><i style="width:${pct}%"></i></div></div>
-    <div class="col"><button class="btn small edit" data-edit="${h.id}" aria-label="Edit ${esc(h.name)}">✎</button>${h.level >= SUBCLASS_LEVEL ? `<button class="btn small" data-build="${h.id}" aria-label="Subclass and feats for ${esc(h.name)}">🎓</button>` : ""}</div>
+    <div class="col"><button class="btn small edit" data-edit="${h.id}" aria-label="Edit ${esc(h.name)}">✎</button><button class="btn small" data-build="${h.id}" aria-label="Training, subclass and feats for ${esc(h.name)}" title="Training, subclass and feats">🎓</button></div>
   </div>`;
 }
 function partyTab() {
@@ -203,39 +203,66 @@ function campaignPicker() {
       <small>${esc(fill(c.blurb))}</small><small class="muted">${open ? esc(storyText(me(), c.id)) : `Finish a ${TIER[(c.tier || 1) - 1]} campaign to unlock`}</small></button>${chapters}</div>`;
   }).join("")}${UPCOMING.map((c) => `<div class="camp-pick locked soon"><span class="tier t${c.tier}">${TIER[c.tier]}</span><b>🔒 ${esc(c.name)}</b><small>${esc(c.blurb)}</small><small class="muted">Coming in a later update</small></div>`).join("")}</div>`;
 }
+// ---- talent trees: the Guild Tree halls and each hero's Training are drawn the same way ----
+// nodes: [{ id, name, icon, desc, max, req: {id: rank}, pos: [column 0-2, row] }]. rank(id) -> ranks bought.
+// state(n): "maxed" (done), "can" (open and affordable), "open" (open, short of gold), "locked" (needs more first).
+const ROW = 104;
+function talentTree(nodes, rank, state, sel, key) {
+  const rows = Math.max(...nodes.map((n) => n.pos[1])) + 1, H = rows * ROW;
+  const at = (n) => [n.pos[0] * 100 + 50, n.pos[1] * ROW + 34];
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  let lines = "", tags = "";
+  for (const n of nodes) for (const [pid, need] of Object.entries(n.req || {})) {
+    const p = byId[pid]; if (!p) continue;
+    const [x1, y1] = at(p), [x2, y2] = at(n), lit = rank(pid) >= need;
+    lines += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${lit ? "lit" : ""}" vector-effect="non-scaling-stroke"/>`;
+    // The number on a path is the rank it needs (only for skills with more than one rank).
+    if (p.max > 1) tags += `<span class="ttag ${lit ? "lit" : ""}" style="left:${(x1 + x2) / 6}%;top:${(y1 + y2) / 2}px" title="Needs ${esc(p.name)} rank ${need}">${need}</span>`;
+  }
+  const node = (n) => { const r = rank(n.id); return `<button class="tnode ${state(n)} ${sel === n.id ? "sel" : ""}" data-${key}="${n.id}" style="left:${(n.pos[0] + 0.5) * 100 / 3}%;top:${n.pos[1] * ROW}px">
+    <span class="ticon">${n.icon}<i>${r}/${n.max}</i></span><small>${esc(n.name)}</small></button>`; };
+  return `<div class="ttree" style="height:${H}px"><svg class="tlines" viewBox="0 0 300 ${H}" preserveAspectRatio="none">${lines}</svg>${tags}${nodes.map(node).join("")}</div>`;
+}
+// The panel under a tree: what the chosen skill does, what it needs (ticked off), what it opens, and the button.
+function talentInfo(n, nodes, rank, cost, attr, extra = "") {
+  const r = rank(n.id), maxed = r >= n.max, gold = me().gold;
+  const reqs = Object.entries(n.req || {}).map(([k, v]) => { const p = nodes.find((x) => x.id === k), ok = rank(k) >= v; return { ok, t: `${ok ? "✅" : "🔒"} ${p.icon} ${esc(p.name)}${p.max > 1 ? ` rank ${v}` : ""}${ok ? "" : ` <span class="muted">(has ${rank(k)})</span>`}` }; });
+  const open = reqs.every((x) => x.ok);
+  const opens = nodes.filter((x) => x.req && n.id in x.req).map((x) => `${x.icon} ${esc(x.name)}${n.max > 1 ? ` <span class="muted">(at rank ${x.req[n.id]})</span>` : ""}`);
+  const btn = maxed ? `<button class="btn small" disabled>✔ Fully trained</button>`
+    : !open ? `<button class="btn small" disabled>🔒 Locked</button>`
+    : gold < cost ? `<button class="btn small" disabled>🪙 ${cost} · you have ${gold}</button>`
+    : `<button class="btn primary" ${attr}>Train rank ${r + 1} · 🪙 ${cost}</button>`;
+  return `<div class="tinfo"><div class="row gap"><span class="ci">${n.icon}</span><b class="grow">${esc(n.name)}</b><span class="pips">${"●".repeat(r)}${"○".repeat(n.max - r)}</span></div>
+    <div class="small">${esc(n.desc)}${n.max > 1 ? `, per rank (up to ${n.max})` : ""}.${extra}</div>
+    <div class="small treq">${reqs.length ? `<b>Needs</b> ${reqs.map((x) => `<span class="${x.ok ? "ok" : "no"}">${x.t}</span>`).join(" ")}` : `<span class="muted">A starting skill: nothing needed first.</span>`}</div>
+    ${opens.length ? `<div class="small treq"><b>Opens</b> ${opens.join(" · ")}</div>` : ""}${btn}</div>`;
+}
 function shopTab() {
-  const up = me().up, spent = spentOn(up), B = S.branch;
-  const nodes = Object.values(TREE).filter((n) => n.branch === B);
-  const card = (n) => {
-    const r = up[n.id] || 0, maxed = r >= n.max, cost = maxed ? 0 : n.cost(r), ok = reqMet(up, n.id);
-    const need = n.req ? Object.entries(n.req).map(([k, v]) => `${TREE[k].name} ${v}`).join(", ") : "";
-    return `<div class="node ${maxed ? "maxed" : ok ? "" : "locked"}"><span class="ci">${n.icon}</span><div class="grow"><b>${esc(n.name)}</b> <span class="pips">${"●".repeat(r)}${"○".repeat(n.max - r)}</span>
-      <div class="small muted">${esc(n.desc)}${n.max > 1 ? " per rank" : ""}</div>${!ok ? `<div class="small req">🔒 Needs ${esc(need)}</div>` : ""}</div>
-      <button class="btn small ${maxed || !ok ? "" : "primary"}" data-buy="${n.id}" ${maxed || !ok || me().gold < cost ? "disabled" : ""}>${maxed ? "Max" : `🪙 ${cost}`}</button></div>`;
-  };
-  let list;
-  if (B === "classes") {
-    S.cls = S.cls || me().heroes[0]?.look.cls || "fighter";
-    list = `<div class="chips">${CLASS_LIST.map((c) => `<button class="chip ${S.cls === c ? "on" : ""}" data-cls="${c}">${esc(CLASSES[c].name)}</button>`).join("")}</div>
-      <div class="list">${nodes.filter((n) => n.cls === S.cls).map(card).join("")}</div>
-      <h3>${esc(CLASSES[S.cls].name)} subclasses</h3><div class="list">${subclassesOf(S.cls).map((x) => `<div class="item small"><b>${x.icon} ${esc(x.name)}</b> ${subUnlocked(up, x) ? `<span class="pill ok">Open</span>` : `<span class="pill">🔒 Train ${esc(TREE[x.unlock].name)}</span>`}<br><span class="muted">${esc(x.desc)}</span></div>`).join("")}</div>`;
-  } else list = `<div class="list tree">${nodes.map(card).join("")}</div>`;
+  const up = me().up, spent = spentOn(up);
+  if (!BRANCHES[S.branch]) S.branch = "arms";
+  const B = S.branch, nodes = Object.values(TREE).filter((n) => n.branch === B), rank = (id) => up[id] || 0;
+  const state = (n) => rank(n.id) >= n.max ? "maxed" : !reqMet(up, n.id) ? "locked" : me().gold >= n.cost(rank(n.id)) ? "can" : "open";
+  if (!nodes.some((n) => n.id === S.gnode)) S.gnode = (nodes.find((n) => state(n) === "can") || nodes[0]).id;
+  const n = TREE[S.gnode], ranksIn = (b) => Object.entries(up).filter(([id]) => TREE[id]?.branch === b).reduce((a, [, r]) => a + r, 0);
   return `<h2>The Guild Tree</h2>
-    <p class="small muted">Gold buys permanent upgrades for the whole guild. Each hall builds on itself: early ranks open the later ones. Changed your mind? Respec any time at camp for a <b>full refund</b>.</p>
-    <div class="row gap guild-sum"><span>💪 Guild power <b>${powerScore(me())}</b></span><span>🪙 Invested <b>${spent}</b></span>
-      <button class="btn small ghost" id="respec-branch" ${Object.keys(up).some((id) => TREE[id]?.branch === B) ? "" : "disabled"}>↺ Refund this hall</button>
-      <button class="btn small ghost" id="respec-all" ${spent ? "" : "disabled"}>↺ Refund everything</button></div>
-    <div class="chips branches">${Object.entries(BRANCHES).map(([id, b]) => `<button class="chip ${B === id ? "on" : ""}" data-branch="${id}">${b.icon} ${esc(b.name)}</button>`).join("")}</div>
-    <p class="small">${esc(BRANCHES[B].desc)}</p>${list}`;
+    <p class="small muted">Gold buys upgrades for <b>every</b> hero in your guild. Tap a skill to see what it does, what it needs and what it opens. Gold lines are paths you've opened; the number on a line is the rank it needs. Changed your mind? Refund any time for <b>every coin back</b>.
+    Each hero's own training (and the subclasses it unlocks) is on their page: tap 🎓 on a hero.</p>
+    <div class="row gap guild-sum"><span>💪 Guild power <b>${powerScore(me())}</b></span><span>🪙 In the tree <b>${spent}</b></span>
+      <button class="btn small ghost" id="respec-branch" ${ranksIn(B) ? "" : "disabled"}>↺ Refund this hall</button>
+      <button class="btn small ghost" id="respec-all" ${spent ? "" : "disabled"}>↺ Refund the whole tree</button></div>
+    <div class="chips branches">${Object.entries(BRANCHES).map(([id, b]) => `<button class="chip ${B === id ? "on" : ""}" data-branch="${id}">${b.icon} ${esc(b.name.replace("Hall of ", ""))}${ranksIn(id) ? ` <b class="cnt">${ranksIn(id)}</b>` : ""}</button>`).join("")}</div>
+    <p class="small"><b>${esc(BRANCHES[B].name)}</b>: ${esc(BRANCHES[B].desc)}</p>
+    <div class="tree-wrap">${talentTree(nodes, rank, state, S.gnode, "gnode")}${talentInfo(n, nodes, rank, rank(n.id) < n.max ? n.cost(rank(n.id)) : 0, `data-buy="${n.id}"`)}</div>`;
 }
 function wireShop(body) {
+  body.querySelectorAll("[data-gnode]").forEach((b) => b.onclick = () => { S.gnode = b.dataset.gnode; renderCamp(); });
   body.querySelectorAll("[data-buy]").forEach((b) => b.onclick = async () => {
     b.disabled = true;
     try { await act("buy", { upgrade: b.dataset.buy }); const n = TREE[b.dataset.buy]; toast(`${n.icon} ${n.name} ${me().up[n.id]}/${n.max}`); } catch (e) { toast(e.message, true); }
     renderCamp();
   });
-  body.querySelectorAll("[data-branch]").forEach((b) => b.onclick = () => { S.branch = b.dataset.branch; renderCamp(); });
-  body.querySelectorAll("[data-cls]").forEach((b) => b.onclick = () => { S.cls = b.dataset.cls; renderCamp(); });
+  body.querySelectorAll("[data-branch]").forEach((b) => b.onclick = () => { S.branch = b.dataset.branch; S.gnode = null; renderCamp(); });
   const respec = async (branch) => {
     if (!confirm(branch ? `Refund every rank in ${BRANCHES[branch].name} (and anything that needs it)?` : "Refund the whole Guild Tree? You get every coin back.")) return;
     try { const r = await act("respec", branch ? { branch } : {}); toast(`↺ Refunded ${r.refund} gold.`); } catch (e) { toast(e.message, true); }
@@ -244,13 +271,19 @@ function wireShop(body) {
   $("#respec-branch").onclick = () => respec(S.branch);
   $("#respec-all").onclick = () => respec(null);
 }
-// A hero's subclass and feats. Free to change at camp.
+// A hero's own page: their Training (bought with gold, per hero), subclass and feats.
 function buildTab() {
-  const h = me().heroes.find((x) => x.id === S.buildHero), cls = h.look.cls, up = me().up;
+  const h = me().heroes.find((x) => x.id === S.buildHero), cls = h.look.cls;
+  const tnodes = trainingOf(cls), trank = (id) => trainRank(h, id);
+  const tstate = (n) => trank(n.id) >= n.max ? "maxed" : !trainReqMet(h, n.id) ? "locked" : me().gold >= trainCost(h, n.id) ? "can" : "open";
+  if (!tnodes.some((n) => n.id === S.tnode)) S.tnode = (tnodes.find((n) => tstate(n) === "can") || tnodes[0]).id;
+  const tn = tnodes.find((n) => n.id === S.tnode), spentT = trainSpent(h);
+  const subNote = tn.sub ? ` Then pick it under Subclass below${h.level < SUBCLASS_LEVEL ? ` (from hero level ${SUBCLASS_LEVEL})` : ""}.` : "";
   const slots = featSlots(h.level), feats = (h.feats || []).slice();
   const subs = subclassesOf(cls).map((x) => {
-    const open = subUnlocked(up, x), on = h.sub === x.id;
-    return `<button class="subc ${on ? "on" : ""} ${open ? "" : "locked"}" data-sub="${x.id}" ${open ? "" : "disabled"}><b>${x.icon} ${esc(x.name)}</b><small>${esc(x.desc)}</small>${open ? "" : `<small class="req">🔒 Train "${esc(TREE[x.unlock].name)}" in the Guild Tree (Class Training)</small>`}</button>`;
+    const open = subUnlocked(h, x), on = h.sub === x.id, early = h.level < SUBCLASS_LEVEL;
+    const why = !open ? `<small class="req">🔒 Unlock it in ${esc(h.name)}'s Training above (🪙 ${trainCost(h, x.unlock)}). Tap to see it.</small>` : early ? `<small class="req">Opens at hero level ${SUBCLASS_LEVEL}</small>` : "";
+    return `<button class="subc ${on ? "on" : ""} ${open && !early ? "" : "locked"}" ${open ? `data-sub="${x.id}"` : `data-tsel="${x.unlock}"`} ${open && early ? "disabled" : ""}><b>${x.icon} ${esc(x.name)}</b><small>${esc(x.desc)}</small>${why}</button>`;
   }).join("");
   const slot = (i) => {
     const lvl = FEAT_LEVELS[i], open = i < slots, cur = feats[i] || "";
@@ -267,7 +300,10 @@ function buildTab() {
   };
   return `<button class="btn small ghost" id="build-back">◀ Back to the party</button>
     <div class="row gap build-head"><canvas data-look='${esc(JSON.stringify(h.look))}' data-size="64"></canvas><div><h2>${esc(h.name)}</h2><div class="small muted">Level ${h.level} ${HERITAGES[h.look.heritage].name} ${CLASSES[cls].name}</div></div></div>
-    <h3>Subclass</h3><p class="small muted">${h.level >= SUBCLASS_LEVEL ? "Pick one. You can swap it any time at camp." : `Opens at hero level ${SUBCLASS_LEVEL}.`}</p>
+    <h3>Training</h3><p class="small muted">${esc(h.name)}'s own training, bought with guild gold. It's for this hero only, and it's where ${esc(CLASSES[cls].name.toLowerCase())} subclasses are unlocked. Refund any time for every coin back.</p>
+    <div class="tree-wrap">${talentTree(tnodes, trank, tstate, S.tnode, "tnode")}${talentInfo(tn, tnodes, trank, trainCost(h, tn.id), `data-train="${tn.id}"`, subNote)}
+      <div class="row gap guild-sum"><span>🪙 Trained <b>${spentT}</b></span><button class="btn small ghost" id="untrain" ${spentT ? "" : "disabled"}>↺ Refund ${esc(h.name)}'s training</button></div></div>
+    <h3>Subclass</h3><p class="small muted">${h.level >= SUBCLASS_LEVEL ? "Pick one. You can swap it any time at camp." : `Opens at hero level ${SUBCLASS_LEVEL}.`} The first is open to every hero; the other two are unlocked in Training.</p>
     <div class="subs">${subs}</div>
     <h3>Feats</h3><p class="small muted">One at levels 4, 8, 12, 16, and an Epic Boon at 19. Swap them any time at camp.</p>
     <div class="feats">${FEAT_LEVELS.map((_, i) => slot(i)).join("")}</div>`;
@@ -275,6 +311,18 @@ function buildTab() {
 function wireBuild(body) {
   const h = me().heroes.find((x) => x.id === S.buildHero);
   $("#build-back").onclick = () => { S.tab = "party"; renderCamp(); };
+  body.querySelectorAll("[data-tnode]").forEach((b) => b.onclick = () => { S.tnode = b.dataset.tnode; renderCamp(); });
+  body.querySelectorAll("[data-tsel]").forEach((b) => b.onclick = () => { S.tnode = b.dataset.tsel; renderCamp(); body.querySelector(".tree-wrap")?.scrollIntoView({ behavior: "smooth", block: "center" }); });
+  body.querySelectorAll("[data-train]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await act("train", { heroId: h.id, node: b.dataset.train }); const n = trainingOf(h.look.cls).find((x) => x.id === b.dataset.train); toast(`${n.icon} ${h.name}: ${n.name} ${trainRank(me().heroes.find((x) => x.id === h.id), n.id)}/${n.max}`); } catch (e) { toast(e.message, true); }
+    renderCamp();
+  });
+  $("#untrain").onclick = async () => {
+    if (!confirm(`Refund all of ${h.name}'s training? You get every coin back${h.sub && SUBCLASSES[h.sub].unlock ? `, and ${SUBCLASSES[h.sub].name} goes back to locked` : ""}.`)) return;
+    try { const r = await act("untrain", { heroId: h.id }); toast(`↺ Refunded ${r.refund} gold.`); } catch (e) { toast(e.message, true); }
+    renderCamp();
+  };
   body.querySelectorAll("[data-sub]").forEach((b) => b.onclick = async () => {
     try { await act("setBuild", { heroId: h.id, sub: h.sub === b.dataset.sub ? null : b.dataset.sub }); } catch (e) { toast(e.message, true); }
     renderCamp();
@@ -330,8 +378,8 @@ function guideTab() {
     <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. Watch for a red cone on the ground near a dragon: that's where its breath is about to land. Some villains throw glowing bolts: step out of the way.</li>
     <li><b>${esc(fill("{legends}"))}</b> ⭐ very rarely turn up in a Valor offer, even when the party is full (you choose who makes room): ${Object.values(LEGENDS).map((L) => `${esc(L.name)} the ${esc(L.title.toLowerCase())}`).join(", ").replace(/, ([^,]*)$/, " and $1")}. Find one once and they join your camp for good: they level up, can start runs, and turn up about five times as often.</li>
     <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Heroes gain <b>at most one level per chapter</b> (or per free-play run); extra experience carries over toward the next one. After the run a pop-up shows what each hero gained and anything new to choose. Up to level 20. Higher-level heroes hit harder, add more health, start with stronger attacks, and open subclasses and feats.</li>
-    <li>Spend gold in the <b>Guild Tree</b>: five halls (Arms, Endurance, Arcana, Command, Fortune) plus Class Training. Early ranks open later, stronger ones. You can refund it all at camp and rebuild, so try things out.</li>
-    <li><b>Subclasses</b> (hero level 3) and <b>feats</b> (levels 4, 8, 12, 16, and an Epic Boon at 19) change how a hero fights: a Warlord fighter who leads instead of hitting, a Spellblade wizard who fights in melee, a druid who becomes a bear, a ranger with a wolf. Tap 🎓 on a hero card. The first subclass of each class is open to all; the others are trained in the Guild Tree.</li>
+    <li>Spend gold in the <b>Guild Tree</b>: five halls (Arms, Endurance, Arcana, Command, Fortune), each a talent tree that helps every hero. Early skills open the stronger ones below them. Each hero also has their own <b>Training</b> (tap 🎓 on a hero): drills, a mastery, and the training that unlocks their other subclasses. You can refund either at camp and rebuild, so try things out.</li>
+    <li><b>Subclasses</b> (hero level 3) and <b>feats</b> (levels 4, 8, 12, 16, and an Epic Boon at 19) change how a hero fights: a Warlord fighter who leads instead of hitting, a Spellblade wizard who fights in melee, a druid who becomes a bear, a ranger with a wolf. Tap 🎓 on a hero card. The first subclass of each class is open to all; the other two are unlocked in that hero's Training.</li>
     <li><b>Campaigns come in tiers.</b> Tier I campaigns are open to everyone. A higher tier opens when you finish a campaign of the tier below, and expects a much stronger guild: watch the 💪 recommended power on each chapter. Higher tiers pay more gold.</li>
     <li>Heroes waiting at camp still earn experience when they join you mid-run, so make a few!</li>
   </ul>
@@ -428,7 +476,7 @@ function renderCreator() {
 // The class "handbook" page: what a class is for and everything it can grow into, before you commit to it.
 function handbook(cls) {
   const kit = CLASS_KIT[cls], A = ATTACKS[kit.atk], P = POWERS[cls], R0 = CLASS_ROLE[cls];
-  const subs = subclassesOf(cls).map((x) => `<li><b>${x.icon} ${esc(x.name)}</b>${x.tier ? ` <span class="muted">(Guild Tree)</span>` : ""}: ${esc(x.desc)}</li>`).join("");
+  const subs = subclassesOf(cls).map((x) => `<li><b>${x.icon} ${esc(x.name)}</b>${x.tier ? ` <span class="muted">(unlocked in the hero's Training)</span>` : ""}: ${esc(x.desc)}</li>`).join("");
   const feats = Object.values(FEATS).filter((f) => f.cls === cls).map((f) => `<li><b>${f.icon} ${esc(f.name)}</b>: ${esc(f.desc)}</li>`).join("");
   return `<div class="classbox handbook"><div class="row gap"><b class="grow">${CLASSES[cls].name}</b><span class="pill">${R0.role}</span></div>
     <small class="muted">${R0.tags} · ${kit.hp} HP</small>

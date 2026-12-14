@@ -1,6 +1,9 @@
 // The upgrade tree, subclasses and feats (shared by the client and the server).
 //
-// Gold buys ranks in the Guild Tree. Respec at camp refunds every coin, so you can rebuild
+// Gold buys ranks in the Guild Tree: five halls of party-wide upgrades, each drawn as a talent
+// tree (pos = [column 0-2, row]; req = the ranks a node needs in the nodes above it).
+// Each hero also has their own Training: drills, the two training nodes that unlock their
+// class's other subclasses, and a mastery. Both refund in full at camp, so you can rebuild
 // between chapters. Higher-tier campaigns expect a big tree: see CAMPAIGNS[*].power.
 //
 // Each hero also picks a subclass at level 3 and a feat at levels 4, 8, 12, 16 and 19 (the
@@ -20,47 +23,46 @@ export const BRANCHES = {
   lore:    { name: "Hall of Arcana",    icon: "📜", desc: "Bigger spells, faster powers, more projectiles." },
   command: { name: "Hall of Command",   icon: "🚩", desc: "Formation, recruits, and starting with a bigger party." },
   fortune: { name: "Hall of Fortune",   icon: "🪙", desc: "Gold, experience and better level-up choices." },
-  classes: { name: "Class Training",    icon: "🎓", desc: "Drills and masteries for each class, and the training that unlocks new subclasses." },
 };
 
 // The 11 original camp upgrades keep their ids and prices, so old saves carry over.
-const N = (id, branch, name, icon, max, cost, fx, desc, req = null) => ({ id, branch, name, icon, max, cost, fx, desc, req });
+const N = (id, branch, name, icon, max, cost, fx, desc, req = null, pos = [1, 0]) => ({ id, branch, name, icon, max, cost, fx, desc, req, pos });
 const NODES = [
   // ---- Hall of Arms ----
-  N("might", "arms", "Might", "💪", 5, (r) => 150 * (r + 1), { dmg: 0.05 }, "+5% damage"),
-  N("keen", "arms", "Keen Edge", "🎯", 5, geo(400, 1.45), { crit: 0.03 }, "+3% chance to land a critical hit (double damage)", { might: 2 }),
-  N("tempo", "arms", "Battle Tempo", "⏱️", 5, geo(500, 1.45), { cd: 0.04 }, "Attacks 4% faster", { might: 3 }),
-  N("brutal", "arms", "Brutal Critical", "💥", 3, geo(1500, 1.6), { critDmg: 0.25 }, "Critical hits deal +25% more", { keen: 3 }),
-  N("arsenal", "arms", "Arsenal", "🗡️", 2, (r) => [5000, 14000][r], { startAtk: 1 }, "Every hero starts each run with +1 attack level", { tempo: 3, brutal: 1 }),
-  N("extra", "arms", "Extra Attack", "⚔️", 1, () => 30000, { dmg: 0.15, proj: 1 }, "+15% damage, and +1 projectile for every attack", { arsenal: 2 }),
+  N("might", "arms", "Might", "💪", 5, (r) => 150 * (r + 1), { dmg: 0.05 }, "+5% damage", null, [1, 0]),
+  N("keen", "arms", "Keen Edge", "🎯", 5, geo(400, 1.45), { crit: 0.03 }, "+3% chance to land a critical hit (double damage)", { might: 2 }, [0, 1]),
+  N("tempo", "arms", "Battle Tempo", "⏱️", 5, geo(500, 1.45), { cd: 0.04 }, "Attacks 4% faster", { might: 3 }, [2, 1]),
+  N("brutal", "arms", "Brutal Critical", "💥", 3, geo(1500, 1.6), { critDmg: 0.25 }, "Critical hits deal +25% more", { keen: 3 }, [0, 2]),
+  N("arsenal", "arms", "Arsenal", "🗡️", 2, (r) => [5000, 14000][r], { startAtk: 1 }, "Every hero starts each run with +1 attack level", { tempo: 3, brutal: 1 }, [1, 3]),
+  N("extra", "arms", "Extra Attack", "⚔️", 1, () => 30000, { dmg: 0.15, proj: 1 }, "+15% damage, and +1 projectile for every attack", { arsenal: 2 }, [1, 4]),
   // ---- Hall of Endurance ----
-  N("toughness", "guard", "Toughness", "❤️", 5, (r) => 150 * (r + 1), { hp: 0.1 }, "+10% max HP"),
-  N("armor", "guard", "Armor", "🛡️", 3, (r) => 300 * (r + 1), { armor: 1 }, "+1 armor (every hit does 1 less)", { toughness: 1 }),
-  N("recovery", "guard", "Recovery", "🧪", 3, (r) => 250 * (r + 1), { regen: 0.2 }, "+0.2 HP per second", { toughness: 2 }),
-  N("revival", "guard", "Second Wind", "🕊️", 1, () => 2000, { revive: 1 }, "Once per run, the fallen party rises at half HP", { recovery: 1 }),
-  N("bulwark", "guard", "Bulwark", "🧱", 5, geo(600, 1.45), { dr: 0.04 }, "Take 4% less damage", { armor: 2 }),
-  N("deathward", "guard", "Death Ward", "⚰️", 2, (r) => [6000, 15000][r], { revive: 1 }, "+1 Second Wind each run", { revival: 1, bulwark: 3 }),
-  N("indomitable", "guard", "Indomitable", "🗿", 1, () => 30000, { hp: 0.25, regen: 1 }, "+25% max HP and +1 HP per second", { deathward: 2 }),
+  N("toughness", "guard", "Toughness", "❤️", 5, (r) => 150 * (r + 1), { hp: 0.1 }, "+10% max HP", null, [1, 0]),
+  N("armor", "guard", "Armor", "🛡️", 3, (r) => 300 * (r + 1), { armor: 1 }, "+1 armor (every hit does 1 less)", { toughness: 1 }, [0, 1]),
+  N("recovery", "guard", "Recovery", "🧪", 3, (r) => 250 * (r + 1), { regen: 0.2 }, "+0.2 HP per second", { toughness: 2 }, [2, 1]),
+  N("revival", "guard", "Second Wind", "🕊️", 1, () => 2000, { revive: 1 }, "Once per run, the fallen party rises at half HP", { recovery: 1 }, [2, 2]),
+  N("bulwark", "guard", "Bulwark", "🧱", 5, geo(600, 1.45), { dr: 0.04 }, "Take 4% less damage", { armor: 2 }, [0, 2]),
+  N("deathward", "guard", "Death Ward", "⚰️", 2, (r) => [6000, 15000][r], { revive: 1 }, "+1 Second Wind each run", { revival: 1, bulwark: 3 }, [1, 3]),
+  N("indomitable", "guard", "Indomitable", "🗿", 1, () => 30000, { hp: 0.25, regen: 1 }, "+25% max HP and +1 HP per second", { deathward: 2 }, [1, 4]),
   // ---- Hall of Arcana ----
-  N("expansion", "lore", "Expansion", "📕", 5, geo(300, 1.4), { area: 0.06 }, "+6% attack area"),
-  N("focus", "lore", "Focus", "🔮", 5, geo(350, 1.4), { pcd: 0.05 }, "Class powers recharge 5% faster", { expansion: 1 }),
-  N("surge", "lore", "Arcane Surge", "✨", 3, geo(1200, 1.6), { pmul: 0.2 }, "Class powers hit and heal 20% harder", { focus: 3 }),
-  N("plenty", "lore", "Spellbook of Plenty", "📘", 2, (r) => [6000, 16000][r], { proj: 1 }, "+1 projectile for every attack", { expansion: 4, surge: 1 }),
-  N("overchannel", "lore", "Overchannel", "🌀", 1, () => 25000, { charged: 1, pcd: 0.1 }, "Powers start every run fully charged, and recharge 10% faster", { plenty: 2 }),
+  N("expansion", "lore", "Expansion", "📕", 5, geo(300, 1.4), { area: 0.06 }, "+6% attack area", null, [1, 0]),
+  N("focus", "lore", "Focus", "🔮", 5, geo(350, 1.4), { pcd: 0.05 }, "Class powers recharge 5% faster", { expansion: 1 }, [2, 1]),
+  N("surge", "lore", "Arcane Surge", "✨", 3, geo(1200, 1.6), { pmul: 0.2 }, "Class powers hit and heal 20% harder", { focus: 3 }, [2, 2]),
+  N("plenty", "lore", "Spellbook of Plenty", "📘", 2, (r) => [6000, 16000][r], { proj: 1 }, "+1 projectile for every attack", { expansion: 4, surge: 1 }, [1, 3]),
+  N("overchannel", "lore", "Overchannel", "🌀", 1, () => 25000, { charged: 1, pcd: 0.1 }, "Powers start every run fully charged, and recharge 10% faster", { plenty: 2 }, [1, 4]),
   // ---- Hall of Command ----
-  N("rally", "command", "Rallying Banner", "🚩", 2, (r) => [400, 1500][r], { rally: 1 }, "Heroes who join mid-run arrive with +1 attack level"),
-  N("swift", "command", "Swiftness", "🥾", 3, (r) => 200 * (r + 1), { speed: 0.05 }, "+5% move speed"),
-  N("drill", "command", "Formation Drill", "🔰", 3, geo(800, 1.5), { guardDr: 0.06 }, "Heroes behind the leader take 6% less damage", { swift: 1 }),
-  N("numbers", "command", "Strength in Numbers", "👥", 3, geo(1500, 1.5), { numbers: 0.02 }, "+2% damage for every hero in the party", { rally: 1, drill: 1 }),
-  N("muster", "command", "Sworn Companions", "🤝", 2, (r) => [4000, 15000][r], { muster: 1 }, "Start each run with one more hero from your roster", { rally: 2, drill: 2 }),
-  N("warband", "command", "Warband", "🏰", 1, () => 30000, { muster: 1, numbers: 0.03 }, "Start with one more hero, and +3% damage per hero", { muster: 2, numbers: 3 }),
+  N("rally", "command", "Rallying Banner", "🚩", 2, (r) => [400, 1500][r], { rally: 1 }, "Heroes who join mid-run arrive with +1 attack level", null, [0, 0]),
+  N("swift", "command", "Swiftness", "🥾", 3, (r) => 200 * (r + 1), { speed: 0.05 }, "+5% move speed", null, [2, 0]),
+  N("drill", "command", "Formation Drill", "🔰", 3, geo(800, 1.5), { guardDr: 0.06 }, "Heroes behind the leader take 6% less damage", { swift: 1 }, [2, 1]),
+  N("numbers", "command", "Strength in Numbers", "👥", 3, geo(1500, 1.5), { numbers: 0.02 }, "+2% damage for every hero in the party", { rally: 1, drill: 1 }, [1, 2]),
+  N("muster", "command", "Sworn Companions", "🤝", 2, (r) => [4000, 15000][r], { muster: 1 }, "Start each run with one more hero from your roster", { rally: 2, numbers: 1 }, [0, 3]),
+  N("warband", "command", "Warband", "🏰", 1, () => 30000, { muster: 1, numbers: 0.03 }, "Start with one more hero, and +3% damage per hero", { muster: 2, numbers: 3 }, [1, 4]),
   // ---- Hall of Fortune ----
-  N("greed", "fortune", "Greed", "🪙", 5, (r) => 200 * (r + 1), { gold: 0.1 }, "+10% gold"),
-  N("wisdom", "fortune", "Wisdom", "📖", 5, (r) => 200 * (r + 1), { xp: 0.08 }, "+8% experience"),
-  N("magnet", "fortune", "Magnet", "🧲", 3, (r) => 150 * (r + 1), { magnet: 0.2 }, "+20% pickup range"),
-  N("reroll", "fortune", "Second Thoughts", "🎲", 3, (r) => 300 * (r + 1), { reroll: 1 }, "+1 reroll of level-up choices per run", { wisdom: 1 }),
-  N("choice", "fortune", "Broad Horizons", "🃏", 1, () => 8000, { choice: 1 }, "Level-ups offer 4 choices instead of 3", { reroll: 3, greed: 3 }),
-  N("hoard", "fortune", "Dragon's Hoard", "💰", 1, () => 20000, { gold: 0.3, xp: 0.2 }, "+30% gold and +20% experience", { choice: 1, wisdom: 5, greed: 5 }),
+  N("greed", "fortune", "Greed", "🪙", 5, (r) => 200 * (r + 1), { gold: 0.1 }, "+10% gold", null, [0, 0]),
+  N("wisdom", "fortune", "Wisdom", "📖", 5, (r) => 200 * (r + 1), { xp: 0.08 }, "+8% experience", null, [2, 0]),
+  N("magnet", "fortune", "Magnet", "🧲", 3, (r) => 150 * (r + 1), { magnet: 0.2 }, "+20% pickup range", null, [1, 0]),
+  N("reroll", "fortune", "Second Thoughts", "🎲", 3, (r) => 300 * (r + 1), { reroll: 1 }, "+1 reroll of level-up choices per run", { wisdom: 1 }, [2, 1]),
+  N("choice", "fortune", "Broad Horizons", "🃏", 1, () => 8000, { choice: 1 }, "Level-ups offer 4 choices instead of 3", { reroll: 3, greed: 3 }, [1, 2]),
+  N("hoard", "fortune", "Dragon's Hoard", "💰", 1, () => 20000, { gold: 0.3, xp: 0.2 }, "+30% gold and +20% experience", { choice: 1, wisdom: 5, greed: 5 }, [1, 3]),
 ];
 
 // ---- classes, subclasses ----
@@ -125,18 +127,32 @@ export const SUBCLASSES = Object.fromEntries([
 export const SUBCLASS_LEVEL = 3;
 export const subclassesOf = (cls) => Object.values(SUBCLASSES).filter((s) => s.cls === cls);
 
-// Class training: drills, the two training nodes that unlock the other subclasses, and a mastery.
-for (const c of CLASS_LIST) {
-  const [s1, s2] = subclassesOf(c).filter((s) => s.tier);
-  NODES.push(
-    N(`${c}_drill`, "classes", `${CN[c]} Drills`, CI[c], 3, (r) => [300, 800, 1800][r], { cdmg: 0.06, chp: 0.06 }, `${CN[c]}s get +6% damage and +6% HP`),
-    N(`${c}_sub1`, "classes", `${s1.name}`, s1.icon, 1, () => 1500, {}, `Unlocks the ${s1.name} subclass for ${CN[c]}s`, { [`${c}_drill`]: 1 }),
-    N(`${c}_sub2`, "classes", `${s2.name}`, s2.icon, 1, () => 4000, {}, `Unlocks the ${s2.name} subclass for ${CN[c]}s`, { [`${c}_drill`]: 2 }),
-    N(`${c}_master`, "classes", `${CN[c]} Mastery`, "🎖️", 1, () => 9000, { cstart: 1, cpcd: 0.2 }, `${CN[c]}s start each run with +1 attack level, and their power recharges 20% faster`, { [`${c}_drill`]: 3 }),
-  );
-  s1.unlock = `${c}_sub1`; s2.unlock = `${c}_sub2`;
+// Hero training: every hero trains on their own. A drill root, the two subclass unlocks and a mastery.
+const T_ = (id, max, cost, fx, req, pos) => ({ id, max, cost, fx, req, pos });
+const TRAIN = [
+  T_("drill", 3, (r) => [200, 500, 1200][r], { dmg: 0.06, hp: 0.06 }, null, [1, 0]),
+  T_("sub1", 1, () => 1000, {}, { drill: 1 }, [0, 1]),
+  T_("sub2", 1, () => 2500, {}, { drill: 2 }, [2, 1]),
+  T_("master", 1, () => 6000, { cstart: 1, pcd: 0.2 }, { drill: 3 }, [1, 2]),
+];
+for (const c of CLASS_LIST) { const [s1, s2] = subclassesOf(c).filter((s) => s.tier); s1.unlock = "sub1"; s2.unlock = "sub2"; }
+// The training tree for one class, with names and text filled in.
+export function trainingOf(cls) {
+  const [s1, s2] = subclassesOf(cls).filter((s) => s.tier);
+  const T = {
+    drill: { name: `${CN[cls]} Drills`, icon: CI[cls], desc: "+6% damage and +6% HP" },
+    sub1: { name: s1.name, icon: s1.icon, desc: `Unlocks the ${s1.name} subclass for this hero`, sub: s1.id },
+    sub2: { name: s2.name, icon: s2.icon, desc: `Unlocks the ${s2.name} subclass for this hero`, sub: s2.id },
+    master: { name: `${CN[cls]} Mastery`, icon: "🎖️", desc: "Starts each run with +1 attack level, and their power recharges 20% faster" },
+  };
+  return TRAIN.map((n) => ({ ...n, ...T[n.id] }));
 }
-for (const n of NODES) n.cls = n.id.includes("_") ? n.id.split("_")[0] : null;
+const trainNode = (id) => TRAIN.find((n) => n.id === id);
+export const trainRank = (h, id) => h?.train?.[id] || 0;
+export const trainReqMet = (h, id) => { const n = trainNode(id); return !!n && (!n.req || Object.entries(n.req).every(([k, r]) => trainRank(h, k) >= r)); };
+export function trainSpent(h) { let g = 0; for (const n of TRAIN) for (let i = 0; i < Math.min(trainRank(h, n.id), n.max); i++) g += n.cost(i); return g; }
+export const trainCost = (h, id) => { const n = trainNode(id); return n && trainRank(h, id) < n.max ? n.cost(trainRank(h, id)) : 0; };
+export const trainMax = (id) => trainNode(id)?.max || 0;
 export const TREE = Object.fromEntries(NODES.map((n) => [n.id, n]));
 
 // ---- feats ----
@@ -209,25 +225,27 @@ export function featAllowed(fid, slot, cls) {
 export const rankOf = (up, id) => up?.[id] || 0;
 export function reqMet(up, id) { const n = TREE[id]; return !n.req || Object.entries(n.req).every(([k, r]) => rankOf(up, k) >= r); }
 export function spentOn(up) { let g = 0; for (const [id, r] of Object.entries(up || {})) { const n = TREE[id]; if (n) for (let i = 0; i < Math.min(r, n.max); i++) g += n.cost(i); } return g; }
-export const subUnlocked = (up, s) => !s.unlock || rankOf(up, s.unlock) >= 1;
+// A subclass with an unlock needs that training node on this hero.
+export const subUnlocked = (hero, s) => !s.unlock || trainRank(hero, s.unlock) >= 1;
 // Party-wide knobs from the tree.
 export function treeFx(up) {
   const o = {};
-  for (const [id, r] of Object.entries(up || {})) { const n = TREE[id]; if (!n || n.cls) continue; for (const [k, v] of Object.entries(n.fx)) o[k] = (o[k] || 0) + v * Math.min(r, n.max); }
+  for (const [id, r] of Object.entries(up || {})) { const n = TREE[id]; if (!n) continue; for (const [k, v] of Object.entries(n.fx)) o[k] = (o[k] || 0) + v * Math.min(r, n.max); }
   return o;
 }
-// A hero's own knobs: subclass, feats and their class training.
-export function heroFx(hero, up) {
+// A hero's own knobs: subclass, feats and their training.
+export function heroFx(hero) {
   const o = {}, add = (fx) => { for (const [k, v] of Object.entries(fx)) o[k] = typeof v === "number" ? (o[k] || 0) + v : v; };
   const cls = hero.look?.cls || hero.cls;
   const s = SUBCLASSES[hero.sub];
-  if (s && s.cls === cls && (hero.level || 1) >= SUBCLASS_LEVEL && subUnlocked(up, s)) add(s.fx);
+  if (s && s.cls === cls && (hero.level || 1) >= SUBCLASS_LEVEL && subUnlocked(hero, s)) add(s.fx);
   (hero.feats || []).slice(0, featSlots(hero.level || 1)).forEach((f, i) => { if (featAllowed(f, i, cls)) add(FEATS[f].fx); });
-  for (const id of [`${cls}_drill`, `${cls}_master`]) { const n = TREE[id]; if (n) for (const [k, v] of Object.entries(n.fx)) o[k] = (o[k] || 0) + v * rankOf(up, id); }
+  for (const n of TRAIN) for (const [k, v] of Object.entries(n.fx)) o[k] = (o[k] || 0) + v * Math.min(trainRank(hero, n.id), n.max);
   return o;
 }
 // A rough "how strong is this camp" number, for the recommended-power badge on campaigns.
 export function powerScore(p) {
   const lv = (p.heroes || []).map((h) => h.level).sort((a, b) => b - a).slice(0, 3);
-  return Math.round(spentOn(p.up) / 100 + lv.reduce((a, b) => a + b, 0) * 5);
+  const trained = (p.heroes || []).reduce((g, h) => g + trainSpent(h), 0);
+  return Math.round((spentOn(p.up) + trained) / 100 + lv.reduce((a, b) => a + b, 0) * 5);
 }

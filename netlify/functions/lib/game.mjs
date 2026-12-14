@@ -1,6 +1,6 @@
 // Server rules: rosters, gold, camp upgrades and run results. One JSON blob holds every player.
 import { cleanLook } from "../../../public/js/looks.js";
-import { TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx } from "../../../public/js/progression.js";
+import { TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, trainMax, trainRank, trainReqMet, trainCost, trainSpent } from "../../../public/js/progression.js";
 import { MAX_ROSTER, MAX_HERO_LEVEL, heroXpNeed, runRewards, CLASS_KIT, LEGENDS } from "../../../public/js/content.js";
 import { CAMPAIGNS, title, fill } from "../../../public/js/campaigns.js";
 
@@ -39,16 +39,37 @@ function seedRecords(state) {
   }
 }
 export function tick(state, now) {
-  if (!state.records) { seedRecords(state); if ((state.reset || 0) >= RESET) return true; }
-  if ((state.reset || 0) >= RESET) return false;
-  for (const p of Object.values(state.players)) {
-    p.gold = 0; p.up = {};
-    for (const h of p.heroes) { h.level = 1; h.xp = 0; h.sub = null; h.feats = []; }
-    for (const L of Object.values(p.legends || {})) { L.level = 1; L.xp = 0; }
+  let changed = false;
+  if (!state.records) { seedRecords(state); changed = true; }
+  if ((state.reset || 0) < RESET) {
+    for (const p of Object.values(state.players)) {
+      p.gold = 0; p.up = {};
+      for (const h of p.heroes) { h.level = 1; h.xp = 0; h.sub = null; h.feats = []; h.train = {}; }
+      for (const L of Object.values(p.legends || {})) { L.level = 1; L.xp = 0; }
+    }
+    state.reset = RESET;
+    log(state, "A fresh start: every hero is back to level 1, and gold and the Guild Tree are reset.", now);
+    changed = true;
   }
-  state.reset = RESET;
-  log(state, "A fresh start: every hero is back to level 1, and gold and the Guild Tree are reset.", now);
-  return true;
+  return moveClassTraining(state, now) || changed;
+}
+// Class Training used to sit in the Guild Tree (one purchase for every hero of a class). It is now
+// bought per hero, so the old ranks are refunded in full and any subclass they opened is cleared.
+const OLD_TRAIN = { drill: [300, 800, 1800], sub1: [1500], sub2: [4000], master: [9000] };
+function moveClassTraining(state, now) {
+  let any = false;
+  for (const p of Object.values(state.players)) {
+    let refund = 0;
+    for (const [k, r] of Object.entries(p.up || {})) {
+      const m = /^[a-z]+_(drill|sub1|sub2|master)$/.exec(k);
+      if (!m) continue;
+      refund += OLD_TRAIN[m[1]].slice(0, r).reduce((a, b) => a + b, 0);
+      delete p.up[k];
+    }
+    for (const h of p.heroes) { const s = SUBCLASSES[h.sub]; if (s && !subUnlocked(h, s)) delete h.sub; }
+    if (refund) { p.gold += refund; any = true; log(state, `Class Training is now per hero: ${p.name} got ${refund} gold back to train their heroes.`, now); }
+  }
+  return any;
 }
 
 function log(state, text, now) { state.log.unshift({ at: now, text }); state.log.length = Math.min(state.log.length, 40); }
@@ -113,6 +134,27 @@ function respec(state, p, { branch } = {}) {
   p.up = keep; p.gold += refund;
   return { refund };
 }
+// A hero's own training: buy one rank, or refund all of it.
+function train(state, p, { heroId, node }) {
+  const h = p.heroes.find((x) => x.id === heroId);
+  if (!h) throw new GameError("That hero isn't in your roster.");
+  const max = trainMax(node);
+  if (!max) throw new GameError("Unknown training.");
+  if (trainRank(h, node) >= max) throw new GameError("Already fully trained.");
+  if (!trainReqMet(h, node)) throw new GameError("Train the drills first.");
+  const cost = trainCost(h, node);
+  if (p.gold < cost) throw new GameError(`You need ${cost} gold.`);
+  p.gold -= cost; h.train = { ...(h.train || {}), [node]: trainRank(h, node) + 1 };
+  return { rank: h.train[node] };
+}
+function untrain(state, p, { heroId }) {
+  const h = p.heroes.find((x) => x.id === heroId);
+  if (!h) throw new GameError("That hero isn't in your roster.");
+  const refund = trainSpent(h);
+  h.train = {}; p.gold += refund;
+  const s = SUBCLASSES[h.sub]; if (s && !subUnlocked(h, s)) delete h.sub;
+  return { refund };
+}
 function setBuild(state, p, { heroId, sub, feats }) {
   const h = p.heroes.find((x) => x.id === heroId);
   if (!h) throw new GameError("That hero isn't in your roster.");
@@ -123,7 +165,7 @@ function setBuild(state, p, { heroId, sub, feats }) {
       const s = SUBCLASSES[sub];
       if (!s || s.cls !== cls) throw new GameError("That subclass isn't for this class.");
       if (h.level < SUBCLASS_LEVEL) throw new GameError(`Subclasses open at hero level ${SUBCLASS_LEVEL}.`);
-      if (!subUnlocked(p.up, s)) throw new GameError("Train that subclass in the Guild Tree first.");
+      if (!subUnlocked(h, s)) throw new GameError(`Train ${s.name} in ${h.name}'s Training first.`);
       h.sub = sub;
     }
   }
@@ -240,7 +282,7 @@ export function campaignOpen(p, camp) {
   if (!camp.tier || camp.tier <= 1) return true;
   return Object.values(CAMPAIGNS).some((c) => c.tier === camp.tier - 1 && (p.story?.[c.id]?.cleared || 0) >= c.chapters.length);
 }
-const ACTIONS = { saveHero, deleteHero, buy, respec, setBuild, runEnd };
+const ACTIONS = { saveHero, deleteHero, buy, respec, train, untrain, setBuild, runEnd };
 export function act(state, pid, body, now) {
   const p = state.players[pid];
   if (!p) throw new GameError("Not signed in.");
