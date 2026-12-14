@@ -99,6 +99,12 @@ function setBuild(state, p, { heroId, sub, feats }) {
   return {};
 }
 
+// At most one level per run (one per chapter): XP past that waits, up to just short of the next level.
+function gainLevel(h) {
+  if (h.level < MAX_HERO_LEVEL && h.xp >= heroXpNeed(h.level)) { h.xp -= heroXpNeed(h.level); h.level++; }
+  if (h.level >= MAX_HERO_LEVEL) h.xp = 0;
+  else h.xp = Math.min(h.xp, heroXpNeed(h.level) - 1);
+}
 function runEnd(state, p, body, now) {
   const runId = String(body.runId || "").slice(0, 24);
   if (!runId) throw new GameError("Missing run id.");
@@ -135,8 +141,7 @@ function runEnd(state, p, body, now) {
     if (h.level >= MAX_HERO_LEVEL) continue;
     h.xp += r.heroXp;
     const before = h.level;
-    while (h.level < MAX_HERO_LEVEL && h.xp >= heroXpNeed(h.level)) { h.xp -= heroXpNeed(h.level); h.level++; }
-    if (h.level >= MAX_HERO_LEVEL) h.xp = 0;
+    gainLevel(h);
     if (h.level > before) levelUps.push({ id: h.id, name: h.name, level: h.level });
   }
   p.legends = p.legends || {};
@@ -153,8 +158,7 @@ function runEnd(state, p, body, now) {
     L.runs++; L.kills += Math.round(kills / (heroIds.length + legendKeys.length));
     if (L.level >= MAX_HERO_LEVEL) continue;
     L.xp += r.heroXp; const before = L.level;
-    while (L.level < MAX_HERO_LEVEL && L.xp >= heroXpNeed(L.level)) { L.xp -= heroXpNeed(L.level); L.level++; }
-    if (L.level >= MAX_HERO_LEVEL) L.xp = 0;
+    gainLevel(L);
     if (L.level > before) levelUps.push({ id: `legend:${key}`, name: LEGENDS[key].name, level: L.level });
   }
   p.runs++; p.totalKills += kills; if (victory) p.victories++;

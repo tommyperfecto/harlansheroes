@@ -205,3 +205,11 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .fgrp { font-weight: 700; color: #6b2a12; margin-top: 4px; }
 .handbook p { margin: .35em 0; } .handbook ul { margin: .2em 0 .5em; padding-left: 1.1em; } .handbook li { margin: .2em 0; font-size: .85rem; }
 .hero-card.legend { border-color: #c9a25a; background: linear-gradient(#fffaf0, #fff3d6); }
+/* hero level-up pop-ups after a run */
+.lvl-pop { position: fixed; inset: 0; background: rgba(10, 8, 5, .6); display: grid; place-items: center; z-index: 50; padding: 1em; }
+.lvl-pop .card { width: min(380px, 100%); text-align: center; animation: lp-in .25s ease-out; }
+.lvl-pop h2 { color: #6b2a12; margin: .2em 0 .4em; font-size: 1.3rem; }
+.lvl-pop ul { text-align: left; margin: 0 0 .6em; padding-left: 1.1em; } .lvl-pop li { margin: .25em 0; }
+.lvl-pop .lp-face { display: flex; justify-content: center; } .lvl-pop .lp-face canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.lvl-pop .lp-btns { justify-content: center; }
+@keyframes lp-in { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }

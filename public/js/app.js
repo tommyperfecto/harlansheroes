@@ -315,7 +315,7 @@ function guideTab() {
     <li><b>Campaigns:</b> each is a story in five chapters. Each chapter is a short adventure: cut scenes, then two fights of about three minutes, each ending with a boss. Partway through a fight the story can stop for a moment: you might free a prisoner, who then fights at your side. Tap (or press space) to move the story along, or Skip. Finish a chapter to unlock the next.</li>
     <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. Watch for a red cone on the ground near a dragon: that's where its breath is about to land. Some villains throw glowing bolts: step out of the way.</li>
     <li><b>Legends of Longsaddle</b> ⭐ very rarely turn up in a Valor offer, even when the party is full (you choose who makes room): Kaew the orc barbarian, Karna the owlbear and Glabbagool the gelatinous cube. Find one once and they join your camp for good: they level up, can start runs, and turn up about five times as often.</li>
-    <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Hero levels are slow on purpose (about one per chapter once you're past the first few, more for a strong run), up to level 20. Higher-level heroes hit harder, add more health, start with stronger attacks, and open subclasses and feats.</li>
+    <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Heroes gain <b>at most one level per chapter</b> (or per free-play run); extra experience carries over toward the next one. After the run a pop-up shows what each hero gained and anything new to choose. Up to level 20. Higher-level heroes hit harder, add more health, start with stronger attacks, and open subclasses and feats.</li>
     <li>Spend gold in the <b>Guild Tree</b>: five halls (Arms, Endurance, Arcana, Command, Fortune) plus Class Training. Early ranks open later, stronger ones. You can refund it all at camp and rebuild, so try things out.</li>
     <li><b>Subclasses</b> (hero level 3) and <b>feats</b> (levels 4, 8, 12, 16, and an Epic Boon at 19) change how a hero fights: a Warlord fighter who leads instead of hitting, a Spellblade wizard who fights in melee, a druid who becomes a bear, a ranger with a wolf. Tap 🎓 on a hero card. The first subclass of each class is open to all; the others are trained in the Guild Tree.</li>
     <li><b>Campaigns come in tiers.</b> Tier I campaigns are open to everyone. A higher tier opens when you finish a campaign of the tier below, and expects a much stronger guild: watch the 💪 recommended power on each chapter. Higher tiers pay more gold.</li>
@@ -472,10 +472,39 @@ function showResults(r, reward) {
     ${reward ? `<div class="rewards"><p>🪙 <b>+${reward.gold}</b> gold &nbsp; ✨ <b>+${reward.heroXp}</b> experience for each hero</p>
       ${(reward.newLegends || []).map((l) => `<p class="lvlup">⭐ ${esc(l.name)} joined your camp for good! Pick them from the party tab.</p>`).join("")}
       ${reward.levelUps.map((l) => `<p class="lvlup">⬆️ ${esc(l.name)} reached level ${l.level}!</p>`).join("")}
+      ${(reward.levelUps.length ? "" : `<p class="small muted">No one levelled up this time: heroes gain at most one level per chapter, and the XP carries over.</p>`)}
       ${reward.newBest && story && !r.victory ? `<p class="lvlup">⭐ Your best try at this chapter yet!</p>` : ""}${reward.newBest && !story ? `<p class="lvlup">🌙 A new personal best!</p>` : ""}</div>` : `<p class="small muted">Rewards will be added when the camp can be reached.</p>`}
     <h3>Your party</h3><ul class="small">${r.party.map((m) => `<li>${m.legend ? "⭐ " : ""}${esc(m.name)}${m.legend ? ` (${esc(LEGENDS[m.legend].title)})` : m.npc ? " (ally)" : m.temp ? " (wanderer)" : ""}: ${ATTACKS[(m.legend && LEGENDS[m.legend].atk) || CLASS_KIT[m.cls].atk].icon} ${ATTACKS[(m.legend && LEGENDS[m.legend].atk) || CLASS_KIT[m.cls].atk].name} level ${m.alvl}</li>`).join("")}</ul>
     <button class="btn primary big" id="to-camp">Back to camp</button>`;
   $("#to-camp").onclick = () => { S.tab = "party"; openCamp(); };
+  if (reward?.levelUps?.length) levelPops(reward.levelUps.slice());
+}
+// One pop-up per hero who levelled after a run: what the level gave them, and a shortcut to anything new to choose.
+function levelPops(queue) {
+  document.querySelector(".lvl-pop")?.remove();
+  const l = queue.shift(); if (!l) return;
+  const legend = l.id.startsWith("legend:"), Lg = legend ? LEGENDS[l.id.slice(7)] : null;
+  const h = legend ? null : me().heroes.find((x) => x.id === l.id);
+  if (!legend && !h) return levelPops(queue);
+  const lv = l.level, b = heroBonus(lv), b0 = heroBonus(lv - 1), cls = legend ? Lg.cls : h.look.cls;
+  const gains = [`⚔️ +4% damage (now +${Math.round(b.dmg * 100)}%)`, `❤️ +6% health (now +${Math.round(b.hp * 100)}%)`];
+  if (b.startAtk > b0.startAtk) gains.push(`⭐ ${ATTACKS[(Lg && Lg.atk) || CLASS_KIT[cls].atk].name} now starts every run at level ${b.startAtk}`);
+  let todo = null;
+  if (!legend && lv === SUBCLASS_LEVEL) { todo = "subclass"; gains.push(`✨ <b>Subclass unlocked!</b> Choose how ${esc(h.name)} fights.`); }
+  const fi = FEAT_LEVELS.indexOf(lv);
+  if (!legend && fi >= 0) { todo = todo || "feat"; gains.push(`🎖️ <b>New ${fi === 4 ? "Epic Boon" : "feat"} slot!</b>`); }
+  const pop = document.createElement("div"); pop.className = "lvl-pop";
+  pop.innerHTML = `<div class="card"><div class="lp-face">${legend && Lg.critter ? `<canvas data-critter="${Lg.critter}" width="72" height="72"></canvas>` : `<canvas data-look='${esc(JSON.stringify(legend ? Lg.look : h.look))}' data-size="72"></canvas>`}</div>
+    <h2>⬆️ ${esc(l.name)} reached level ${lv}!</h2>
+    <ul>${gains.map((g) => `<li>${g}</li>`).join("")}</ul>
+    ${lv < MAX_HERO_LEVEL ? `<p class="small muted">Heroes gain at most one level per chapter.</p>` : `<p class="small muted">The highest level there is.</p>`}
+    <div class="row gap lp-btns">${todo ? `<button class="btn primary" data-now>${todo === "subclass" ? "Choose a subclass" : "Choose a feat"}</button>` : ""}<button class="btn ${todo ? "ghost" : "primary"}" data-next>${queue.length ? `Next (${queue.length} more)` : "OK"}</button></div></div>`;
+  document.body.append(pop);
+  const face = pop.querySelector("canvas[data-look]"); if (face) portraitInto(face, JSON.parse(face.dataset.look), 72);
+  const cf = pop.querySelector("canvas[data-critter]"); if (cf) critterPortrait(cf.dataset.critter, 72).then((src) => { const x = cf.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0); });
+  pop.querySelector("[data-next]").onclick = () => { pop.remove(); levelPops(queue); };
+  const now = pop.querySelector("[data-now]");
+  if (now) now.onclick = () => { pop.remove(); S.buildHero = h.id; S.tab = "build"; openCamp(); if (queue.length) toast(`${queue.length} more hero${queue.length > 1 ? "es" : ""} levelled up too. Check the party tab.`); };
 }
 
 start();

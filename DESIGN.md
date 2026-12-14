@@ -108,7 +108,7 @@ Preset companions who can appear in a Valor offer, rarely: rolled per offer (Kae
 
 ## Between runs (server)
 - Rewards: gold = coins + kills/8 + 5 per 30s + 250 for a victory (×Greed). Hero XP = 0.6 × run XP + 0.5/s + 200 for a victory (×Wisdom), given to every roster hero who ended in the party.
-- A hero needs 2000 + 400 × level XP to level up (max 20), about 114k XP in all: a first chapter gives 1–2 levels, later chapters about one. (Before this it was 100 × level, which put a hero at 20 after one chapter.) Each level gives +4% damage and +6% HP, and the starting attack level is 1 + floor(level/5).
+- A hero needs 2000 + 400 × level XP to level up (max 20), about 114k XP in all. A hero gains at most one level per run (one per chapter); XP past that is kept up to one short of the next level. After a run, a pop-up per hero that levelled lists what they gained (damage, health, starting attack level, a subclass at 3, feat slots at 4/8/12/16/19) with a button straight to the choice. (Before this it was 100 × level, which put a hero at 20 after one chapter.) Each level gives +4% damage and +6% HP, and the starting attack level is 1 + floor(level/5).
 - The Guild Tree, subclasses and feats are in `progression.js` (see below). Runs start with one hero (more with Sworn Companions); the first level-up always offers a companion (a benched roster hero or a wanderer).
 - The server sanity-caps reported results and dedupes them by runId. It trusts the client otherwise; this is a family game, not a competitive ladder.
 
