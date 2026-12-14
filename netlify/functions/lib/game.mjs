@@ -183,7 +183,9 @@ function runEnd(state, p, body, now) {
   if (story) {
     // Finishing the next chapter unlocks the one after it. Short of that, the best try at the next chapter counts.
     const CH = camp.chapters[chapter - 1];
-    if (victory && chapter > prog.cleared) { prog.cleared = chapter; prog.frontier = null; newBest = true; unlocked = camp.chapters[chapter] ? chapter + 1 : null; }
+    if (victory && chapter > prog.cleared) { prog.cleared = chapter; prog.frontier = null; newBest = true; unlocked = camp.chapters[chapter] ? chapter + 1 : null; if (chapter === camp.chapters.length) prog.doneAt = now; }
+    // Per-chapter record: the most foes slain in a win.
+    if (victory) { prog.rec = prog.rec || {}; const r0 = prog.rec[chapter]; if (!r0 || kills > r0.kills) prog.rec[chapter] = { kills, seconds, at: now }; }
     else if (!victory && chapter === prog.cleared + 1) {
       const f = prog.frontier;
       if (!f || seconds > f.seconds) { prog.frontier = { chapter, seconds }; newBest = true; }
@@ -191,6 +193,8 @@ function runEnd(state, p, body, now) {
     log(state, victory ? `${p.name}'s party finished Chapter ${chapter} of ${title(camp.name)}: ${title(CH.name)}. (${kills} foes)` : `${p.name}'s party fell at ${t} in Chapter ${chapter} of ${title(camp.name)}.`, now);
   } else {
     if (!p.endless || seconds > p.endless.seconds) { p.endless = { seconds, kills, level: run.level, at: now }; newBest = true; }
+    if (!p.endlessKills || kills > p.endlessKills.kills) p.endlessKills = { kills, seconds, at: now };
+    if (!p.endlessValor || run.level > p.endlessValor.level) p.endlessValor = { level: run.level, at: now };
     log(state, `${p.name}'s party held out for ${t} around Longsaddle (${kills} foes).${newBest ? " A new personal best!" : ""}`, now);
   }
   p.recentRuns.unshift(runId); p.recentRuns.length = Math.min(p.recentRuns.length, 10);
@@ -213,7 +217,7 @@ export function act(state, pid, body, now) {
 
 export function view(state, pid, now) {
   const p = state.players[pid];
-  const pub = (q) => ({ id: q.id, name: q.name, endless: q.endless || null, story: q.story || {}, runs: q.runs, victories: q.victories, totalKills: q.totalKills, best: q.best, lastRun: q.lastRun, heroes: q.heroes.map((h) => ({ name: h.name, look: h.look, level: h.level })) });
+  const pub = (q) => ({ id: q.id, name: q.name, endless: q.endless || null, endlessKills: q.endlessKills || null, endlessValor: q.endlessValor || null, story: q.story || {}, runs: q.runs, victories: q.victories, totalKills: q.totalKills, best: q.best, lastRun: q.lastRun, heroes: q.heroes.map((h) => ({ name: h.name, look: h.look, level: h.level })) });
   const { recentRuns, ...me } = p; me.story = me.story || {};
   return { now, me, players: Object.values(state.players).map(pub), log: state.log.slice(0, 20) };
 }

@@ -105,6 +105,7 @@ function renderCamp() {
   if (S.tab === "party") wireParty(body);
   if (S.tab === "shop") wireShop(body);
   if (S.tab === "build") wireBuild(body);
+  if (S.tab === "family") body.querySelectorAll("[data-board]").forEach((b) => b.onclick = () => { S.board = b.dataset.board; renderCamp(); });
   body.querySelectorAll("canvas[data-look]").forEach((c) => portraitInto(c, JSON.parse(c.dataset.look), +c.dataset.size || 56));
   body.querySelectorAll("canvas[data-critter]").forEach(async (c) => { const src = await critterPortrait(c.dataset.critter, 56); const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, c.width, c.height); });
 }
@@ -159,11 +160,7 @@ function partyTab() {
       <button class="mode ${S.mode === "story" ? "on" : ""}" data-mode="story"><span class="mi">📜</span><span><b>A campaign</b><small>Story adventures, chapter by chapter. Higher tiers need a strong guild.</small></span></button>
     </div>
     ${S.mode === "story" ? campaignPicker() : ""}
-    ${S.mode === "story" ? `<div class="chapters">${CAMP().chapters.map((c) => {
-      const open = c.id <= unlockedUpTo(), done = c.id <= progOf(me()).cleared;
-      return `<button class="chapter ${S.chapter === c.id ? "on" : ""} ${open ? "" : "locked"}" data-ch="${c.id}" ${open ? "" : "disabled"}>
-        <span class="chn">${done ? "✅" : open ? "⚔️" : "🔒"} ${c.id}</span><span><b>${esc(title(c.name))}</b><small>${open ? esc(fill(c.blurb)) : "Finish the chapter before to unlock"}</small>${powerBadge(CAMP().power?.[c.id - 1])}</span></button>`;
-    }).join("")}</div>` : `<p class="small muted">${esc(ENDLESS.blurb)}</p>`}
+    ${S.mode === "story" ? "" : `<p class="small muted">${esc(ENDLESS.blurb)}</p>`}
     <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>${S.mode === "story" ? `📜 Play Chapter ${S.chapter}${lead ? ` with ${esc(lead.name)}` : ""}` : `🌙 Into the night${lead ? ` with ${esc(lead.name)}` : ""}`}</button>`;
 }
 function wireParty(body) {
@@ -193,11 +190,17 @@ function powerBadge(rec) {
 }
 function campaignPicker() {
   const list = Object.values(CAMPAIGNS).sort((a, b) => (a.tier || 1) - (b.tier || 1));
+  // A tree: each campaign is a card; the chosen one opens, its chapters branching beneath it.
   return `<div class="camps">${list.map((c) => {
-    const open = campOpen(c), g = progOf(me(), c.id);
-    return `<button class="camp-pick ${S.campaign === c.id ? "on" : ""} ${open ? "" : "locked"}" data-camp="${c.id}" ${open ? "" : "disabled"}>
-      <span class="tier t${c.tier || 1}">${TIER[c.tier || 1]}</span><b>${open ? "" : "🔒 "}${esc(title(c.name))}</b>
-      <small>${esc(fill(c.blurb))}</small><small class="muted">${open ? esc(storyText(me(), c.id)) : `Finish a ${TIER[(c.tier || 1) - 1]} campaign to unlock`} · ${"★".repeat(g.cleared)}${"☆".repeat(c.chapters.length - g.cleared)}</small></button>`;
+    const open = campOpen(c), g = progOf(me(), c.id), on = S.campaign === c.id && open;
+    const chapters = on ? `<div class="branch">${c.chapters.map((ch) => {
+      const ok = ch.id <= g.cleared + 1, done = ch.id <= g.cleared;
+      return `<button class="chapter ${S.chapter === ch.id ? "on" : ""} ${ok ? "" : "locked"} ${done ? "done" : ""}" data-ch="${ch.id}" ${ok ? "" : "disabled"}>
+        <span class="chn">${done ? "✅" : ok ? "⚔️" : "🔒"}<small>Ch. ${ch.id}</small></span><span class="grow"><b>${esc(title(ch.name))}</b><small>${ok ? esc(fill(ch.blurb)) : "Finish the chapter before to unlock"}</small>${ok ? powerBadge(c.power?.[ch.id - 1]) : ""}</span></button>`;
+    }).join("")}</div>` : "";
+    return `<div class="camp-node ${on ? "open" : ""}"><button class="camp-pick ${on ? "on" : ""} ${open ? "" : "locked"}" data-camp="${c.id}" ${open ? "" : "disabled"}>
+      <span class="row gap"><span class="tier t${c.tier || 1}">${TIER[c.tier || 1]}</span><b class="grow">${open ? "" : "🔒 "}${esc(title(c.name))}</b><span class="pips">${"★".repeat(g.cleared)}${"☆".repeat(c.chapters.length - g.cleared)}</span>${open ? `<span class="caret">${on ? "▾" : "▸"}</span>` : ""}</span>
+      <small>${esc(fill(c.blurb))}</small><small class="muted">${open ? esc(storyText(me(), c.id)) : `Finish a ${TIER[(c.tier || 1) - 1]} campaign to unlock`}</small></button>${chapters}</div>`;
   }).join("")}${UPCOMING.map((c) => `<div class="camp-pick locked soon"><span class="tier t${c.tier}">${TIER[c.tier]}</span><b>🔒 ${esc(c.name)}</b><small>${esc(c.blurb)}</small><small class="muted">Coming in a later update</small></div>`).join("")}</div>`;
 }
 function shopTab() {
@@ -284,21 +287,41 @@ function wireBuild(body) {
     renderCamp();
   });
 }
+// The Leaderboard: one board for free play and one per campaign, each with its own ranking and record holders.
 function familyTab() {
-  const medal = ["🥇", "🥈", "🥉"], n = CAMP().chapters.length;
-  const lastRunText = (r) => r ? `Last run ${ago(r.at)}${r.mode === "story" ? ` (Ch. ${r.chapter})` : r.mode === "endless" ? ` (${fmtTime(r.seconds)})` : ""}: ${r.party.map((m) => `${m.legend ? "⭐" : ""}${esc(m.name)}${m.temp && !m.legend ? "*" : ""} (${ATTACKS[(CLASS_KIT[m.cls] || CLASS_KIT.fighter).atk].icon}${m.alvl})`).join(", ")}` : "";
-  // Free play: the longest night. Campaign: furthest chapter, then the best try at the next one.
-  const night = S.view.players.slice().sort((a, b) => (b.endless?.seconds || 0) - (a.endless?.seconds || 0) || b.totalKills - a.totalKills);
-  const camp = S.view.players.slice().sort((a, b) => progOf(b).cleared - progOf(a).cleared || (progOf(b).frontier?.seconds || 0) - (progOf(a).frontier?.seconds || 0));
-  const rows1 = night.map((p, i) => `<div class="item"><div class="row gap"><b class="rank">${medal[i] || i + 1}</b><div class="grow"><b>${esc(p.name)}</b> <span class="pips">${p.endless ? `🌙 ${fmtTime(p.endless.seconds)}` : ""}</span>
+  const medal = ["🥇", "🥈", "🥉"], P = S.view.players;
+  const boards = [["endless", "🌙 Free play"], ...Object.values(CAMPAIGNS).sort((a, b) => (a.tier || 1) - (b.tier || 1)).map((c) => [c.id, `📜 ${title(c.name)}`])];
+  if (!boards.some(([id]) => id === S.board)) S.board = "endless";
+  const chips = `<div class="chips boards">${boards.map(([id, name]) => `<button class="chip ${S.board === id ? "on" : ""}" data-board="${id}">${esc(name)}</button>`).join("")}</div>`;
+  const lastRunText = (r) => r ? `Last run ${ago(r.at)}${r.mode === "story" ? ` (${esc(title(CAMPAIGNS[r.campaign]?.name || ""))} ch. ${r.chapter})` : r.mode === "endless" ? ` (${fmtTime(r.seconds)})` : ""}: ${r.party.map((m) => `${m.legend ? "⭐" : ""}${esc(m.name)}${m.temp && !m.legend ? "*" : ""}`).join(", ")}` : "";
+  // A record and who holds it (ties go to whoever got there first).
+  const holder = (get, better = (a, b) => a > b) => { let best = null; for (const p of P) { const v = get(p); if (v == null) continue; if (!best || better(v.v, best.v) || (v.v === best.v && v.at < best.at)) best = { ...v, who: p.name }; } return best; };
+  const recCard = (icon, label, r, fmt) => `<div class="rec"><span class="ri">${icon}</span><span><small>${label}</small><b>${r ? fmt(r.v) : "—"}</b><small class="muted">${r ? `👑 ${esc(r.who)}` : "No record yet"}</small></span></div>`;
+  let body;
+  if (S.board === "endless") {
+    const rank = P.slice().sort((a, b) => (b.endless?.seconds || 0) - (a.endless?.seconds || 0) || b.totalKills - a.totalKills);
+    const recs = [
+      recCard("🌙", "Longest night", holder((p) => p.endless && { v: p.endless.seconds, at: p.endless.at }), fmtTime),
+      recCard("💀", "Most foes in one night", holder((p) => { const k = p.endlessKills || p.endless; return k && { v: k.kills, at: k.at }; }), (v) => `${v} foes`),
+      recCard("⚡", "Highest Valor", holder((p) => p.endlessValor && { v: p.endlessValor.level, at: p.endlessValor.at }), (v) => `Valor ${v}`),
+      recCard("⚔️", "Most foes, all runs ever", holder((p) => p.totalKills ? { v: p.totalKills, at: 0 } : null), (v) => `${v} foes`),
+    ].join("");
+    body = `<div class="recs">${recs}</div><h3>Rankings</h3><div class="list">${rank.map((p, i) => `<div class="item"><div class="row gap"><b class="rank">${medal[i] || i + 1}</b><div class="grow"><b>${esc(p.name)}</b> <span class="pips">${p.endless ? `🌙 ${fmtTime(p.endless.seconds)}` : ""}</span>
       <div class="small muted">${esc(endlessText(p))} · ${p.runs} runs · ${p.totalKills} total foes</div></div></div>
       <div class="mini-roster">${p.heroes.map((h) => `<span class="mini"><canvas data-look='${esc(JSON.stringify(h.look))}' data-size="44"></canvas><small>${esc(h.name)} · ${h.level}</small></span>`).join("")}</div>
-      ${p.lastRun ? `<div class="small muted">${lastRunText(p.lastRun)}</div>` : ""}</div>`).join("");
-  const rows2 = camp.map((p, i) => `<div class="item row gap"><b class="rank">${medal[i] || i + 1}</b><div class="grow"><b>${esc(p.name)}</b> <span class="pips">${"★".repeat(progOf(p).cleared)}${"☆".repeat(n - progOf(p).cleared)}</span><div class="small muted">${esc(storyText(p))}</div></div></div>`).join("");
+      ${p.lastRun ? `<div class="small muted">${lastRunText(p.lastRun)}</div>` : ""}</div>`).join("")}</div>`;
+  } else {
+    const C = CAMPAIGNS[S.board], n = C.chapters.length, g = (p) => progOf(p, C.id);
+    const rank = P.slice().sort((a, b) => g(b).cleared - g(a).cleared || (g(a).doneAt || 9e15) - (g(b).doneAt || 9e15) || (g(b).frontier?.seconds || 0) - (g(a).frontier?.seconds || 0));
+    const recs = [
+      recCard("🏁", "First to finish", holder((p) => g(p).doneAt ? { v: g(p).doneAt, at: g(p).doneAt } : null, (a, b) => a < b), (v) => ago(v)),
+      ...C.chapters.map((ch) => recCard(`${ch.id}`, `Ch. ${ch.id}: ${title(ch.name)} · most foes in a win`, holder((p) => g(p).rec?.[ch.id] && { v: g(p).rec[ch.id].kills, at: g(p).rec[ch.id].at }), (v) => `${v} foes`)),
+    ].join("");
+    body = `<p class="small muted">${esc(fill(C.blurb))}</p><div class="recs">${recs}</div><h3>Rankings</h3><div class="list">${rank.map((p, i) => `<div class="item row gap"><b class="rank">${medal[i] || i + 1}</b><div class="grow"><b>${esc(p.name)}</b> <span class="pips">${"★".repeat(g(p).cleared)}${"☆".repeat(n - g(p).cleared)}</span><div class="small muted">${esc(storyText(p, C.id))}</div></div></div>`).join("")}</div>`;
+  }
   const log = S.view.log.map((l) => `<p><time>${ago(l.at)}</time>${esc(l.text)}</p>`).join("") || "<p class='muted'>Quiet so far.</p>";
-  return `<h2>Leaderboard</h2><h3>🌙 The longest night (free play)</h3><div class="list">${rows1}</div>
-    <h3>📜 ${esc(title(CAMP().name))}</h3><div class="list">${rows2}</div>
-    <h3>Camp news</h3><div class="log">${log}</div><p class="small muted">★ chapters finished · * a wanderer who joined just for that run · ⭐ a legend of Longsaddle</p>`;
+  return `<h2>Leaderboard</h2>${chips}${body}
+    <h3>Camp news</h3><div class="log">${log}</div><p class="small muted">★ chapters finished · 👑 record holder · * a wanderer who joined just for that run · ⭐ a legend of Longsaddle</p>`;
 }
 function guideTab() {
   return `<h2>How to play</h2>
