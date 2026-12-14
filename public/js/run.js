@@ -595,9 +595,9 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       if (names.has(Lg.name.toLowerCase()) || Math.random() >= Lg.chance * (legends[key] ? 5 : 1)) continue;
       if (full && !out_) continue;
       const lvl = legends[key]?.level;
-      opts.push({ kind: "recruit", legend: key, replace: out_, cls: Lg.cls, w: full ? 4 : S.members.length === 1 ? 1000 : 3.5, icon: "⭐",
-        title: `${Lg.name} the ${Lg.title} ${full ? `takes ${out_.name}'s place!` : "joins!"}`,
-        desc: `${lvl ? `Lv ${lvl}, from your camp. ` : "A legend! Find them once and they join your camp. "}${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}${full ? ` (${out_.name} heads back to camp, keeping what they earned.)` : ""}` });
+      opts.push({ kind: "recruit", legend: key, replace: out_, swap: full, cls: Lg.cls, w: full ? 4 : S.members.length === 1 ? 1000 : 3.5, icon: "⭐",
+        title: `${Lg.name} the ${Lg.title} ${full ? "wants to join!" : "joins!"}`,
+        desc: `${lvl ? `Lv ${lvl}, from your camp. ` : "A legend! Find them once and they join your camp. "}${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}${full ? " Your party is full: choose who heads back to camp (they keep what they earned)." : ""}` });
     }
     if (S.members.length < MAX_PARTY) {
       // Your own camp heroes come first; a wandering stranger is the other option.
@@ -663,18 +663,28 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       S.paused = false; return;
     }
     S.paused = true;
-    const render = () => {
-      const list = choices();
+    const choose = async (o) => {
+      overlay.querySelectorAll("button").forEach((x) => x.disabled = true);
+      await apply(o);
+      S.pendingLevels--;
+      if (S.pendingLevels > 0) { S.level++; render(); } else { overlay.classList.add("hidden"); S.paused = false; last = performance.now(); }
+    };
+    // A legend turning up with a full party: you pick who makes room (never a legend or a story ally).
+    const pickSwap = (o, list) => {
+      const Lg = LEGENDS[o.legend], can = S.members.filter((m) => !m.legend && !m.npc);
+      overlay.innerHTML = `<div class="card levelup"><h2>⭐ ${esc(Lg.name)} joins!</h2><p class="muted">Who heads back to camp to make room? They keep the gold and experience earned so far.</p>
+        <div class="choices">${can.map((m, i) => `<button class="choice" data-m="${i}"><span class="ci">${ATTACKS[m.atk].icon}</span><span><b>${esc(m.name)}${m.id ? "" : " (wanderer)"}</b><small>Lv ${m.level} ${esc(clsName(m.cls))} · ${ATTACKS[m.atk].name} ${m.alvl}${m.over ? ` · Overdrive ${m.over}` : ""} · ${Math.round(m.hp)}/${m.maxHp} HP</small></span></button>`).join("")}</div>
+        <button class="btn small ghost back">◀ Back</button></div>`;
+      overlay.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => choose({ ...o, replace: can[+b.dataset.m] }));
+      overlay.querySelector(".back").onclick = () => render(list);
+    };
+    const render = (keep) => {
+      const list = keep || choices();
       overlay.innerHTML = `<div class="card levelup"><h2>Valor ${S.level}!</h2><p class="muted">Choose one</p>
         <div class="choices">${list.map((o, i) => `<button class="choice" data-i="${i}"><span class="ci">${o.icon}</span><span><b>${esc(o.title)}</b><small>${esc(o.desc)}</small></span></button>`).join("")}</div>
         ${S.rerolls ? `<button class="btn small reroll">🎲 Reroll (${S.rerolls})</button>` : ""}</div>`;
       overlay.classList.remove("hidden");
-      overlay.querySelectorAll(".choice").forEach((b) => b.onclick = async () => {
-        overlay.querySelectorAll("button").forEach((x) => x.disabled = true);
-        await apply(list[+b.dataset.i]);
-        S.pendingLevels--;
-        if (S.pendingLevels > 0) { S.level++; render(); } else { overlay.classList.add("hidden"); S.paused = false; last = performance.now(); }
-      });
+      overlay.querySelectorAll(".choice").forEach((b) => b.onclick = () => { const o = list[+b.dataset.i]; if (o.swap) pickSwap(o, list); else choose(o); });
       const rr = overlay.querySelector(".reroll"); if (rr) rr.onclick = () => { S.rerolls--; render(); };
     };
     render();
