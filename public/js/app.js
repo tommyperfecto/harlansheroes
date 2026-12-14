@@ -2,7 +2,7 @@
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
 import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
-import { CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS } from "./content.js";
+import { CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS, CHAPTERS } from "./content.js";
 import { CAMPAIGNS, ENDLESS, UPCOMING, fill, title } from "./campaigns.js";
 import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, CLASS_LIST, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, powerScore } from "./progression.js";
 import { startRun, randomLook, FORMATIONS } from "./run.js";
@@ -297,7 +297,7 @@ function familyTab() {
   let body;
   if (S.board === "endless") {
     const E = REC.endless || {};
-    body = `<p class="small muted">The camp's best nights around Longsaddle. Anyone can hold more than one place.</p>
+    body = `<p class="small muted">The camp's best nights around ${esc(fill("{home}"))}. Anyone can hold more than one place.</p>
       ${top("🌙", "Longest Survival", E.time, fmtTime)}${top("⚡", "Highest Valor", E.valor, (v) => `Valor ${v}`)}${top("💀", "Most foes slain", E.kills, (v) => `${v} foes`)}`;
   } else {
     const C = CAMPAIGNS[S.board], R0 = REC[C.id] || { ch: {} }, n = C.chapters.length;
@@ -312,7 +312,7 @@ function familyTab() {
   }
   const log = S.view.log.map((l) => `<p><time>${ago(l.at)}</time>${esc(l.text)}</p>`).join("") || "<p class='muted'>Quiet so far.</p>";
   return `<h2>Leaderboard</h2>${chips(boards, "board", S.board)}${body}
-    <h3>Camp news</h3><div class="log">${log}</div><p class="small muted">⭐ a legend of Longsaddle</p>`;
+    <h3>Camp news</h3><div class="log">${log}</div><p class="small muted">⭐ ${esc(fill("{legends}").replace(/^Legends/, "a legend"))}</p>`;
 }
 function guideTab() {
   return `<h2>How to play</h2>
@@ -325,10 +325,10 @@ function guideTab() {
     <li><b>Formations</b> decide who takes the hits. Tough heroes go in the most exposed spots. Ring keeps your leader in the middle; Battle Line makes a wide front. Switch with the formation button or F.</li>
     <li>Collect <b>experience gems</b> to build the party's <b>Valor</b> for this run. Each Valor rank lets you pick one: upgrade a hero's attack (up to 8), recruit another hero (up to 6), or take a relic. Once attacks are maxed you also get two short, strong buffs: Overdrive (one hero) and Heroic Boon (the whole party). Each lasts 30s and stacks up to 3. Valor resets every run; hero levels (below) are what you keep.</li>
     <li><b>Roles matter.</b> Fighters and paladins are Defenders: they take much less damage, step in front of hits on allies beside them, and foes go for them first. Melee heroes build <b>Fury</b> (an ember glow) while they keep hitting: up to +30% damage and +15% damage resistance. Casters hit hard from range but are fragile. Put your tanks on the flanks and keep the casters behind them.</li>
-    <li><b>Free play (Longsaddle):</b> no clock and no end. Every 5 minutes the road takes you somewhere new and nastier: the trail, the Harpells' lawn, the Evermoors, the Hanging Tree, the dragon's hills, then round again, harder. Each place sends a boss at 2:00 and its big villain at 4:30. The Leaderboard ranks the longest night.</li>
+    <li><b>Free play (${esc(fill("{home}"))}):</b> no clock and no end. Every 5 minutes the road takes you somewhere new and nastier: ${esc(CHAPTERS.map((c) => c.place.charAt(0).toLowerCase() + c.place.slice(1)).join(", "))}, then round again, harder. Each place sends a boss at 2:00 and its big villain at 4:30. The Leaderboard ranks the longest night.</li>
     <li><b>Campaigns:</b> each is a story in five chapters. Each chapter is a short adventure: cut scenes, then two fights of about three minutes, each ending with a boss. Partway through a fight the story can stop for a moment: you might free a prisoner, who then fights at your side. Tap (or press space) to move the story along, or Skip. Finish a chapter to unlock the next.</li>
     <li><b>Elites</b> (gold ring) and <b>bosses</b> drop 🎁 chests. Watch for a red cone on the ground near a dragon: that's where its breath is about to land. Some villains throw glowing bolts: step out of the way.</li>
-    <li><b>Legends of Longsaddle</b> ⭐ very rarely turn up in a Valor offer, even when the party is full (you choose who makes room): Kaew the orc barbarian, Karna the owlbear and Glabbagool the gelatinous cube. Find one once and they join your camp for good: they level up, can start runs, and turn up about five times as often.</li>
+    <li><b>${esc(fill("{legends}"))}</b> ⭐ very rarely turn up in a Valor offer, even when the party is full (you choose who makes room): ${Object.values(LEGENDS).map((L) => `${esc(L.name)} the ${esc(L.title.toLowerCase())}`).join(", ").replace(/, ([^,]*)$/, " and $1")}. Find one once and they join your camp for good: they level up, can start runs, and turn up about five times as often.</li>
     <li>After a run, everyone in your party gains <b>hero experience</b> and you keep the gold. Heroes gain <b>at most one level per chapter</b> (or per free-play run); extra experience carries over toward the next one. After the run a pop-up shows what each hero gained and anything new to choose. Up to level 20. Higher-level heroes hit harder, add more health, start with stronger attacks, and open subclasses and feats.</li>
     <li>Spend gold in the <b>Guild Tree</b>: five halls (Arms, Endurance, Arcana, Command, Fortune) plus Class Training. Early ranks open later, stronger ones. You can refund it all at camp and rebuild, so try things out.</li>
     <li><b>Subclasses</b> (hero level 3) and <b>feats</b> (levels 4, 8, 12, 16, and an Epic Boon at 19) change how a hero fights: a Warlord fighter who leads instead of hitting, a Spellblade wizard who fights in melee, a druid who becomes a bear, a ranger with a wolf. Tap 🎓 on a hero card. The first subclass of each class is open to all; the others are trained in the Guild Tree.</li>
@@ -479,7 +479,7 @@ function showResults(r, reward) {
   const nextCh = reward?.unlocked ? chapterOf(reward.unlocked) : null;
   const sub = story
     ? (r.victory ? `Chapter ${c.id}, ${title(c.name)}: done.${nextCh ? ` Unlocked: Chapter ${nextCh.id}, ${title(nextCh.name)}.` : c.id === CAMP().chapters.length ? ` ${title(CAMP().name)} is complete!` : ""}` : r.quit ? "You fell back to camp to fight another day." : `Chapter ${c.id}: the horde overwhelmed you at ${fmtTime(r.seconds)}.`)
-    : `You held out around Longsaddle for ${fmtTime(r.seconds)}.${reward?.newBest ? " Your longest night yet!" : me().endless ? ` (Your best: ${fmtTime(me().endless.seconds)}.)` : ""}`;
+    : `You held out around ${fill("{home}")} for ${fmtTime(r.seconds)}.${reward?.newBest ? " Your longest night yet!" : me().endless ? ` (Your best: ${fmtTime(me().endless.seconds)}.)` : ""}`;
   if (nextCh) { S.chapter = nextCh.id; localStorage.setItem("hh-chapter", S.chapter); }
   $("#results").innerHTML = `<h1>${head}</h1><p class="muted">${sub}</p>
     <div class="stats"><div><b>${fmtTime(r.seconds)}</b><small>survived</small></div><div><b>${r.kills}</b><small>foes slain</small></div><div><b>${r.level}</b><small>valor</small></div></div>

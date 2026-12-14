@@ -111,7 +111,7 @@ export const RELICS = {
 
 // Camp upgrades (the Guild Tree), subclasses and feats live in progression.js.
 
-import { NAMES } from "./names.js";
+import { NAMES, fillNames as F } from "./names.js";
 // Monsters: layers for the paper-doll compositor ({id, colors}) plus stats.
 const L = (id, colors = {}) => ({ id, colors });
 export const MONSTERS = {
@@ -126,15 +126,15 @@ export const MONSTERS = {
   vspawn:   { name: "Vampire Spawn", hp: 52, speed: 92, dmg: 11, xp: 6, scale: 0.95, layers: [L("body", { body: "ivory" }), L("head_vampire", { body: "ivory" }), L("wings_bat"), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "maroon" })] },
   troll:    { name: "Troll",        hp: 140, speed: 38, dmg: 16, xp: 12, scale: 1.3, layers: [L("body", { body: "olive" }), L("head_troll", { body: "olive" }), L("pants", { cloth: "walnut" }), L("belt_leather")] },
   minotaur: { name: "The Minotaur", hp: 1600, speed: 62, dmg: 22, xp: 120, scale: 1.7, boss: true, layers: [L("body", { body: "fur_brown" }), L("head_minotaur", { body: "fur_brown" }), L("pants", { cloth: "maroon" }), L("belt_leather"), L("waraxe")] },
-  goblinboss: { name: "Grizzlenose, Goblin Boss", hp: 1300, speed: 70, dmg: 16, xp: 80, scale: 1.5, boss: true, critter: "goblin_lt", cscale: 1.85, layers: [] },
-  wolfchief: { name: "Grimtooth the Wolf-Chief", hp: 3200, speed: 80, dmg: 20, xp: 200, scale: 1.7, boss: true, final: true, layers: [L("body", { body: "fur_black" }), L("head_wolf", { body: "fur_black" }), L("tail_wolf"), L("pants", { cloth: "charcoal" }), L("bracers")] },
-  bidderdoo: { name: "Cousin Bidderdoo (a minotaur, this week)", hp: 1700, speed: 64, dmg: 20, xp: 120, scale: 1.6, boss: true, layers: [L("body", { body: "fur_brown" }), L("head_minotaur", { body: "fur_brown" }), L("pants", { cloth: "purple" }), L("wizard_hat", { cloth: "purple" })] },
-  golem:    { name: "The Harpell Flesh Golem", hp: 4200, speed: 48, dmg: 26, xp: 250, scale: 1.9, boss: true, final: true, layers: [L("body", { body: "zombie_green" }), L("head_frank", { body: "zombie_green" }), L("pants", { cloth: "slate" }), L("bracers")] },
-  mudgut:   { name: "Old Mother Mudgut", hp: 2200, speed: 44, dmg: 24, xp: 150, scale: 1.7, boss: true, regen: 0.004, layers: [L("body", { body: "olive" }), L("head_troll", { body: "olive" }), L("pants", { cloth: "walnut" }), L("beads")] },
-  bogking:  { name: "The Bog King", hp: 5200, speed: 46, dmg: 30, xp: 300, scale: 2.0, boss: true, final: true, regen: 0.005, layers: [L("body", { body: "dark_green" }), L("head_troll", { body: "dark_green" }), L("pants", { cloth: "forest" }), L("belt_leather"), L("cape", { cloth: "forest" }), L("mace")] },
-  hangman:  { name: "The Hangman", hp: 2400, speed: 66, dmg: 24, xp: 160, scale: 1.7, boss: true, layers: [L("body_skeleton"), L("head_skeleton"), L("hood", { cloth: "black" }), L("cape", { cloth: "black" }), L("tool_axe")] },
-  priest:   { name: "High Priest of the Wyrm", hp: 2800, speed: 58, dmg: 26, xp: 180, scale: 1.6, boss: true, layers: [L("body", { body: "dark_green" }), L("head_orc_m", { body: "dark_green" }), L("pants", { cloth: "red" }), L("cape", { cloth: "red" }), L("hood", { cloth: "red" }), L("crystal")] },
-  dragon:   { name: "Scorchgullet the Red", hp: 7500, speed: 60, dmg: 28, xp: 600, scale: 2.3, boss: true, final: true, breath: true, critter: "dragon", layers: [] },
+  goblinboss: { name: F("{fpGoblin}"), hp: 1300, speed: 70, dmg: 16, xp: 80, scale: 1.5, boss: true, critter: "goblin_lt", cscale: 1.85, layers: [] },
+  wolfchief: { name: F("{fpWolf}"), hp: 3200, speed: 80, dmg: 20, xp: 200, scale: 1.7, boss: true, final: true, layers: [L("body", { body: "fur_black" }), L("head_wolf", { body: "fur_black" }), L("tail_wolf"), L("pants", { cloth: "charcoal" }), L("bracers")] },
+  bidderdoo: { name: F("{fpCousin}"), hp: 1700, speed: 64, dmg: 20, xp: 120, scale: 1.6, boss: true, layers: [L("body", { body: "fur_brown" }), L("head_minotaur", { body: "fur_brown" }), L("pants", { cloth: "purple" }), L("wizard_hat", { cloth: "purple" })] },
+  golem:    { name: F("{fpGolem}"), hp: 4200, speed: 48, dmg: 26, xp: 250, scale: 1.9, boss: true, final: true, layers: [L("body", { body: "zombie_green" }), L("head_frank", { body: "zombie_green" }), L("pants", { cloth: "slate" }), L("bracers")] },
+  mudgut:   { name: F("{fpHag}"), hp: 2200, speed: 44, dmg: 24, xp: 150, scale: 1.7, boss: true, regen: 0.004, layers: [L("body", { body: "olive" }), L("head_troll", { body: "olive" }), L("pants", { cloth: "walnut" }), L("beads")] },
+  bogking:  { name: F("{fpBogKing}"), hp: 5200, speed: 46, dmg: 30, xp: 300, scale: 2.0, boss: true, final: true, regen: 0.005, layers: [L("body", { body: "dark_green" }), L("head_troll", { body: "dark_green" }), L("pants", { cloth: "forest" }), L("belt_leather"), L("cape", { cloth: "forest" }), L("mace")] },
+  hangman:  { name: F("{fpHangman}"), hp: 2400, speed: 66, dmg: 24, xp: 160, scale: 1.7, boss: true, layers: [L("body_skeleton"), L("head_skeleton"), L("hood", { cloth: "black" }), L("cape", { cloth: "black" }), L("tool_axe")] },
+  priest:   { name: F("{fpPriest}"), hp: 2800, speed: 58, dmg: 26, xp: 180, scale: 1.6, boss: true, layers: [L("body", { body: "dark_green" }), L("head_orc_m", { body: "dark_green" }), L("pants", { cloth: "red" }), L("cape", { cloth: "red" }), L("hood", { cloth: "red" }), L("crystal")] },
+  dragon:   { name: F("{fpDragon}"), hp: 7500, speed: 60, dmg: 28, xp: 600, scale: 2.3, boss: true, final: true, breath: true, critter: "dragon", layers: [] },
   // ---- story campaign foes (boss names come from names.js) ----
   wolfb:    { name: "Wolf",         hp: 16,  speed: 96, dmg: 6,  xp: 2, scale: 0.9, critter: "wolf", layers: [] },
   bear:     { name: "Brown Bear",   hp: 70,  speed: 54, dmg: 12, xp: 6, scale: 1.0, critter: "bear", layers: [] },
@@ -143,10 +143,10 @@ export const MONSTERS = {
   garcher:  { name: "Goblin Archer", hp: 9, speed: 70, dmg: 5, xp: 2, scale: 0.72, critter: "goblin_archer", cscale: 1.0, kite: 150, caster: { every: 2.8, count: 1, spread: 0, speed: 190, color: "#e8dcc0", dmg: 1.0, arrow: true }, layers: [] },
   hobgoblin: { name: "Hobgoblin",   hp: 42,  speed: 60, dmg: 9, xp: 4, scale: 1.0, critter: "hobgoblin", cscale: 1.15, layers: [] },
   bugbear:  { name: "Bugbear",      hp: 75,  speed: 50, dmg: 13, xp: 6, scale: 1.25, critter: "bugbear", cscale: 1.3, layers: [] },
-  drow:     { name: "Night Weaver Blade", hp: 34, speed: 82, dmg: 9, xp: 4, scale: 0.95, critter: "drow", cscale: 1.05, layers: [] },
+  drow:     { name: F("{villainMinion}"), hp: 34, speed: 82, dmg: 9, xp: 4, scale: 0.95, critter: "drow", cscale: 1.05, layers: [] },
   snagtooth: { name: `${NAMES.goblinLt}, Goblin Lieutenant`, hp: 1100, speed: 74, dmg: 14, xp: 80, scale: 1.45, boss: true, critter: "goblin_lt", cscale: 1.75, layers: [] },
   grukk:    { name: `${NAMES.bugbear} the Bugbear`, hp: 2000, speed: 58, dmg: 20, xp: 150, scale: 1.8, boss: true, critter: "bugbear", cscale: 1.85, layers: [] },
-  redd:     { name: `${NAMES.gangCaptain}, Cloak Captain`, hp: 1500, speed: 66, dmg: 16, xp: 100, scale: 1.45, boss: true, layers: [L("body", { body: "light" }), L("head_human_m", { body: "light" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "red" }), L("hair_parted", { hair: "red" }), L("beard_trimmed", { hair: "red" }), L("longsword")] },
+  redd:     { name: F("{gangCaptain}, {gangCaptainTitle}"), hp: 1500, speed: 66, dmg: 16, xp: 100, scale: 1.45, boss: true, layers: [L("body", { body: "light" }), L("head_human_m", { body: "light" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "red" }), L("hair_parted", { hair: "red" }), L("beard_trimmed", { hair: "red" }), L("longsword")] },
   ashmoor:  { name: `${NAMES.wizard}, ${NAMES.wizardTitle}`, hp: 2600, speed: 54, dmg: 18, xp: 170, scale: 1.5, boss: true, caster: { every: 2.4, count: 3, spread: 0.32, speed: 150, color: "#c08cff", dmg: 1.0 }, layers: [L("body", { body: "porcelain" }), L("head_human_m", { body: "porcelain" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "gray" }), L("cape", { cloth: "charcoal" }), L("hair_long", { hair: "gray" }), L("beard_medium", { hair: "gray" }), L("staff")] },
   gnasher:  { name: `${NAMES.owlbearBoss}, a wild owlbear`, hp: 2300, speed: 72, dmg: 20, xp: 160, scale: 1.7, boss: true, critter: "owlbear", layers: [] },
   brakka:   { name: `${NAMES.goblinKing}`, hp: 3600, speed: 60, dmg: 24, xp: 250, scale: 2.0, boss: true, critter: "bugbear_king", cscale: 2.05, layers: [] },
@@ -159,22 +159,22 @@ export const MONSTERS = {
   kslinger: { name: "Kobold Slinger", hp: 8, speed: 74, dmg: 4, xp: 2, scale: 0.66, kite: 140, caster: { every: 2.6, count: 1, spread: 0, speed: 200, color: "#b8a888", dmg: 0.9 }, layers: [L("body", { body: "taupe" }), L("head_lizard_m", { body: "taupe" }), L("tail_lizard", { body: "taupe" }), L("pants", { cloth: "leather" }), L("shirt_short", { cloth: "tan" })] },
   winged:   { name: "Winged Kobold", hp: 10, speed: 104, dmg: 5, xp: 2, scale: 0.68, layers: [L("body", { body: "bronze" }), L("head_lizard_m", { body: "bronze" }), L("wings_dragon", { body: "bronze" }), L("tail_lizard", { body: "bronze" }), L("pants", { cloth: "brown" })] },
   cultist:  { name: "Cultist",      hp: 22,  speed: 70, dmg: 6,  xp: 2, scale: 0.92, layers: [L("body", { body: "light" }), L("head_human_m", { body: "light" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "purple" }), L("hood", { cloth: "purple" }), L("dagger")] },
-  dragonclaw: { name: "Dragonclaw", hp: 44, speed: 76, dmg: 10, xp: 4, scale: 1.0, layers: [L("body", { body: "bronze" }), L("head_human_m", { body: "bronze" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "purple" }), L("hair_buzz", { hair: "black" }), L("longsword")] },
+  dragonclaw: { name: F("{cultRank1}"), hp: 44, speed: 76, dmg: 10, xp: 4, scale: 1.0, layers: [L("body", { body: "bronze" }), L("head_human_m", { body: "bronze" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "purple" }), L("hair_buzz", { hair: "black" }), L("longsword")] },
   adept:    { name: "Cult Adept",   hp: 26,  speed: 62, dmg: 7,  xp: 4, scale: 0.92, build: "female", kite: 170, caster: { every: 2.4, count: 2, spread: 0.3, speed: 160, color: "#b070ff", dmg: 0.9 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_purple", { cloth: "purple" }), L("hood", { cloth: "black" }), L("staff")] },
   drake:    { name: "Guard Drake",  hp: 62,  speed: 68, dmg: 12, xp: 6, scale: 1.0, critter: "drake", cscale: 0.58, layers: [] },
   wdrake:   { name: "Frost Drake",  hp: 70,  speed: 66, dmg: 12, xp: 6, scale: 1.0, critter: "drake_white", cscale: 0.6, layers: [] },
-  scaled:   { name: "Dragonsworn",  hp: 90,  speed: 60, dmg: 15, xp: 8, scale: 1.15, layers: [L("body", { body: "blue" }), L("head_lizard_m", { body: "blue" }), L("horns_curled", { body: "blue" }), L("tail_lizard", { body: "blue" }), L("pants", { cloth: "navy" }), L("armour_plate"), L("waraxe")] },
+  scaled:   { name: F("{cultRank2}"),  hp: 90,  speed: 60, dmg: 15, xp: 8, scale: 1.15, layers: [L("body", { body: "blue" }), L("head_lizard_m", { body: "blue" }), L("horns_curled", { body: "blue" }), L("tail_lizard", { body: "blue" }), L("pants", { cloth: "navy" }), L("armour_plate"), L("waraxe")] },
   snarlscale: { name: `${NAMES.koboldBoss}, Kobold Warlord`, hp: 1200, speed: 80, dmg: 14, xp: 80, scale: 1.25, boss: true, layers: [L("body", { body: "amber" }), L("head_lizard_m", { body: "amber" }), L("horns_curled", { body: "amber" }), L("tail_lizard", { body: "amber" }), L("pants", { cloth: "maroon" }), L("armour_leather"), L("cape", { cloth: "red" }), L("mace")] },
   cyrrak:   { name: `${NAMES.champion}, half-dragon champion`, hp: 2200, speed: 66, dmg: 20, xp: 160, scale: 1.6, boss: true, breath: true, breathColor: ["#3a7ad8", "#bfe0ff", "#7ab8ff"], layers: [L("body", { body: "blue" }), L("head_lizard_m", { body: "blue" }), L("horns_back", { body: "blue" }), L("wings_dragon", { body: "blue" }), L("tail_lizard", { body: "blue" }), L("pants", { cloth: "navy" }), L("armour_plate"), L("waraxe")] },
   kessa:    { name: `${NAMES.captain2}, Cult Captain`, hp: 1800, speed: 72, dmg: 17, xp: 120, scale: 1.45, boss: true, layers: [L("body", { body: "taupe" }), L("head_human_m", { body: "taupe" }), L("pants", { cloth: "black" }), L("chainmail"), L("cape", { cloth: "purple" }), L("hair_parted", { hair: "black" }), L("longsword")] },
   sparkmaw: { name: `${NAMES.drakeAlpha}, the raiders' drake`, hp: 2600, speed: 70, dmg: 22, xp: 200, scale: 1.6, boss: true, breath: true, breathColor: ["#3a7ad8", "#bfe0ff", "#7ab8ff"], critter: "drake_big", cscale: 1.05, layers: [] },
   hatchmother: { name: `${NAMES.hatchmother}`, hp: 2800, speed: 58, dmg: 22, xp: 200, scale: 1.7, boss: true, breath: true, breathColor: ["#3a7ad8", "#bfe0ff", "#7ab8ff"], critter: "drake_big", cscale: 1.2, layers: [] },
-  morvanna: { name: `${NAMES.purple}, the Purple Wyrmspeaker`, hp: 3600, speed: 60, dmg: 22, xp: 260, scale: 1.5, boss: true, build: "female", caster: { every: 1.9, count: 5, spread: 0.28, speed: 160, color: "#c070ff", dmg: 1.0 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_purple", { cloth: "purple" }), L("cape", { cloth: "black" }), L("hair_long", { hair: "black" }), L("crystal")] },
+  morvanna: { name: F("{purple}, {purpleTitle}"), hp: 3600, speed: 60, dmg: 22, xp: 260, scale: 1.5, boss: true, build: "female", caster: { every: 1.9, count: 5, spread: 0.28, speed: 160, color: "#c070ff", dmg: 1.0 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_purple", { cloth: "purple" }), L("cape", { cloth: "black" }), L("hair_long", { hair: "black" }), L("crystal")] },
   zerrik:   { name: `${NAMES.lizardChief}, Lizardfolk War Chief`, hp: 3200, speed: 64, dmg: 24, xp: 220, scale: 1.8, boss: true, regen: 0.003, layers: [L("body", { body: "dark_green" }), L("head_lizard_m", { body: "dark_green" }), L("tail_lizard", { body: "dark_green" }), L("pants", { cloth: "teal" }), L("armour_leather"), L("cape", { cloth: "forest" }), L("waraxe")] },
-  sable:    { name: `${NAMES.white}, the White Wyrmspeaker`, hp: 4800, speed: 62, dmg: 24, xp: 330, scale: 1.55, boss: true, build: "female", caster: { every: 1.7, count: 6, spread: 0.24, speed: 170, color: "#cfeaff", dmg: 1.0, ring: 4 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_white", { cloth: "white" }), L("cape", { cloth: "sky" }), L("hair_long", { hair: "white" }), L("staff")] },
+  sable:    { name: F("{white}, {whiteTitle}"), hp: 4800, speed: 62, dmg: 24, xp: 330, scale: 1.55, boss: true, build: "female", caster: { every: 1.7, count: 6, spread: 0.24, speed: 170, color: "#cfeaff", dmg: 1.0, ring: 4 }, layers: [L("body", { body: "light" }), L("head_human_f", { body: "light" }), L("robe_white", { cloth: "white" }), L("cape", { cloth: "sky" }), L("hair_long", { hair: "white" }), L("staff")] },
   stormtalon: { name: NAMES.blueDragon, hp: 7800, speed: 62, dmg: 28, xp: 550, scale: 2.3, boss: true, breath: true, breathColor: ["#3a7ad8", "#e8f4ff", "#9ad0ff"], critter: "dragon_blue", layers: [] },
-  vorgath:  { name: `${NAMES.black}, the Black Wyrmspeaker`, hp: 8600, speed: 68, dmg: 28, xp: 650, scale: 1.8, boss: true, breath: true, breathColor: ["#3a5a1a", "#b8e05a", "#6aa02a"], caster: { every: 2.2, count: 6, spread: 0.26, speed: 170, color: "#8ad040", dmg: 1.0 }, layers: [L("body", { body: "black" }), L("head_lizard_m", { body: "black" }), L("horns_curled", { body: "black" }), L("wings_dragon", { body: "black" }), L("tail_lizard", { body: "black" }), L("pants", { cloth: "black" }), L("armour_plate"), L("cape", { cloth: "purple" }), L("waraxe")] },
-  vlord:    { name: "The Vampire Lord", hp: 6000, speed: 70, dmg: 30, xp: 400, scale: 1.8, boss: true, final: true, layers: [L("body", { body: "porcelain" }), L("head_vampire", { body: "porcelain" }), L("wings_bat"), L("cape", { cloth: "maroon" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "black" }), L("amulet_star")] },
+  vorgath:  { name: F("{black}, {blackTitle}"), hp: 8600, speed: 68, dmg: 28, xp: 650, scale: 1.8, boss: true, breath: true, breathColor: ["#3a5a1a", "#b8e05a", "#6aa02a"], caster: { every: 2.2, count: 6, spread: 0.26, speed: 170, color: "#8ad040", dmg: 1.0 }, layers: [L("body", { body: "black" }), L("head_lizard_m", { body: "black" }), L("horns_curled", { body: "black" }), L("wings_dragon", { body: "black" }), L("tail_lizard", { body: "black" }), L("pants", { cloth: "black" }), L("armour_plate"), L("cape", { cloth: "purple" }), L("waraxe")] },
+  vlord:    { name: F("{fpVampire}"), hp: 6000, speed: 70, dmg: 30, xp: 400, scale: 1.8, boss: true, final: true, layers: [L("body", { body: "porcelain" }), L("head_vampire", { body: "porcelain" }), L("wings_bat"), L("cape", { cloth: "maroon" }), L("pants", { cloth: "black" }), L("shirt_long", { cloth: "black" }), L("amulet_star")] },
 };
 // Spawn table by minute: [monster, weight]. Elites appear every 75s, bosses at fixed times.
 export const WAVES = [
@@ -239,49 +239,49 @@ export const POWERS = {
 // Each chapter is a 10-minute run: its own place, monsters, a mid-boss at 5:00 and a final boss at 10:00.
 export const CHAPTERS = [
   {
-    id: 1, name: "Trouble on the Trail", place: "The Longsaddle Trail", diff: 1.2, spawn: 1.05,
+    id: 1, name: F("{fp1}"), place: F("{Fp1Place}"), diff: 1.2, spawn: 1.05,
     tint: null, deco: ["flowers1", "flowers2", "flowers3", "bush", "bush2", "rocks", "flowers1"],
     waves: [[["rat", 3], ["goblin", 2]], [["rat", 2], ["goblin", 3]], [["goblin", 3], ["zombie", 1]], [["goblin", 3], ["wolf", 1]], [["goblin", 2], ["wolf", 2]],
             [["goblin", 2], ["wolf", 3]], [["wolf", 3], ["orc", 1]], [["wolf", 3], ["orc", 2]], [["wolf", 2], ["orc", 3]], [["wolf", 3], ["orc", 3]]],
     bosses: [{ at: 300, id: "goblinboss" }, { at: 600, id: "wolfchief", escort: "wolf" }],
-    intro: "The only road out of Longsaddle is choked with goblins. Again. The mayor is offering a reward of \"gratitude, and a coupon.\" You accepted mostly because the goblins ate your horse.",
-    outro: "The trail is clear. The coupon turns out to be for the goblins' own stew, which is now under new management. You do not ask what's in it. You can guess.",
+    intro: F("The only road out of {home} is choked with goblins. Again. The mayor is offering a reward of \"gratitude, and a coupon.\" You accepted mostly because the goblins ate your horse."),
+    outro: F("The trail is clear. The coupon turns out to be for the goblins' own stew, which is now under new management. You do not ask what's in it. You can guess."),
   },
   {
-    id: 2, name: "The Harpell Incident", place: "The Ivy Mansion grounds", diff: 1.55, spawn: 1.1,
+    id: 2, name: F("{fp2}"), place: F("{Fp2Place}"), diff: 1.55, spawn: 1.1,
     tint: "rgba(90,30,140,0.16)", ground: "hue-rotate(35deg) saturate(0.7) brightness(0.8)", deco: ["flowers3", "bush", "dead_tree", "rocks", "flowers2", "barrel"],
     waves: [[["zombie", 3], ["rat", 2]], [["zombie", 3], ["skeleton", 1]], [["zombie", 2], ["skeleton", 2]], [["skeleton", 3], ["rat", 2]], [["skeleton", 3], ["zombie", 2]],
             [["skeleton", 3], ["wolf", 1]], [["skeleton", 2], ["vspawn", 1], ["zombie", 2]], [["skeleton", 3], ["vspawn", 2]], [["vspawn", 2], ["skeleton", 3]], [["vspawn", 3], ["skeleton", 3]]],
     bosses: [{ at: 300, id: "bidderdoo" }, { at: 600, id: "golem", escort: "zombie" }],
-    intro: "An experiment at the Ivy Mansion has \"gotten slightly out of hand.\" The Harpell family crypt is emptying itself onto the lawn, and Cousin Bidderdoo has been turned into a minotaur. The Harpells assure you all of this is \"mostly reversible.\"",
-    outro: "Bidderdoo is a dog again, which the family considers an improvement. The flesh golem is in pieces, which the family considers \"a setback.\" As thanks, you are given a spoon that is always slightly warm. You keep it. You're not proud.",
+    intro: F("An experiment at {mansion} has \"gotten slightly out of hand.\" The {wizardFamilyOne} family crypt is emptying itself onto the lawn, and {fpCousin} has been turned into a minotaur. {WizardFamily} assure you all of this is \"mostly reversible.\""),
+    outro: F("{FpCousinShort} is a dog again, which the family considers an improvement. The flesh golem is in pieces, which the family considers \"a setback.\" As thanks, you are given a spoon that is always slightly warm. You keep it. You're not proud."),
   },
   {
-    id: 3, name: "Bog Trolls of the Evermoors", place: "The edge of the Evermoors", diff: 1.9, spawn: 1.15,
+    id: 3, name: F("{fp3}"), place: F("{Fp3Place}"), diff: 1.9, spawn: 1.15,
     tint: "rgba(30,50,20,0.25)", ground: "hue-rotate(-25deg) saturate(0.55) brightness(0.62)", deco: ["cattail", "cattail2", "lily", "bush", "dead_tree", "rocks"],
     waves: [[["lizard", 2], ["rat", 2]], [["lizard", 3], ["boar", 1]], [["lizard", 3], ["boar", 2]], [["boar", 3], ["lizard", 2]], [["boar", 3], ["troll", 1]],
             [["lizard", 3], ["troll", 1]], [["boar", 2], ["troll", 2]], [["lizard", 3], ["troll", 2]], [["boar", 3], ["troll", 2]], [["troll", 3], ["lizard", 3]]],
     bosses: [{ at: 300, id: "mudgut" }, { at: 600, id: "bogking", escort: "troll" }],
-    intro: "Trolls from the Evermoors are raiding the farms east of town. Trolls regenerate, so the plan is simple: hit them until they stop moving. Then keep hitting them for a while, to be polite.",
-    outro: "The trolls have fled back into the bog. One of them was still regenerating when you left. It might be the Bog King again by now. Best not to think about it.",
+    intro: F("Trolls from {moor} are raiding the farms east of town. Trolls regenerate, so the plan is simple: hit them until they stop moving. Then keep hitting them for a while, to be polite."),
+    outro: F("The trolls have fled back into the bog. One of them was still regenerating when you left. It might be {fpBogKing} again by now. Best not to think about it."),
   },
   {
-    id: 4, name: "Night at the Hanging Tree", place: "The Hanging Tree crossroads", diff: 2.3, spawn: 1.2,
+    id: 4, name: F("{fp4}"), place: F("{Fp4Place}"), diff: 2.3, spawn: 1.2,
     tint: "rgba(10,12,50,0.38)", ground: "saturate(0.5) brightness(0.55)", deco: ["dead_tree", "rocks", "bush2", "dead_tree", "rock_big"],
     waves: [[["zombie", 2], ["skeleton", 2]], [["skeleton", 3], ["wolf", 1]], [["wolf", 3], ["skeleton", 2]], [["wolf", 3], ["vspawn", 1]], [["vspawn", 2], ["wolf", 2]],
             [["vspawn", 3], ["skeleton", 2]], [["vspawn", 3], ["wolf", 2]], [["vspawn", 3], ["troll", 1]], [["vspawn", 3], ["wolf", 2], ["troll", 1]], [["vspawn", 4], ["troll", 2]]],
     bosses: [{ at: 300, id: "hangman" }, { at: 600, id: "vlord", escort: "vspawn" }],
-    intro: "Folk keep vanishing at the Hanging Tree crossroads. The tree insists it had nothing to do with it, which is exactly what a guilty tree would say. It is, in fact, vampires.",
-    outro: "The Vampire Lord crumbles to ash. You scatter it into three different rivers, just to be safe, and burn the tree too, for the attitude.",
+    intro: F("Folk keep vanishing at {crossroads} crossroads. The tree insists it had nothing to do with it, which is exactly what a guilty tree would say. It is, in fact, vampires."),
+    outro: F("{FpVampire} crumbles to ash. You scatter it into three different rivers, just to be safe, and burn the tree too, for the attitude."),
   },
   {
-    id: 5, name: "Wyrm's End", place: "The burnt hills north of Longsaddle", diff: 2.7, spawn: 1.25,
+    id: 5, name: F("{fp5}"), place: F("{Fp5Place}"), diff: 2.7, spawn: 1.25,
     tint: "rgba(120,40,10,0.18)", ground: "sepia(0.85) saturate(0.6) hue-rotate(-15deg) brightness(0.6)", deco: ["rocks", "rock_big", "boulder", "dead_tree", "rocks", "campfire"],
     waves: [[["orc", 2], ["goblin", 2]], [["orc", 3], ["goblin", 1]], [["orc", 3], ["boar", 1]], [["orc", 3], ["lizard", 2]], [["orc", 2], ["troll", 1], ["lizard", 2]],
             [["orc", 3], ["vspawn", 1], ["troll", 1]], [["orc", 3], ["troll", 2]], [["lizard", 3], ["troll", 2], ["orc", 2]], [["orc", 3], ["troll", 3]], [["troll", 3], ["orc", 3], ["vspawn", 2]]],
     bosses: [{ at: 300, id: "priest" }, { at: 600, id: "dragon", escort: "orc" }],
-    intro: "Something enormous has been eating the sheep north of Longsaddle, leaving only the bells. A cult of orcs has started worshipping it. The dragon has not started worshipping them back. Last stop, heroes.",
-    outro: "Scorchgullet the Red is dead. Longsaddle throws a feast in your honor, and the Harpells immediately ask if they can try to resurrect the dragon, \"just to see.\" Something tells you you'll be needed again.",
+    intro: F("Something enormous has been eating the sheep north of {home}, leaving only the bells. A cult of orcs has started worshipping it. The dragon has not started worshipping them back. Last stop, heroes."),
+    outro: F("{fpDragon} is dead. {home} throws a feast in your honor, and {wizardFamily} immediately ask if they can try to resurrect the dragon, \"just to see.\" Something tells you you'll be needed again."),
   },
 ];
 
@@ -292,20 +292,20 @@ export const CHAPTERS = [
 export const LEGENDS = {
   kaew: {
     // The party's wizard once wanted to drop a fireball on the crowd Kaew was fighting. "Do it. I can take it." He could not take it.
-    name: "Kaew", title: "Orc Barbarian", cls: "barbarian", chance: 0.0025, hpMul: 1.9, atk: "greataxe",
+    name: F("{kaew}"), title: F("{kaewTitle}"), cls: "barbarian", chance: 0.0025, hpMul: 1.9, atk: "greataxe",
     k: { dr: 0.25, taunt: 2, defend: 1 },
     look: { build: "male", heritage: "orc", skin: "green", eyes: "red", hair: "hair_mohawk", hairColor: "black", beard: "none", outfit: "brown", cls: "barbarian" },
-    power: { name: "I can take it.", icon: "🛡️", cd: 45, desc: "For 20s every hit on the party lands on Kaew, and the party's spells hit 50% harder (cast it, he can take it). If he falls, the party is healed by his sacrifice." },
+    power: { name: "I can take it.", icon: "🛡️", cd: 45, desc: F("For 20s every hit on the party lands on {kaew}, and the party's spells hit 50% harder (cast it, he can take it). If he falls, the party is healed by his sacrifice.") },
     say: { join: "Let me at 'em. I can take it.", power: "Cast it! I can take it.", down: "I... could not take it.", singe: ["...I can take it.", "Fine. I'm fine.", "Was that on purpose?", "Still taking it."] },
   },
   karna: {
-    name: "Karna", title: "Owlbear", cls: "owlbear", chance: 0.0018, hpMul: 1, critter: "owlbear",
-    power: { name: "HOO-RAWR!", icon: "🦉", cd: 30, desc: "A terrible roar stuns everything nearby for 2.5s, then Karna pounces." },
+    name: F("{karna}"), title: F("{karnaTitle}"), cls: "owlbear", chance: 0.0018, hpMul: 1, critter: "owlbear",
+    power: { name: "HOO-RAWR!", icon: "🦉", cd: 30, desc: F("A terrible roar stuns everything nearby for 2.5s, then {karna} pounces.") },
     say: { join: "Rooarhoo hoo!", power: "HOO-RAWR!", down: "...rooarhoo." },
   },
   glabbagool: {
-    name: "Glabbagool", title: "Sentient Gelatinous Cube", cls: "cube", chance: 0.0018, hpMul: 1, critter: "cube",
-    power: { name: "Glabbagool is friend.", icon: "🟩", cd: 32, desc: "Engulfs up to 10 nearby monsters whole. Bosses are too big. For now." },
-    say: { join: "Glabbagool is friend.", power: "Friends go inside now.", down: "Glabbagool... is puddle." },
+    name: F("{glabbagool}"), title: F("{glabbagoolTitle}"), cls: "cube", chance: 0.0018, hpMul: 1, critter: "cube",
+    power: { name: F("{glabbagool} is friend."), icon: "🟩", cd: 32, desc: "Engulfs up to 10 nearby monsters whole. Bosses are too big. For now." },
+    say: { join: F("{glabbagool} is friend."), power: "Friends go inside now.", down: F("{glabbagool}... is puddle.") },
   },
 };

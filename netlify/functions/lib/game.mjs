@@ -2,7 +2,7 @@
 import { cleanLook } from "../../../public/js/looks.js";
 import { TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx } from "../../../public/js/progression.js";
 import { MAX_ROSTER, MAX_HERO_LEVEL, heroXpNeed, runRewards, CLASS_KIT, LEGENDS } from "../../../public/js/content.js";
-import { CAMPAIGNS, title } from "../../../public/js/campaigns.js";
+import { CAMPAIGNS, title, fill } from "../../../public/js/campaigns.js";
 
 export class GameError extends Error {}
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -229,7 +229,7 @@ function runEnd(state, p, body, now) {
     const E = recsOf(state, "endless"), e = { who: p.name, party: partyNames, at: now };
     addRec(E.time, { ...e, v: seconds }); addRec(E.kills, { ...e, v: kills }); addRec(E.valor, { ...e, v: run.level });
     if (!p.endlessValor || run.level > p.endlessValor.level) p.endlessValor = { level: run.level, at: now };
-    log(state, `${p.name}'s party held out for ${t} around Longsaddle (${kills} foes).${newBest ? " A new personal best!" : ""}`, now);
+    log(state, `${p.name}'s party held out for ${t} around ${fill("{home}")} (${kills} foes).${newBest ? " A new personal best!" : ""}`, now);
   }
   p.recentRuns.unshift(runId); p.recentRuns.length = Math.min(p.recentRuns.length, 10);
   return { gold: r.gold, heroXp: r.heroXp, levelUps, newLegends, newBest, unlocked, cleared: prog ? prog.cleared : null, best: p.endless };

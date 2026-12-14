@@ -20,9 +20,9 @@
 //   { wait: seconds }
 //   { push: true }                     shove nearby monsters back (after a mid-fight scene)
 //   { buff: "inspire", t: seconds }    the whole party attacks faster
-import { NAMES } from "./names.js";
+import { NAMES, fillNames } from "./names.js";
 
-export const fill = (s, extra = {}) => String(s ?? "").replace(/\{(\w+)\}/g, (m, k) => extra[k] ?? NAMES[k] ?? m);
+export const fill = (s, extra = {}) => fillNames(s, extra);
 // For titles: "the Echoing Mine" -> "The Echoing Mine".
 export const title = (s, extra) => { const t = fill(s, extra); return t.charAt(0).toUpperCase() + t.slice(1); };
 
@@ -38,7 +38,7 @@ const CAST = {
   knight: { name: "{knight}", cls: "paladin", look: { build: "male", heritage: "human", skin: "peach", eyes: "gray", hair: "hair_plain", hairColor: "gray", beard: "beard_trimmed", outfit: "navy", cls: "paladin" } },
   innkeeper: { name: "{innkeeper}", look: { build: "male", heritage: "halfling", skin: "amber", eyes: "brown", hair: "hair_curly", hairColor: "chestnut", beard: "mustache", outfit: "white", cls: "monk" } },
   farmer: { name: "{farmer}", look: { build: "female", heritage: "human", skin: "tan", eyes: "green", hair: "hair_braid", hairColor: "blonde", beard: "none", outfit: "forest", cls: "monk" } },
-  captive: { name: "The Haybright family", look: { build: "male", heritage: "human", skin: "tan", eyes: "brown", hair: "hair_messy", hairColor: "sandy", beard: "beard_medium", outfit: "tan", cls: "monk" } },
+  captive: { name: "{Captives}", look: { build: "male", heritage: "human", skin: "tan", eyes: "brown", hair: "hair_messy", hairColor: "sandy", beard: "beard_medium", outfit: "tan", cls: "monk" } },
   druid: { name: "{druid}", look: { build: "male", heritage: "elf", skin: "light", eyes: "green", hair: "hair_long_messy", hairColor: "white", beard: "beard_winter", outfit: "forest", cls: "druid" } },
 };
 
@@ -47,15 +47,15 @@ export const CAMPAIGNS = {
     id: "lostforge", name: "{campaign}", cast: CAST, tier: 1, pay: 1,
     // recommended guild power per chapter (progression.js powerScore)
     power: [0, 20, 45, 75, 110],
-    blurb: "A dwarf hires you to haul his wagon to {town}. It goes wrong almost at once.",
+    blurb: "{campaignBlurb}",
     chapters: [
       // ------------------------------------------------------------------ 1
       {
-        id: 1, name: "Ambush on the Road", diff: 1.0, spawn: 1.0,
-        blurb: "Goblins hit {patronShort}'s wagon on {road}. Follow the tracks into {forest}.",
+        id: 1, name: "{lf1}", diff: 1.0, spawn: 1.0,
+        blurb: "{lf1Blurb}",
         intro: [
           { stage: "road", at: [-380, 8] },
-          { title: ["Chapter 1", "Ambush on the Road"] },
+          { title: ["Chapter 1", "{lf1}"] },
           { say: [null, "{patron}, a dwarf with big plans and a bigger beard, hired you to haul a wagon of mining supplies to {town}. He rode on ahead with his old friend {knight}. \"See you there,\" he said. \"Don't be late.\""] },
           { walk: [-70, 8] },
           { say: ["hero", "That's {patronShort}'s horse cart. And those are a lot of goblin arrows."] },
@@ -116,12 +116,12 @@ export const CAMPAIGNS = {
       },
       // ------------------------------------------------------------------ 2
       {
-        id: 2, name: "Red Cloaks over {town}", diff: 1.3, spawn: 1.05,
-        blurb: "{gang} have {town} by the throat. Their hideout is under {manor}.",
+        id: 2, name: "{lf2}", diff: 1.3, spawn: 1.05,
+        blurb: "{lf2Blurb}",
         intro: [
           { stage: "town", at: [-320, 8] },
           { npc: "innkeeper", at: [-10, -26], dir: "left" },
-          { title: ["Chapter 2", "Red Cloaks over {town}"] },
+          { title: ["Chapter 2", "{lf2}"] },
           { say: [null, "{town} is a frontier town of crooked fences and stubborn people. Lately it's mostly a town of locked doors."] },
           { walk: [-60, 8] },
           { say: ["innkeeper", "Travellers! Welcome to {inn}. Come in, quick, and keep your voices down."] },
@@ -129,7 +129,7 @@ export const CAMPAIGNS = {
           { npc: "farmer", at: [60, 40], dir: "left" },
           { npcWalk: ["farmer", -60, -10] },
           { say: ["farmer", "They took my husband and my little ones! Dragged them up to the cellars under old {manor}!"] },
-          { say: ["hero", "Where do we find these Cloaks?"] },
+          { say: ["hero", "Where do we find these {gangShort}?"] },
           { say: ["innkeeper", "Find them? Love, just step outside. They'll find you."] },
           { remove: "innkeeper" }, { remove: "farmer" },
           { banner: "🔴 Clear the streets of {town}" },
@@ -171,12 +171,12 @@ export const CAMPAIGNS = {
       },
       // ------------------------------------------------------------------ 3
       {
-        id: 3, name: "{castle}", diff: 1.6, spawn: 1.1,
-        blurb: "Storm the goblin king's keep and get {patronShort} out alive.",
+        id: 3, name: "{lf3}", diff: 1.6, spawn: 1.1,
+        blurb: "{lf3Blurb}",
         intro: [
           { stage: "trail", at: [-260, 8] },
           { npc: "knight", at: [-200, 30], dir: "right" },
-          { title: ["Chapter 3", "{castle}"] },
+          { title: ["Chapter 3", "{lf3}"] },
           { say: ["knight", "{castle} is two days north, up this old trail. The goblins have been using it for years."] },
           { say: ["knight", "I'm coming with you. {patronShort} would come for me. Grumbling, but he'd come."] },
           { join: "knight" },
@@ -220,12 +220,12 @@ export const CAMPAIGNS = {
       },
       // ------------------------------------------------------------------ 4
       {
-        id: 4, name: "The Ashes of {ruins}", diff: 1.8, spawn: 1.15,
-        blurb: "A war band in the ruins, and a green dragon in {tower}.",
+        id: 4, name: "{lf4}", diff: 1.8, spawn: 1.15,
+        blurb: "{lf4Blurb}",
         intro: [
           { stage: "ruins", at: [-300, 8] },
           { npc: "druid", at: [-10, -24], dir: "left" },
-          { title: ["Chapter 4", "The Ashes of {ruins}"] },
+          { title: ["Chapter 4", "{lf4}"] },
           { say: [null, "{ruins} burned a hundred years ago. Nobody rebuilt it. Something in the ashes made sure of that."] },
           { walk: [-60, 8] },
           { say: ["druid", "Few come here who aren't lost. Or hunting. Which are you?"] },
@@ -262,12 +262,12 @@ export const CAMPAIGNS = {
       },
       // ------------------------------------------------------------------ 5
       {
-        id: 5, name: "{mine}", diff: 2.0, spawn: 1.2,
-        blurb: "Find {brotherShort}. Stop {villainTitle} before {forge} wakes.",
+        id: 5, name: "{lf5}", diff: 2.0, spawn: 1.2,
+        blurb: "{lf5Blurb}",
         intro: [
           { stage: "mineMouth", at: [0, 240] },
           { npc: "patron", at: [50, 150], dir: "left" },
-          { title: ["Chapter 5", "{mine}"] },
+          { title: ["Chapter 5", "{lf5}"] },
           { walk: [0, 140] },
           { say: ["patron", "There it is. {mine}. My great-great-great-grandfather worked {forge} in there, with wizards! Can you imagine?"] },
           { say: ["patron", "{brotherShort} went in a week ago and hasn't come out. Bring him back to me. And mind {villainTitle}."] },
@@ -311,7 +311,7 @@ export const CAMPAIGNS = {
             after: [
               { say: [null, "{villain} falls, and her webs come down with her. Deep in the hill, {forge} flickers once... and settles back to sleep."] },
               { say: ["hero", "Is it over?"] },
-              { say: [null, "It is. The Stonebrands reopen {mine}, and your names are carved over its door. {town} throws a feast that lasts three days. {patronShort} cries. Nobody mentions it."] },
+              { say: [null, "It is. {PatronFamily} reopen {mine}, and your names are carved over its door. {town} throws a feast that lasts three days. {patronShort} cries. Nobody mentions it."] },
             ],
           },
         },
@@ -327,21 +327,21 @@ const SKY = ["rocks", "crystal", "boulder", "rock_big", "banner_red", "crystal"]
 const CAST2 = {
   marshal: { name: "{marshal}", cls: "fighter", look: { build: "female", heritage: "human", skin: "tan", eyes: "brown", hair: "hair_ponytail", hairColor: "chestnut", beard: "none", outfit: "navy", cls: "fighter" } },
   monk: { name: "{monk}", cls: "monk", look: { build: "male", heritage: "human", skin: "bronze", eyes: "brown", hair: "hair_buzz", hairColor: "black", beard: "none", outfit: "orange", cls: "monk" } },
-  townsfolk: { name: "Emberfall townsfolk", look: { build: "male", heritage: "halfling", skin: "light", eyes: "blue", hair: "hair_messy", hairColor: "sandy", beard: "none", outfit: "tan", cls: "bard" } },
+  townsfolk: { name: "{townsfolk2}", look: { build: "male", heritage: "halfling", skin: "light", eyes: "blue", hair: "hair_messy", hairColor: "sandy", beard: "none", outfit: "tan", cls: "bard" } },
   scout: { name: "A dwarf caravan scout", look: { build: "male", heritage: "dwarf", skin: "tan", eyes: "gray", hair: "hair_plain", hairColor: "gray", beard: "beard_full", outfit: "brown", cls: "ranger" } },
 };
 CAMPAIGNS.emberfall = {
   id: "emberfall", name: "{campaign2}", cast: CAST2, tier: 1, pay: 1.25,
   power: [25, 60, 100, 150, 210],
-  blurb: "{town2} is burning, and a dragon is circling overhead. Follow the cult that did it all the way to the sky.",
+  blurb: "{campaign2Blurb}",
   chapters: [
     // ------------------------------------------------------------------ 1
     {
-      id: 1, name: "{town2} Burns", diff: 1.15, spawn: 1.05,
-      blurb: "A blue dragon and a cult's raiders fall on {town2} by night. Hold the streets, then hold {keep2}.",
+      id: 1, name: "{ef1}", diff: 1.15, spawn: 1.05,
+      blurb: "{ef1Blurb}",
       intro: [
         { stage: "hill", at: [-300, 40] },
-        { title: ["Chapter 1", "{town2} Burns"] },
+        { title: ["Chapter 1", "{ef1}"] },
         { say: [null, "You crest the last hill before {town2} at dusk, looking forward to a hot meal and a bed. The town is on fire. That's going to complicate things."] },
         { walk: [-60, 20] },
         { say: ["hero", "Something big just flew over the smoke. Something big and blue."] },
@@ -399,11 +399,11 @@ CAMPAIGNS.emberfall = {
     },
     // ------------------------------------------------------------------ 2
     {
-      id: 2, name: "The Raiders' Trail", diff: 1.35, spawn: 1.1,
-      blurb: "Track the raiders to their camp. Somewhere in it is a prisoner who knows what the cult is really after.",
+      id: 2, name: "{ef2}", diff: 1.35, spawn: 1.1,
+      blurb: "{ef2Blurb}",
       intro: [
         { stage: "trail", at: [-300, 8] },
-        { title: ["Chapter 2", "The Raiders' Trail"] },
+        { title: ["Chapter 2", "{ef2}"] },
         { say: [null, "The raiders' trail is easy to follow. Nobody hides cart tracks that deep. Or the dropped coins. Or the kobold who fell asleep in a ditch."] },
         { say: ["hero", "They've left a rearguard. Here they come."] },
         { banner: "👣 Follow the raiders" },
@@ -447,12 +447,12 @@ CAMPAIGNS.emberfall = {
     },
     // ------------------------------------------------------------------ 3
     {
-      id: 3, name: "{hatchery}", diff: 1.6, spawn: 1.15,
-      blurb: "A cave full of dragon eggs and the drakes that guard them, and the Purple Wyrmspeaker who rules it.",
+      id: 3, name: "{ef3}", diff: 1.6, spawn: 1.15,
+      blurb: "{ef3Blurb}",
       intro: [
         { stage: "cavemouth", at: [0, 230] },
         { npc: "monk", at: [60, 170], dir: "left" },
-        { title: ["Chapter 3", "{hatchery}"] },
+        { title: ["Chapter 3", "{ef3}"] },
         { walk: [0, 120] },
         { say: ["monk", "{hatchery}. Warm air, the smell of sulfur, and somewhere inside, a nursery of tiny dragons. I hate everything about it."] },
         { say: ["monk", "Find the eggs and smash them, before they hatch into something that remembers you."] },
@@ -467,9 +467,9 @@ CAMPAIGNS.emberfall = {
           waves: [[["kobold", 4], ["kslinger", 1]], [["kobold", 3], ["winged", 2], ["drake", 1]], [["kobold", 3], ["drake", 2], ["cultist", 1]], [["drake", 2], ["winged", 3], ["cultist", 2]], [["drake", 3], ["kslinger", 2], ["adept", 1]], [["drake", 3], ["winged", 3], ["adept", 2]]],
           bosses: [{ at: 150, id: "hatchmother", escort: "drake", n: 8, ends: true }],
           after: [
-            { say: [null, "The Hatchmother sinks down over her nest with a long hiss. Deeper in, a purple light flickers, and someone is chanting."] },
+            { say: [null, "{Hatchmother} sinks down over her nest with a long hiss. Deeper in, a purple light flickers, and someone is chanting."] },
             { stage: "nest" },
-            { banner: "💜 The Purple Wyrmspeaker" },
+            { banner: "💜 {PurpleTitle}" },
           ],
         },
         nest: {
@@ -480,8 +480,8 @@ CAMPAIGNS.emberfall = {
           final: true,
           after: [
             { say: [null, "{purple} falls, and her chanting stops mid-word. The eggs go cold and quiet."] },
-            { say: ["monk", "Her letters. 'The hoard goes north on {road2}. {white} waits at {lodge}.' Another wyrmspeaker."] },
-            { say: ["hero", "How many of these wyrmspeakers are there?"] },
+            { say: ["monk", "Her letters. 'The hoard goes north on {road2}. {white} waits at {lodge}.' Another {speaker}."] },
+            { say: ["hero", "How many of these {speakers} are there?"] },
             { say: ["monk", "Five, I think. One for each of {queen}'s heads. She's very... thematic."] },
           ],
         },
@@ -489,11 +489,11 @@ CAMPAIGNS.emberfall = {
     },
     // ------------------------------------------------------------------ 4
     {
-      id: 4, name: "The Long Road North", diff: 1.85, spawn: 1.2,
-      blurb: "Catch the hoard caravan on {road2}, then corner the White Wyrmspeaker at {lodge}.",
+      id: 4, name: "{ef4}", diff: 1.85, spawn: 1.2,
+      blurb: "{ef4Blurb}",
       intro: [
         { stage: "coast", at: [-300, 8] },
-        { title: ["Chapter 4", "The Long Road North"] },
+        { title: ["Chapter 4", "{ef4}"] },
         { say: [null, "You join a merchant caravan heading north up {road2}. Three of the wagons are much too heavy for what they say they're carrying."] },
         { npc: "scout", near: [80, -10], dir: "left" },
         { say: ["scout", "Lizardfolk in the reeds, a big war band. Somebody's paid them to hit us. Somebody who wants these wagons to 'go missing'."] },
@@ -538,12 +538,12 @@ CAMPAIGNS.emberfall = {
     },
     // ------------------------------------------------------------------ 5
     {
-      id: 5, name: "Castle in the Clouds", diff: 2.2, spawn: 1.25,
-      blurb: "Board {skycastle}, face {blueDragon}, and stop {black} before the hoard reaches {queen}.",
+      id: 5, name: "{ef5}", diff: 2.2, spawn: 1.25,
+      blurb: "{ef5Blurb}",
       intro: [
         { stage: "spire", at: [-260, 40] },
         { npc: "monk", at: [-200, 70], dir: "right" },
-        { title: ["Chapter 5", "Castle in the Clouds"] },
+        { title: ["Chapter 5", "{ef5}"] },
         { say: [null, "Getting onto a flying castle turns out to involve a very long rope, a very short cloud, and screaming. But you're aboard."] },
         { say: ["monk", "The hoard is in the vault at the heart of {skycastle}. {black} is down there with it. Between us and him: the dragon."] },
         { say: ["hero", "Of course it is."] },
@@ -571,7 +571,7 @@ CAMPAIGNS.emberfall = {
           after: [
             { say: [null, "{black} falls on his own hoard. The castle groans, tips, and begins its long, slow slide out of the sky."] },
             { say: [null, "You ride it down into the sea off {city2}, clinging to a chest of gold the whole way. Most of the hoard sinks. Most of the gold in your chest does not."] },
-            { say: ["monk", "{queen} won't get her hoard. Not this one. But there were five wyrmspeakers, and we've only met three."] },
+            { say: ["monk", "{queen} won't get her hoard. Not this one. But there were five {speakers}, and we've only met three."] },
             { say: ["hero", "Then this isn't over."] },
             { say: [null, "It isn't. But that's a story for heroes with a much bigger guild. (Tier II campaigns open when you finish a Tier I campaign.)"] },
           ],
@@ -582,9 +582,9 @@ CAMPAIGNS.emberfall = {
 };
 // Campaigns still being written, shown locked in the camp so you can see what's coming.
 export const UPCOMING = [
-  { tier: 2, name: "Crown of the Five Wyrms", blurb: "The cult's last wyrmspeakers race to open a door for {queen}. Dragons, armies and a war council. A Tier II campaign." },
-  { tier: 3, name: "The Lightless Deep", blurb: "Captured, chained and dragged into the world below. Escape, if you can. No new guild should try this. A Tier III campaign." },
-].map((c) => ({ ...c, blurb: fill(c.blurb) }));
+  { tier: 2, name: "{tier2Name}", blurb: "{tier2Blurb}" },
+  { tier: 3, name: "{tier3Name}", blurb: "{tier3Blurb}" },
+].map((c) => ({ ...c, name: fill(c.name), blurb: fill(c.blurb) }));
 
 export const campaignOf = (id) => CAMPAIGNS[id] || CAMPAIGNS.lostforge;
 export const chapterOfCampaign = (cid, n) => { const c = campaignOf(cid); return c.chapters.find((x) => x.id === n) || c.chapters[0]; };
@@ -597,5 +597,5 @@ export function chapterMonsters(ch) {
   }
   return out;
 }
-// Free play: Longsaddle without a clock. Its five places come round every 5 minutes, harder each time.
-export const ENDLESS = { id: "longsaddle", name: "Longsaddle: Free Play", segment: 300, blurb: "No clock and no end: just you, the horde and the roads around Longsaddle. Each place gets its own bosses, and the night only gets worse. Survive as long as you can." };
+// Free play: the home town (NAMES.home) without a clock. Its five places come round every 5 minutes, harder each time.
+export const ENDLESS = { id: "longsaddle", name: fill("{freePlay}"), segment: 300, blurb: fill("{freePlayBlurb}") };
