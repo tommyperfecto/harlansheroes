@@ -10,10 +10,11 @@ A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) 
 - Class powers (`POWERS` in content.js): each class has one signature move on a 20–50s cooldown (runs start half charged). It fires automatically when its trigger condition is met (wantsPower in run.js), or early with a tap on the hero's button or keys 1–6. Damage scales with hero level and attack level.
 - Attacks are automatic. Each class has one attack with 8 levels (`ATTACKS` and `ATTACK_LEVELS` in `content.js`).
 - XP gems give **Valor** ranks (the in-run level; it resets every run, so it is not confused with hero levels). Each rank offers at least 3 weighted choices:
-  - upgrade a hero's attack (to 8); once maxed, **Overdrive** (+12% damage to that hero's attack and power, repeatable);
+  - upgrade a hero's attack (to 8); once maxed, **Overdrive**: a timed buff, +35% damage and 15% faster attacks for that hero for 30s;
   - recruit (a benched roster hero first, else a wanderer with a random subclass and feats, shown on the card; party max 6);
   - a relic (max 6 kinds, 5 ranks each);
-  - **Heroic Boon** (+4% party damage and HP, repeatable, low weight);
+  - **Heroic Boon** (low weight): heals the party 25%, then +20% damage and 10% damage reduction for everyone for 30s;
+  - both stack up to 3, each stack with its own timer (a pick at the cap refreshes the oldest), so they are strong bursts that can't scale forever (`OVER`/`BOON` in run.js). Active stacks and the next expiry show under the clock; a hero in Overdrive has a flickering red ring;
   - a legend (see below); a meal or gold only fill out the list.
 - **Roles** (`CLASS_ROLE` in content.js) give every class innate knobs and a one-line trait. Defenders (fighter 30% DR, paladin 22%) have `defend` (take hits meant for an ally within 55px while above 25% HP) and `taunt` (foes rank them as half as far away; Kaew has taunt 2). Bruiser barbarian: 20% DR, 3% lifesteal, taunt. Monk: 12% DR, 10% dodge. Casters have none: their damage is the payoff for being fragile.
 - **Fury**: a melee hero who keeps landing hits gains up to 15 stacks (2/s, fades 3/s after 0.7s without a hit): +2% damage and +1% DR per stack. Drawn as an ember glow under the hero.

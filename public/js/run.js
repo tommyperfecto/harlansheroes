@@ -98,11 +98,15 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
   // ---------- state ----------
   const S = {
     t: 0, kills: 0, gold: 0, xpTotal: 0, level: 1, xp: 0, xpNeed: xpForLevel(1), hp: 0, maxHp: 0,
-    relics: {}, left: [], boon: 0, rerolls: T.reroll || 0, revives: T.revive || 0, pets: [], paused: false, over: false, victory: false,
+    relics: {}, left: [], boonT: [], rerolls: T.reroll || 0, revives: T.revive || 0, pets: [], paused: false, over: false, victory: false,
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
     nextSpawn: 0, nextElite: 75, nextRing: STORY ? 150 : 240, st: 0, seg: 0, eventIdx: 0, stageDone: false, afterAt: 0, cutting: 0, actors: [], props: [], eshots: [], formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1,
   };
   const bench2 = bench.slice();
+  // Timed, stacking buffs from Valor picks once a party runs out of upgrades. Each stack has its own timer; at the cap a pick refreshes the oldest.
+  const OVER = { dmg: 0.35, cd: 0.15, dur: 30, max: 3 }, BOON = { dmg: 0.2, dr: 0.1, heal: 25, dur: 30, max: 3 };
+  const live = (arr) => { if (!arr) return 0; while (arr.length && arr[0] <= S.t) arr.shift(); return arr.length; };
+  const stack = (arr, B) => { live(arr); if (arr.length >= B.max) arr.shift(); arr.push(S.t + B.dur); arr.sort((a, b) => a - b); };
   // Difficulty: a story chapter has a fixed level; free play climbs with every place it passes through.
   const diff = () => (STORY ? CHAP.diff : 1.2 + 0.2 * S.seg);
   const local = () => (STORY ? S.st : S.t - S.seg * SEG);
@@ -114,7 +118,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
   const mods = () => {
     const r = S.relics;
     return {
-      dmg: 1 + (T.dmg || 0) + 0.04 * (S.boon || 0) + 0.1 * (r.might || 0) + team("allyDmg") + (T.numbers || 0) * S.members.length,
+      dmg: 1 + (T.dmg || 0) + BOON.dmg * live(S.boonT) + 0.1 * (r.might || 0) + team("allyDmg") + (T.numbers || 0) * S.members.length,
       area: (1 + (T.area || 0)) * (1 + 0.1 * (r.tome || 0)),
       cd: Math.pow(0.92, r.haste || 0) * (1 - (T.cd || 0)) * Math.max(0.6, 1 - team("allyCd")),
       speed: 105 * (1 + (T.speed || 0) + team("speed") + 0.1 * (r.boots || 0)),
@@ -124,8 +128,8 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       gold: 1 + (T.gold || 0) + team("gold") + 0.2 * (r.coin || 0),
       xp: 1 + (T.xp || 0) + team("xp") + 0.1 * (r.wisdom || 0),
       proj: (r.multi || 0) + (T.proj || 0),
-      hp: 1.3 + (T.hp || 0) + 0.04 * (S.boon || 0) + 0.12 * (r.heart || 0),
-      dr: (T.dr || 0) + team("allyDr"),
+      hp: 1.3 + (T.hp || 0) + 0.12 * (r.heart || 0),
+      dr: (T.dr || 0) + team("allyDr") + BOON.dr * live(S.boonT),
     };
   };
   let M = mods();
@@ -189,7 +193,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     for (const src of [CLASS_ROLE[cls]?.k, Lg?.k]) if (src) for (const [kk, v] of Object.entries(src)) k[kk] = (k[kk] || 0) + v;
     const critter = (Lg && Lg.critter) || k.critter || null;
     const m = {
-      uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: k.atk || Lg?.atk || CLASS_KIT[cls].atk, k, critter, fury: 0, over: 0,
+      uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: k.atk || Lg?.atk || CLASS_KIT[cls].atk, k, critter, fury: 0, odT: [],
       alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (T.startAtk || 0) + (k.cstart || 0) + (S.members.length ? T.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: critter ? await critterSheet(critter) : await buildSheet(look),
       x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: (Lg ? Lg.power : POWERS[cls]).cd * (k.charged || T.charged ? 0 : 0.5), guardUntil: 0, rageUntil: 0,
     };
@@ -352,9 +356,9 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     const s = attackStats(m.atk, m.alvl), k = m.k;
     const h = m.owner || m;
     // Fury (melee heroes in the thick of it), Overdrive (repeatable once an attack is maxed), and Kaew's "cast it, I can take it".
-    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1) * ownDmg(m) * (m.mul || 1) * (1 + 0.02 * (h.fury || 0)) * (1 + 0.12 * (h.over || 0)) * (spellsUp(h) && !isMelee(m.atk) ? 1.5 : 1);
+    s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1) * ownDmg(m) * (m.mul || 1) * (1 + 0.02 * (h.fury || 0)) * (1 + OVER.dmg * live(h.odT)) * (spellsUp(h) && !isMelee(m.atk) ? 1.5 : 1);
     if (s.area) s.area *= M.area * (1 + (k.area || 0));
-    s.cd *= M.cd * Math.max(0.5, 1 - (k.cd || 0));
+    s.cd *= M.cd * Math.max(0.5, 1 - (k.cd || 0)) * (1 - OVER.cd * live(h.odT));
     if (s.count) s.count += k.count || 0;
     if (PROJECTILE_ATKS.has(m.atk) && s.count) s.count += M.proj;
     if (s.pierce !== undefined) s.pierce += k.pierce || 0;
@@ -475,7 +479,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
   }
 
   // ---------- class powers ----------
-  function powerDmg(m, base) { return base * M.dmg * (1 + heroBonus(m.level).dmg) * (1 + 0.15 * (m.alvl - 1)) * ownDmg(m) * pmul(m) * (1 + 0.12 * (m.over || 0)) * (spellsUp(m) ? 1.5 : 1); }
+  function powerDmg(m, base) { return base * M.dmg * (1 + heroBonus(m.level).dmg) * (1 + 0.15 * (m.alvl - 1)) * ownDmg(m) * pmul(m) * (1 + OVER.dmg * live(m.odT)) * (spellsUp(m) ? 1.5 : 1); }
   const pmul = (m) => 1 + (T.pmul || 0) + (m.k.pmul || 0);
   function crowdCenter(m, r) {
     let best = null, bn = -1;
@@ -583,9 +587,9 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     for (const m of S.members) {
       if (m.alvl < 8) opts.push({ kind: "atk", m, w: 3, icon: ATTACKS[m.atk].icon, title: `${m.name}: ${ATTACKS[m.atk].name} ${m.alvl + 1}`, desc: levelUpText(m.atk, m.alvl + 1) });
       // Once an attack is maxed it can still be pushed further, as often as you like.
-      else opts.push({ kind: "over", m, w: 1.4, icon: "💥", title: `${m.name}: Overdrive ${m.over + 1}`, desc: `+12% damage on ${ATTACKS[m.atk].name} and ${m.name}'s power (now +${12 * m.over}%). Repeatable.` });
+      else { const n = live(m.odT); opts.push({ kind: "over", m, w: 1.4, icon: "💥", title: `${m.name}: Overdrive${n ? ` (${n}/${OVER.max} active)` : ""}`, desc: `For ${OVER.dur}s: +${OVER.dmg * 100}% damage and ${OVER.cd * 100}% faster attacks for ${m.name}. Stacks up to ${OVER.max}${n >= OVER.max ? "; at the cap it refreshes the oldest stack" : ""}.` }); }
     }
-    opts.push({ kind: "boon", w: 0.5, icon: "🎖️", title: `Heroic Boon${S.boon ? " " + (S.boon + 1) : ""}`, desc: "+4% damage and +4% max HP for the whole party. Repeatable." });
+    { const n = live(S.boonT); opts.push({ kind: "boon", w: 0.5, icon: "🎖️", title: `Heroic Boon${n ? ` (${n}/${BOON.max} active)` : ""}`, desc: `Heals the party ${BOON.heal}%, then for ${BOON.dur}s: +${BOON.dmg * 100}% damage and ${BOON.dr * 100}% less damage taken for everyone. Stacks up to ${BOON.max}${n >= BOON.max ? "; at the cap it refreshes the oldest stack" : ""}.` }); }
     // Legends of Longsaddle: rare on a first meeting, about 5x as common once they have joined your camp.
     // With a full party one can still turn up, and takes the place of a wanderer (or your lowest-level hero).
     const names = new Set(S.members.map((m) => m.name.trim().toLowerCase()));
@@ -629,8 +633,8 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
   }
   async function apply(o) {
     if (o.kind === "atk") o.m.alvl++;
-    else if (o.kind === "over") { o.m.over++; }
-    else if (o.kind === "boon") { S.boon = (S.boon || 0) + 1; recomputeHp(); }
+    else if (o.kind === "over") { stack(o.m.odT, OVER); S.fx.push({ kind: "power", x: o.m.x, y: o.m.y - 10, r: 50, color: "#ff7a2a", t: 0.6, max: 0.6 }); }
+    else if (o.kind === "boon") { stack(S.boonT, BOON); healEach(BOON.heal); M = mods(); for (const q of living()) S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 0.8, max: 0.8 }); }
     else if (o.kind === "recruit" && o.legend) {
       const Lg = LEGENDS[o.legend], known = legends[o.legend];
       if (o.replace && S.members.includes(o.replace)) removeMember(o.replace);
@@ -673,7 +677,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     const pickSwap = (o, list) => {
       const Lg = LEGENDS[o.legend], can = S.members.filter((m) => !m.legend && !m.npc);
       overlay.innerHTML = `<div class="card levelup"><h2>⭐ ${esc(Lg.name)} joins!</h2><p class="muted">Who heads back to camp to make room? They keep the gold and experience earned so far.</p>
-        <div class="choices">${can.map((m, i) => `<button class="choice" data-m="${i}"><span class="ci">${ATTACKS[m.atk].icon}</span><span><b>${esc(m.name)}${m.id ? "" : " (wanderer)"}</b><small>Lv ${m.level} ${esc(clsName(m.cls))} · ${ATTACKS[m.atk].name} ${m.alvl}${m.over ? ` · Overdrive ${m.over}` : ""} · ${Math.round(m.hp)}/${m.maxHp} HP</small></span></button>`).join("")}</div>
+        <div class="choices">${can.map((m, i) => `<button class="choice" data-m="${i}"><span class="ci">${ATTACKS[m.atk].icon}</span><span><b>${esc(m.name)}${m.id ? "" : " (wanderer)"}</b><small>Lv ${m.level} ${esc(clsName(m.cls))} · ${ATTACKS[m.atk].name} ${m.alvl}${live(m.odT) ? ` · 💥 Overdrive ×${live(m.odT)}` : ""} · ${Math.round(m.hp)}/${m.maxHp} HP</small></span></button>`).join("")}</div>
         <button class="btn small ghost back">◀ Back</button></div>`;
       overlay.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => choose({ ...o, replace: can[+b.dataset.m] }));
       overlay.querySelector(".back").onclick = () => render(list);
@@ -1272,6 +1276,8 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       }
       // Fury: an ember glow under a melee hero who has been fighting for a while.
       if (m.fury > 2) { ctx.globalAlpha = Math.min(0.55, m.fury / 25) * (0.8 + 0.2 * Math.sin(S.t * 9)); ctx.fillStyle = "#ff7a2a"; ctx.beginPath(); ctx.ellipse(m.x, m.y, 18 + m.fury, 6 + m.fury * 0.35, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      // Overdrive: a flickering red-gold ring, thicker per stack.
+      const od = live(m.odT); if (od) { ctx.globalAlpha = 0.5 + 0.3 * Math.sin(S.t * 14); ctx.strokeStyle = "#ff4a2a"; ctx.lineWidth = 1 + od; ctx.beginPath(); ctx.ellipse(m.x, m.y, 16, 6, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
       // A defender just stepped in front of a hit.
       if (m.blockT > 0) { ctx.globalAlpha = m.blockT * 4; ctx.strokeStyle = "#9fd3ff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(m.x, m.y - 18, 20, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.globalAlpha = 1; m.blockT -= 1 / 60; }
     }
@@ -1450,6 +1456,12 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     ctx.font = "bold 10px system-ui, sans-serif"; ctx.fillStyle = "rgba(255,255,255,.75)";
     ctx.fillText(STORY ? `Ch. ${CHAP.id} · ${title(ST.place || "")}` : `${fill(ST.place)}${loop() ? ` · Night ${loop() + 1}` : ""}`, W / 2, top + 30);
     if (S.tankUntil > S.t && S.tank && !S.tank.down) { ctx.font = "bold 11px system-ui, sans-serif"; ctx.fillStyle = "#ffcf6a"; ctx.fillText(`🛡️ ${S.tank.name} is taking it · ${Math.ceil(S.tankUntil - S.t)}s`, W / 2, top + 44); }
+    { // active timed buffs: shows the stack count and when the next stack runs out
+      const buffs = [];
+      if (live(S.boonT)) buffs.push(`🎖️ Boon ×${S.boonT.length} · ${Math.ceil(S.boonT[0] - S.t)}s`);
+      for (const m of S.members) if (live(m.odT)) buffs.push(`💥 ${m.name} ×${m.odT.length} · ${Math.ceil(m.odT[0] - S.t)}s`);
+      if (buffs.length) { ctx.font = "bold 10px system-ui, sans-serif"; ctx.fillStyle = "#ffd38a"; const y = top + (S.tankUntil > S.t ? 58 : 44); ctx.fillText(buffs.join("   "), W / 2, y); }
+    }
     ctx.font = "bold 12px system-ui, sans-serif"; ctx.textAlign = "left";
     const hpw = Math.min(220, W * 0.42);
     bar(8, top + 4, hpw, 14, S.hp / S.maxHp, S.hp / S.maxHp < 0.3 ? "#e5484d" : "#3fbf6f");
