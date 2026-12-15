@@ -72,10 +72,16 @@ To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its 
 - New foes: kobolds (plain, slinger, winged), cultists, dragonclaws, adepts (casters), guard/frost drakes (the dragon critter recolored), dragonsworn half-dragons.
 - Diff 1.15 to 2.2 (a touch above The Lost Forge), pays ×1.25.
 
+#### Crown of the Five Wyrms (Campaign III, Tier II; follows the structure of the dragon cult's sequel campaign, all names and text original)
+- 1 The War Council (Deepharbor by night: Sereth Quill and her assassins, Lady Ysolde joins; the Hall of Banners: Ashka Redscale, half-dragon). 2 The Frozen Wyrm (the Rimeberg: Jarl Hrimgar, frost giant; the lair: Old Rimefang, ancient white dragon). 3 The Tomb of Kael Dunmar (Magus Corvane of the Scarlet Conclave comes along; the Sand King; Galvessa, Blue Wyrmspeaker). 4 The Silver Oath (the Mistwood: Argentia the silver dragon freed, Nerevain, Green Wyrmspeaker; the Silver Peak: Cindermaw the Red). 5 The Wyrmwell (the caldera: Malakai, Red Wyrmspeaker, the council's army arrives; the temple: the Scaled Queen, the metallic dragons dive in).
+- The Scaled Queen (`queen` critter: the red dragon with four more heads) breathes each colour in turn (`breaths`), two heads at once below half health, and calls drakes (`summon`).
+- New foes: cult assassins, winter wolves, ice trolls, tomb guards, storm and thorn adepts, venom and fire drakes.
+- Diff 2.45 to 3.6, pays ×1.6, recommended power 240 to 540. Balance is a first pass (god-mode runs only).
+
 ### Tiers
 - Every campaign has `tier`, `pay` (gold multiplier) and `power` (recommended guild power per chapter, compared with `powerScore`: invested gold / 100 + 5 × the top three hero levels).
 - Tier I is open to all. A tier opens when any campaign of the tier below is finished (checked on the server in `campaignOpen`).
-- `UPCOMING` lists campaigns still being written, shown locked: Crown of the Five Wyrms (Tier II) and The Lightless Deep (Tier III).
+- `UPCOMING` lists campaigns still being written, shown locked: The Lightless Deep (Tier III).
 
 ## Guild Tree, subclasses and feats (`progression.js`)
 - Gold buys ranks in six branches: Arms (damage, crits, attack speed, +attack levels), Endurance (HP, armor, damage reduction, extra Second Winds), Arcana (area, power recharge and strength, +projectiles), Command (rally, formation drill, Strength in Numbers, Sworn Companions = start with more heroes), Fortune (gold, XP, rerolls, a 4th level-up choice). Party-wide: every hero gets them.

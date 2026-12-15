@@ -130,9 +130,48 @@ export const NAMES = {
   blackShort: "Vorgath",  // was: Rezmir
   city2: "Port Halcyon",                // the city the hoard is shipped through · stands in for: Baldur's Gate (check)
 
+  // ==== Campaign III: the cult's last war (Tier II) ====
+  campaign3: "Crown of the Five Wyrms",  // was: The Rise of Tiamat
+  campaign3Blurb: "The cult's last {speakers} race to open a door for {queen}. Raise a war council, hunt them down, and be there when the door opens.",
+  cw1: "The War Council",  // was: the Council of Waterdeep (the first council meeting)
+  cw1Blurb: "{envoy} calls the free cities to {city3}. The cult sends knives to make sure the council never sits.",
+  cw2: "The Frozen Wyrm",  // was: Death to Arauthator (Oyaviggaton)
+  cw2Blurb: "{whiteWyrm}, an ancient white dragon, has sworn to the cult. She sleeps inside {berg}. Wake her up the hard way.",
+  cw3: "The Tomb of {tombHero}",  // was: Mission to Thay / Tomb of Diderius
+  cw3Blurb: "{RedOrder} offer a bargain: a sealed tomb in {waste}, and {blueTitle} already digging inside it.",
+  cw4: "The Silver Oath",  // was: Metallic Dragons Arise
+  cw4Blurb: "The metallic dragons won't take sides. Save {silverDragon} from {greenTitle} in {mistwood}, and maybe they will.",
+  cw5: "{Wyrmwell}",  // was: the Well of Dragons / the Temple of Tiamat
+  cw5Blurb: "The cult's last stand. Break through to {temple3}, face {red}, and then whatever comes through the door.",
+  city3: "Deepharbor",                  // the great city where the war council meets · stands in for: Waterdeep
+  hall3: "the Hall of Banners",         // where the council sits · new
+  envoy: "Lady Ysolde Marr",            // chairs the war council; fights beside you in chapter 1 · stands in for: Lord Dagult Neverember and the council's leaders
+  envoyShort: "Ysolde",  // see envoy
+  assassin: "Sereth Quill",             // the cult's master assassin (chapter 1 street boss) · new
+  brute: "Ashka Redscale",              // half-dragon warlord storming the hall (chapter 1 boss) · new; stands in for: the cult's half-dragon champions
+  berg: "the Rimeberg",                 // an iceberg fortress drifting off the north coast · was: Oyaviggaton
+  frostJarl: "Jarl Hrimgar",            // frost giant chief who guards the iceberg (chapter 2) · stands in for: the frost giants of Oyaviggaton
+  whiteWyrm: "Old Rimefang",            // ancient white dragon, sworn to the cult (chapter 2 boss) · was: Arauthator (Old White Death)
+  redOrder: "the Scarlet Conclave",     // red-robed wizards who bargain with everyone · stands in for: the Red Wizards of Thay
+  redEnvoy: "Magus Corvane",            // a Conclave wizard who comes along in chapter 3 · stands in for: the Red Wizards' envoy
+  waste: "the Glass Waste",             // the desert around the tomb · new
+  tombHero: "Kael Dunmar",              // the long-dead hero whose tomb hides the cult's prize · stands in for: Diderius
+  tombKing: "the Sand King",            // the tomb's undead guardian (chapter 3) · new
+  blue: "Galvessa Stormborn",           // the Blue Wyrmspeaker (chapter 3 boss) · was: Galvan the Blue
+  blueTitle: "the Blue Wyrmspeaker",  // WotC term
+  mistwood: "the Mistwood",             // an elven forest the cult has poisoned · was: the Misty Forest
+  green: "Nerevain Thorne",             // the Green Wyrmspeaker, an elf (chapter 4) · was: Neronvain
+  greenTitle: "the Green Wyrmspeaker",  // WotC term
+  silverDragon: "Argentia",             // a silver dragon in human shape; joins in chapter 4 · stands in for: the metallic dragons' envoys
+  peak3: "the Silver Peak",             // where the metallic dragons meet · stands in for: the metallic dragons' council
+  redDragon: "Cindermaw the Red",       // a red dragon sent to burn the meeting (chapter 4 boss) · new
+  wyrmwell: "the Wyrmwell",             // the cult's fortress in a dead volcano · was: the Well of Dragons
+  temple3: "the Temple of the Crown",   // where the door to {queen} opens · was: the Temple of Tiamat
+  red: "Malakai Vael",                  // the Red Wyrmspeaker, the cult's leader (chapter 5) · was: Severin Silrajin
+  redShort: "Malakai",  // was: Severin
+  redTitle: "the Red Wyrmspeaker",  // WotC term
+
   // ==== Coming later (shown locked) ====
-  tier2Name: "Crown of the Five Wyrms",  // was: The Rise of Tiamat
-  tier2Blurb: "The cult's last {speakers} race to open a door for {queen}. Dragons, armies and a war council. A Tier II campaign.",
   tier3Name: "The Lightless Deep",  // stands in for: Out of the Abyss
   tier3Blurb: "Captured, chained and dragged into the world below. Escape, if you can. No new guild should try this. A Tier III campaign.",
 

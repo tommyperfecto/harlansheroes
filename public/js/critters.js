@@ -901,7 +901,44 @@ const toGreen = (r, g, b) => [r * 0.22 + g * 0.3, r * 0.6 + g * 0.2, b * 0.4 + r
 const toBlue = (r, g, b) => [r * 0.2 + b * 0.25, r * 0.36 + g * 0.3, r * 0.88 + b * 0.3];
 const toWhite = (r, g, b) => { const l = r * 0.45 + g * 0.4 + b * 0.15; return [l * 0.9 + 70, l * 0.95 + 78, l + 96]; };
 
+// The five-headed queen: the great red dragon with four more heads on long necks, one per colour.
+// For left/right the dragon has already mirrored the canvas, so heads are placed as if facing right.
+const HEADS = { blue: ["#2f62c8", "#7ab0ff"], green: ["#2c8a34", "#8ae06a"], black: ["#2a2a34", "#6a6a80"], white: ["#d8e4ee", "#ffffff"] };
+function wyrmHead(x, bx, by, hx, hy, [c, l], face) {
+  x.strokeStyle = c; x.lineCap = "round"; x.lineWidth = 5.5;
+  x.beginPath(); x.moveTo(bx, by); x.quadraticCurveTo(bx + (hx - bx) * 0.2, hy + (by - hy) * 0.35, hx, hy); x.stroke(); x.lineCap = "butt";
+  ell(x, c, hx, hy, 4.8, 4);
+  ell(x, l, hx - 1, hy - 1.5, 1.8, 1);
+  if (face) {
+    fillPoly(x, c, [[hx + face * 2, hy - 2.4], [hx + face * 8.5, hy - 0.4], [hx + face * 8.5, hy + 1.6], [hx + face * 2, hy + 2.6]]);
+    x.fillStyle = l; x.fillRect(face > 0 ? hx + 1 : hx - 7, hy - 2.3, 6, 1);
+    x.fillStyle = "#3a0c08"; x.fillRect(face > 0 ? hx + 3 : hx - 8, hy + 1.2, 5, 1);
+    x.fillStyle = "#ffd23a"; x.fillRect(hx - (face > 0 ? 0.6 : 1), hy - 1.4, 1.6, 1.4);
+  } else if (face === 0) {
+    ell(x, c, hx, hy + 3.6, 2.8, 2.2); x.fillStyle = l; x.fillRect(hx - 1, hy + 0.5, 2, 1);
+    x.fillStyle = "#ffd23a"; x.fillRect(hx - 2.6, hy - 1, 1.4, 1.3); x.fillRect(hx + 1.2, hy - 1, 1.4, 1.3);
+  }
+  horns(x, [[hx - 2, hy - 2.5, hx - 5, hy - 7, 1.2], [hx + 2, hy - 2.5, hx + 5, hy - 7, 1.2]]);
+}
+function queen(x, dir, f) {
+  const ph = f === 0 ? 0 : (f / 8) * Math.PI * 2, bob = f === 0 ? 0 : -Math.abs(Math.cos(ph)) * 1, sway = f === 0 ? 0 : Math.sin(ph) * 1.2;
+  const side = dir === "left" || dir === "right", face = side ? 1 : dir === "down" ? 0 : null;
+  // the two tall heads rise from behind the body, so the great red head stays in front of them
+  x.save(); if (dir === "left") { x.translate(64, 0); x.scale(-1, 1); } x.translate(0, bob);
+  if (side) { wyrmHead(x, 37, 41, 28 - sway, 9, HEADS.white, face); wyrmHead(x, 39, 41, 57 - sway, 4, HEADS.blue, face); }
+  else { wyrmHead(x, 30, 30, 22 - sway, 5, HEADS.black, face); wyrmHead(x, 34, 30, 42 + sway, 5, HEADS.white, face); }
+  x.restore();
+  dragon(x, dir, f);
+  // the other two swing out in front, low and to the sides
+  x.translate(0, bob);
+  if (side) { wyrmHead(x, 38, 42, 20 + sway, 21, HEADS.black, face); wyrmHead(x, 39, 42, 57 + sway, 31, HEADS.green, face); }
+  else { wyrmHead(x, 28, 34, 12 + sway, 19, HEADS.green, face); wyrmHead(x, 36, 34, 52 - sway, 19, HEADS.blue, face); }
+  x.translate(0, -bob);
+}
+
 const ART = {
+  queen: [queen, 3.0, true], dragon_white: [dragon, 2.4, true, null, toWhite], drake_green: [dragon, 0.95, true, null, toGreen], drake_red: [dragon, 0.95, true],
+  wolf_white: [beast({ ...WOLF, body: "#c8d4e0", light: "#e8f0f8", belly: "#ffffff", dark: "#7a8aa0", shade: "#a8b8c8", eye: "#5ab0ff" }), 1.0, true],
   owlbear: [owlbear, 1.0, true], cube: [cube, 1.0, true, { color: [14, 52, 24], snap: false }], dragon: [dragon, 2.3, true],
   dragon_green: [dragon, 2.2, true, null, toGreen], dragon_blue: [dragon, 2.3, true, null, toBlue],
   drake: [dragon, 0.95, true, null, toBlue], drake_white: [dragon, 1.0, true, null, toWhite], drake_big: [dragon, 1.6, true, null, toBlue], bear: [bear, 1.0, true], wolf: [beast(WOLF), 0.9, true],

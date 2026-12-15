@@ -293,7 +293,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     const V = def.boss ? { hp: 1, dmg: 1 } : veteranScale(S.members.map((m) => m.level)), vet = V.hp;
     const hpM = (def.boss ? (STORY ? 1 + S.members.length * 0.2 : (1.5 + S.members.length * 0.25) * (1 + 0.5 * loop())) : (STORY ? hpScale(mt()) : hpScaleOpen(S.t)) * (opts.elite ? 9 : 1)) * diff() * vet;
     const e = {
-      id, def, x: lead.x + Math.cos(a) * R, y: lead.y + Math.sin(a) * R, hp: def.hp * hpM, maxHp: def.hp * hpM,
+      id, def, x: (opts.from || lead).x + Math.cos(a) * R, y: (opts.from || lead).y + Math.sin(a) * R, hp: def.hp * hpM, maxHp: def.hp * hpM,
       speed: def.speed * rnd(0.9, 1.1) * (opts.elite ? 1.05 : 1), dmg: def.dmg * 1.25 * (1 + mt() / 420) * (opts.elite ? 1.5 : 1) * (0.5 + diff() / 2) * V.dmg, breathT: 4, castT: 2.5,
       r: 11 * def.scale * (opts.elite ? 1.3 : 1), sheet: monsterSheets[id], zoom: opts.elite ? 1.3 : 1, elite: !!opts.elite, boss: !!def.boss,
       kx: 0, ky: 0, slow: 0, stun: 0, flash: 0, frame: rnd(8), dir: "down", hitAt: new Map(), touch: 0,
@@ -867,8 +867,22 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       if (e.def.breath && (e.breathT -= dt) <= 0 && d < 300) {
         e.breathT = rnd(4.5, 6);
         const ba = Math.atan2(dy, dx); // starts at the dragon's head end, not its feet
-        S.fx.push({ kind: "breath", x: e.x + Math.cos(ba) * 50, y: e.y - 10 + Math.sin(ba) * 25, a: ba, len: 250, arc: 0.6, t: 1.6, max: 1.6, warn: 1.0, dmg: e.dmg * 1.3, struck: false, colors: e.def.breathColor });
-        S.banner = { text: `${e.def.breathColor ? "☠️" : "🔥"} ${e.def.name.split(/[ ,]/)[0]} breathes deep… MOVE!`, t: 1.2 };
+        // Many-headed foes (def.breaths) breathe each colour in turn, and below half health two heads at once.
+        const B = e.def.breaths, heads = B ? (e.hp < e.maxHp * 0.5 && Math.random() < 0.5 ? 2 : 1) : 1;
+        for (let i = 0; i < heads; i++) {
+          const [hn, colors] = B ? B[(e.breathI = (e.breathI ?? -1) + 1) % B.length] : [null, e.def.breathColor];
+          const a = ba + (heads > 1 ? (i ? 0.5 : -0.5) : 0);
+          S.fx.push({ kind: "breath", x: e.x + Math.cos(a) * 50, y: e.y - 10 + Math.sin(a) * 25, a, len: 250, arc: 0.6, t: 1.6, max: 1.6, warn: 1.0, dmg: e.dmg * 1.3, struck: false, colors });
+          S.banner = { text: B ? `🐉 The ${heads > 1 ? "heads rear" : hn + " head rears"} back… MOVE!` : `${e.def.breathColor ? "☠️" : "🔥"} ${e.def.name.split(/[ ,]/)[0]} breathes deep… MOVE!`, t: 1.2 };
+        }
+      }
+      // Some bosses call help to their side now and then (only monsters this stage already loaded).
+      const SM = e.def.summon;
+      if (SM && (e.sumT = (e.sumT ?? SM.every * 0.6) - dt) <= 0) {
+        e.sumT = SM.every;
+        const ids = SM.ids.filter((id) => monsterSheets[id]);
+        for (let i = 0; i < SM.n && ids.length; i++) spawn(ids[i % ids.length], { from: e, angle: rnd(Math.PI * 2), radius: 60 });
+        if (ids.length) S.banner = { text: `🐉 ${e.def.name} calls her brood!`, t: 1.4 };
       }
       // Casters throw slow, dodgeable bolts at the nearest hero, now and then a ring of them.
       const C = e.def.caster;
@@ -1170,7 +1184,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       lights.push([x, y - 12, 46, "90,160,255", 0.5 * p]);
     }
     else if (kind === "eggs") { // a clutch of dragon eggs in a nest of ash; opt = color
-      const C = { blue: ["#1e3a7a", "#3a6ad8", "#a8d0ff"], black: ["#1a1a22", "#3a3a4a", "#8a8aa0"], white: ["#8a9aa8", "#d8e4ee", "#ffffff"], purple: ["#3a1a5a", "#7a3ab0", "#d0a8ff"] }[opt || "blue"];
+      const C = { blue: ["#1e3a7a", "#3a6ad8", "#a8d0ff"], black: ["#1a1a22", "#3a3a4a", "#8a8aa0"], white: ["#8a9aa8", "#d8e4ee", "#ffffff"], purple: ["#3a1a5a", "#7a3ab0", "#d0a8ff"], red: ["#6a160c", "#c4461e", "#ffb07a"] }[opt || "blue"];
       ctx.fillStyle = "rgba(30,25,20,0.55)"; ctx.beginPath(); ctx.ellipse(0, 1, 22, 7, 0, 0, 7); ctx.fill();
       for (const [px, py, r] of [[-9, -2, 6], [8, -1, 6], [0, -5, 7]]) {
         ctx.fillStyle = C[0]; ctx.beginPath(); ctx.ellipse(px, py - r, r * 0.78, r * 1.1, 0, 0, 7); ctx.fill();

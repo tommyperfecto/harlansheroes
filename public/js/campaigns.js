@@ -580,9 +580,301 @@ CAMPAIGNS.emberfall = {
     },
   ],
 };
+// ======================================================================== Tier II
+// The cult's last war: three wyrmspeakers left, a war council, and the door to the queen.
+const SNOW = ["rocks", "rock_big", "boulder", "crystal", "rocks", "pine_small"];
+const SAND = ["rocks", "rock_big", "boulder", "dead_tree", "spikes"];
+const CAST3 = {
+  envoy: { name: "{envoy}", cls: "paladin", look: { build: "female", heritage: "half_elf", skin: "peach", eyes: "gray", hair: "hair_braid", hairColor: "platinum", beard: "none", outfit: "navy", cls: "paladin" } },
+  monk: CAST2.monk,
+  marshal: CAST2.marshal,
+  redEnvoy: { name: "{redEnvoy}", cls: "wizard", look: { build: "male", heritage: "human", skin: "light", eyes: "brown", hair: "hair_buzz", hairColor: "black", beard: "beard_trimmed", outfit: "red", cls: "wizard" } },
+  silver: { name: "{silverDragon}", cls: "cleric", look: { build: "female", heritage: "elf", skin: "light", eyes: "blue", hair: "hair_xlong", hairColor: "silver", beard: "none", outfit: "white", cls: "cleric" } },
+};
+CAMPAIGNS.fivewyrms = {
+  id: "fivewyrms", name: "{campaign3}", cast: CAST3, tier: 2, pay: 1.6,
+  power: [240, 300, 370, 450, 540],
+  blurb: "{campaign3Blurb}",
+  chapters: [
+    // ------------------------------------------------------------------ 1
+    {
+      id: 1, name: "{cw1}", diff: 2.45, spawn: 1.28,
+      blurb: "{cw1Blurb}",
+      intro: [
+        { stage: "gate3", at: [-300, 20] },
+        { npc: "monk", at: [-120, 10], dir: "left" },
+        { title: ["Chapter 1", "{cw1}"] },
+        { walk: [-170, 20] },
+        { say: ["monk", "You came! Good. {city3} has called every free city to one table: {hall3}, tomorrow at dawn. A war council against {cult}."] },
+        { say: ["monk", "{envoy} chairs it. She's asked for you by name. Mostly because of the flying castle. People talk."] },
+        { say: ["hero", "And the cult knows about this council?"] },
+        { say: ["monk", "The cult knows everything. Which is why I'd keep your hand near your sword tonight."] },
+        { join: "monk" },
+        { stage: "streets3" },
+        { banner: "🗡️ Knives in the dark" },
+      ],
+      stages: {
+        gate3: { place: "The gates of {city3}", floor: "stone", ground: "brightness(0.8)", deco: ["barrel", "crate", "lamp", "sacks", "banner_red"], decoDensity: 0.22, props: [["house", -260, -160, { w: 5, wallH: 4, style: "stone" }], ["house", 120, -160, { w: 6, wallH: 4, style: "stone" }], ["lamp", -40, -60], ["fountain", 60, 70]] },
+        streets3: {
+          place: "{city3} by night", floor: "stone", road: { y: 0, w: 70 }, ground: "brightness(0.55)", tint: "rgba(20,20,60,0.22)", deco: ["barrel", "crate", "lamp", "sacks", "well", "stall"], decoDensity: 0.26,
+          props: [["house", -280, -160, { w: 5, wallH: 4, style: "timber" }], ["house", -40, -160, { w: 4, wallH: 4, style: "brick" }], ["house", 170, -160, { w: 5, wallH: 4, style: "stone" }], ["lamp", -120, -70], ["lamp", 100, -70]],
+          waves: [[["assassin", 2], ["cultist", 3]], [["assassin", 3], ["cultist", 2], ["kslinger", 2]], [["assassin", 3], ["dragonclaw", 2], ["adept", 1]], [["assassin", 4], ["dragonclaw", 2], ["adept", 2]], [["assassin", 4], ["scaled", 1], ["adept", 2]], [["assassin", 5], ["dragonclaw", 3], ["scaled", 1], ["adept", 2]]],
+          bosses: [{ at: 150, id: "quill", escort: "assassin", n: 14, ends: true }],
+          events: [{
+            at: 75, steps: [
+              { npc: "envoy", near: [80, -30], dir: "left" },
+              { say: ["envoy", "Six of them came for me in my own bedroom. Five of them are still there. {envoy}, and I'm guessing you're the heroes I sent for."] },
+              { say: ["hero", "You guessed right. Can you fight?"] },
+              { say: ["envoy", "I chair a council of forty quarrelling lords. I can do anything."] },
+              { join: "envoy" },
+              { banner: "🛡️ {envoy} joins the party!" },
+              { push: true },
+            ],
+          }],
+          after: [
+            { say: [null, "{assassin} drops her blade. With her last breath she laughs: \"You think we came for her? Look at the harbor.\""] },
+            { say: ["envoy", "{hall3}! The delegates are sleeping there. Run!"] },
+            { stage: "hall3" },
+            { banner: "🏛️ Hold {hall3}" },
+          ],
+        },
+        hall3: {
+          place: "{hall3}", floor: "stone", ground: "brightness(0.85)", tint: "rgba(120,40,20,0.12)", deco: ["banner_red", "barrel", "crate", "flames", "rocks"], decoDensity: 0.24,
+          props: [["house", -120, -190, { w: 9, wallH: 5, style: "stone" }], ["banner_red", -180, -90], ["banner_red", 180, -90], ["flames", -60, -80], ["flames", 80, -90]],
+          waves: [[["dragonclaw", 3], ["cultist", 2]], [["dragonclaw", 3], ["rdrake", 1], ["adept", 1]], [["scaled", 1], ["dragonclaw", 3], ["rdrake", 1]], [["scaled", 2], ["dragonclaw", 2], ["rdrake", 2], ["adept", 1]], [["scaled", 2], ["dragonclaw", 3], ["rdrake", 2], ["adept", 2]], [["scaled", 3], ["dragonclaw", 3], ["rdrake", 2], ["adept", 2]]],
+          bosses: [{ at: 150, id: "ashka", escort: "scaled", n: 10, ends: true }],
+          final: true,
+          after: [
+            { say: [null, "{brute} crashes down on the council's own table, which, to be fair, was never going to survive the meeting anyway."] },
+            { say: ["envoy", "At dawn the council sits, in a hall with no roof. Fitting. Now, what do we know?"] },
+            { say: ["monk", "Three {speakers} are left: blue, green and red. {redShort}, {redTitle}, leads them. And they have allies: {whiteWyrm}, the oldest white dragon in the north."] },
+            { say: ["hero", "Then we start with the dragon."] },
+            { say: ["envoy", "Of course you do."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 2
+    {
+      id: 2, name: "{cw2}", diff: 2.7, spawn: 1.3,
+      blurb: "{cw2Blurb}",
+      intro: [
+        { stage: "floe", at: [-300, 30] },
+        { npc: "marshal", at: [-230, 60], dir: "right" },
+        { title: ["Chapter 2", "{cw2}"] },
+        { say: [null, "Three days north by ship, the sea turns to slush, then to ice. Then a mountain of it rises out of the fog: {berg}, drifting, with towers carved into its sides."] },
+        { say: ["marshal", "{marshal}, reporting for frostbite. The council sent me with the boat. The boat has left. It said it'd be back. I didn't believe it."] },
+        { say: ["hero", "Something's coming across the ice."] },
+        { say: ["marshal", "Wolves. White ones. And something behind them that's much, much bigger."] },
+        { join: "marshal" },
+        { banner: "🧊 {berg}" },
+      ],
+      stages: {
+        floe: {
+          place: "{berg}", floor: "grass", ground: "saturate(0.1) brightness(1.35)", tint: "rgba(190,220,255,0.18)", deco: SNOW, decoDensity: 0.3,
+          props: [["cliff", -200, -150, 1.4], ["cliff", 180, -160, 1.2], ["rowboat", -260, 110], ["crystal", 40, -120]],
+          waves: [[["wwolf", 3], ["cultist", 2]], [["wwolf", 3], ["wdrake", 1], ["cultist", 2]], [["wwolf", 3], ["ftroll", 1], ["adept", 1]], [["wwolf", 4], ["ftroll", 1], ["wdrake", 2]], [["wwolf", 4], ["ftroll", 2], ["wdrake", 2], ["adept", 1]], [["wwolf", 5], ["ftroll", 2], ["wdrake", 2], ["scaled", 1]]],
+          bosses: [{ at: 150, id: "hrimgar", escort: "wwolf", n: 14, ends: true }],
+          after: [
+            { say: [null, "{frostJarl} topples like a felled tree, and the ice under him cracks clean through. Below: a blue-lit tunnel, sloping down into the heart of {berg}."] },
+            { say: [null, "From somewhere deep inside comes a sound like a glacier yawning."] },
+            { say: ["marshal", "That was a snore. Please tell me that was a snore."] },
+            { stage: "lair" },
+            { banner: "❄️ The lair of {whiteWyrm}" },
+          ],
+        },
+        lair: {
+          place: "The heart of {berg}", floor: "cave", dark: 0.4, ground: "saturate(0.2) brightness(1.3)", tint: "rgba(150,200,255,0.2)", deco: ["crystal", "rocks", "crystal", "boulder", "ore:iron"], decoDensity: 0.34,
+          waves: [[["wdrake", 2], ["cultist", 3]], [["wdrake", 2], ["ftroll", 1], ["adept", 1]], [["wdrake", 3], ["scaled", 1], ["ftroll", 1]], [["wdrake", 3], ["scaled", 1], ["wwolf", 3]], [["wdrake", 3], ["scaled", 2], ["ftroll", 1], ["adept", 2]], [["wdrake", 4], ["scaled", 2], ["ftroll", 2], ["wwolf", 3]]],
+          bosses: [{ at: 150, id: "rimefang", escort: "wdrake", n: 8, ends: true }],
+          events: [{
+            at: 90, steps: [
+              { say: [null, "The ice walls groan. Something vast shifts in the dark ahead. A pale eye, the size of a cart wheel, slides open."] },
+              { say: ["hero", "Not a snore, then."] },
+              { push: true },
+            ],
+          }],
+          final: true,
+          after: [
+            { say: [null, "{whiteWyrm} falls with a sound like an avalanche, and the whole iceberg rolls in the water. In her hoard you find a letter sealed with a red claw."] },
+            { say: ["marshal", "'The Conclave will deal. Meet their envoy at the edge of {waste}.' Signed, {blue}."] },
+            { say: ["hero", "So {blueTitle} is buying wizards now. Let's see if we can outbid her."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 3
+    {
+      id: 3, name: "{cw3}", diff: 2.95, spawn: 1.32,
+      blurb: "{cw3Blurb}",
+      intro: [
+        { stage: "camp3", at: [-280, 20] },
+        { npc: "redEnvoy", at: [-60, -10], dir: "left" },
+        { title: ["Chapter 3", "{cw3}"] },
+        { say: [null, "At the edge of {waste} the sand has melted into glass, long ago, and the sun bounces off it from every side. A man in red robes waits under a striped awning, drinking something cold."] },
+        { walk: [-140, 20] },
+        { say: ["redEnvoy", "{redEnvoy}, of {redOrder}. The cult offered us gold. You, I hope, will offer us something better: the cult gone, and no dragon goddess eating my library."] },
+        { say: ["redEnvoy", "{blue} is digging into the tomb of {tombHero}. There's a relic in there she wants very badly. I'll take you in. Afterwards, we'll discuss my fee."] },
+        { say: ["hero", "We'll discuss it now."] },
+        { say: ["redEnvoy", "Afterwards. The dead are already awake."] },
+        { join: "redEnvoy" },
+        { stage: "dunes" },
+        { banner: "🏜️ {waste}" },
+      ],
+      stages: {
+        camp3: { place: "The edge of {waste}", floor: "dirt", ground: "sepia(0.6) saturate(1.3) brightness(1.15)", tint: "rgba(255,200,120,0.12)", deco: SAND, decoDensity: 0.22, props: [["tent", -40, -80], ["campfire", 30, -40], ["crate", -90, -60]] },
+        dunes: {
+          place: "{waste}", floor: "dirt", ground: "sepia(0.6) saturate(1.3) brightness(1.15)", tint: "rgba(255,200,120,0.14)", deco: SAND, decoDensity: 0.3,
+          props: [["cliff", -180, -160, 1.3], ["cliff", 200, -150, 1.1], ["boulder", 40, -110]],
+          waves: [[["skeleton", 4], ["mummy", 1]], [["skeleton", 3], ["mummy", 2], ["sadept", 1]], [["mummy", 3], ["skeleton", 3], ["sadept", 1]], [["mummy", 3], ["sadept", 2], ["dragonclaw", 2]], [["mummy", 4], ["sadept", 2], ["dragonclaw", 2], ["skeleton", 3]], [["mummy", 4], ["sadept", 3], ["scaled", 1], ["skeleton", 4]]],
+          bosses: [{ at: 150, id: "sandking", escort: "mummy", n: 12, ends: true }],
+          after: [
+            { say: [null, "{tombKing} crumbles back into the sand he came from. Behind him, a stone door stands open, and blue light crackles somewhere inside."] },
+            { say: ["redEnvoy", "She's already in. Hurry, before she finds what she's looking for. Or worse, before she finds it and I don't."] },
+            { stage: "tomb" },
+            { banner: "⚡ The tomb of {tombHero}" },
+          ],
+        },
+        tomb: {
+          place: "The tomb of {tombHero}", floor: "cave", dark: 0.6, ground: "sepia(0.5) brightness(0.9)", tint: "rgba(60,90,160,0.16)", deco: ["torch", "ore:gold", "rocks", "crystal", "spikes"], decoDensity: 0.32,
+          props: [["ore", -60, -130, "gold"], ["ore", 70, -130, "gold"], ["torch", -120, -100], ["torch", 120, -100]],
+          waves: [[["mummy", 3], ["sadept", 2]], [["mummy", 3], ["drake", 1], ["sadept", 2]], [["dragonclaw", 2], ["sadept", 2], ["drake", 2]], [["scaled", 1], ["sadept", 3], ["drake", 2], ["mummy", 2]], [["scaled", 2], ["sadept", 3], ["drake", 2], ["mummy", 3]], [["scaled", 2], ["sadept", 3], ["drake", 3], ["dragonclaw", 3]]],
+          bosses: [{ at: 150, id: "galvessa", escort: "drake", n: 8, ends: true }],
+          final: true,
+          after: [
+            { say: [null, "{blue} falls across the hero's coffin. Clutched in her hand is a horn of black dragon bone, carved with five heads."] },
+            { say: ["redEnvoy", "A summoning horn. One blast and every chromatic dragon for a hundred miles comes running. I'll take that, for my fee."] },
+            { say: ["hero", "No, you won't."] },
+            { say: ["redEnvoy", "No. I suppose I won't. Keep it, then. {redOrder} will remember who did the work today. Good luck, heroes. You'll need a great deal of it."] },
+            { remove: "redEnvoy" },
+            { say: [null, "The horn hums in your pack all the way home, as if it's listening."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 4
+    {
+      id: 4, name: "{cw4}", diff: 3.25, spawn: 1.35,
+      blurb: "{cw4Blurb}",
+      intro: [
+        { stage: "mistwood", at: [-300, 20] },
+        { npc: "envoy", at: [-230, 50], dir: "right" },
+        { title: ["Chapter 4", "{cw4}"] },
+        { say: ["envoy", "The council has armies. What it hasn't got is dragons. The metallic dragons have stayed out of every war for a thousand years."] },
+        { say: ["envoy", "But one of them, {silverDragon}, went into {mistwood} to see what the cult was doing to it. She hasn't come back."] },
+        { say: [null, "Ahead, the trees are grey and dripping. The mist smells of something that would very much like you to stop breathing."] },
+        { join: "envoy" },
+        { banner: "🌫️ {mistwood}" },
+      ],
+      stages: {
+        mistwood: {
+          place: "{mistwood}", floor: "grass", ground: "saturate(0.5) hue-rotate(20deg) brightness(0.62)", tint: "rgba(80,140,60,0.22)", dark: 0.25, deco: ["pine1", "pine2", "dead_tree", "pine_big", "bush2", "shroom", "log"], decoDensity: 0.5,
+          waves: [[["gadept", 2], ["wolfb", 3], ["cultist", 2]], [["gadept", 2], ["gdrake", 1], ["wolfb", 3]], [["gadept", 3], ["gdrake", 2], ["dragonclaw", 2]], [["gadept", 3], ["gdrake", 2], ["lizard", 3]], [["gadept", 3], ["gdrake", 3], ["scaled", 1], ["lizard", 2]], [["gadept", 4], ["gdrake", 3], ["scaled", 2], ["wolfb", 4]]],
+          bosses: [{ at: 150, id: "nerevain", escort: "gdrake", n: 8, ends: true }],
+          events: [{
+            at: 80, steps: [
+              { npc: "silver", near: [90, -30], dir: "left" },
+              { say: ["silver", "Oh, good. Rescuers. I'd stand up, but I've been chained to a tree with silver-forged chains for a week, which is rude, and also ironic."] },
+              { say: ["hero", "Hold still."] },
+              { say: ["silver", "{silverDragon}. And yes, I'm a dragon. I'm just not wearing it today. Point me at the one who chained me."] },
+              { join: "silver" },
+              { banner: "🐉 {silverDragon} joins the party!" },
+              { push: true },
+            ],
+          }],
+          after: [
+            { say: [null, "{green} falls, and the mist begins to thin. Somewhere, a bird sings for the first time in weeks."] },
+            { say: ["silver", "Listen to me. The metallic dragons meet tonight at {peak3}, to decide whether to fight. The cult knows. They've sent {redDragon} to burn the meeting to ash."] },
+            { say: ["hero", "Can you get us there in time?"] },
+            { say: ["silver", "Hold on to something."] },
+            { stage: "peak" },
+            { banner: "🏔️ {peak3}" },
+          ],
+        },
+        peak: {
+          place: "{peak3}", floor: "stone", ground: "saturate(0.4) brightness(1.15)", tint: "rgba(200,210,255,0.14)", deco: ["rocks", "rock_big", "crystal", "boulder", "flames"], decoDensity: 0.26,
+          props: [["cliff", -220, -170, 1.4], ["cliff", 200, -170, 1.4], ["flames", -60, -110], ["flames", 70, -120]],
+          waves: [[["rdrake", 2], ["dragonclaw", 3]], [["rdrake", 2], ["winged", 4], ["adept", 1]], [["rdrake", 3], ["scaled", 1], ["winged", 3]], [["rdrake", 3], ["scaled", 2], ["dragonclaw", 2]], [["rdrake", 3], ["scaled", 2], ["adept", 2], ["winged", 4]], [["rdrake", 4], ["scaled", 3], ["dragonclaw", 3], ["adept", 2]]],
+          bosses: [{ at: 150, id: "cindermaw", escort: "rdrake", n: 8, ends: true }],
+          final: true,
+          after: [
+            { say: [null, "{redDragon} tumbles off the mountain in a long trail of smoke. Around the peak, one by one, great shapes land in the snow: silver, gold, bronze, brass and copper."] },
+            { say: ["silver", "The elders have watched you fight. They don't fight for anyone. But they'll fight beside you."] },
+            { say: ["envoy", "Then the council marches. We go to {wyrmwell}."] },
+          ],
+        },
+      },
+    },
+    // ------------------------------------------------------------------ 5
+    {
+      id: 5, name: "{cw5}", diff: 3.6, spawn: 1.4,
+      blurb: "{cw5Blurb}",
+      intro: [
+        { stage: "rim", at: [-260, 40] },
+        { npc: "monk", at: [-200, 70], dir: "right" },
+        { npc: "silver", at: [-170, 20], dir: "right" },
+        { title: ["Chapter 5", "{cw5}"] },
+        { say: [null, "{wyrmwell} is a dead volcano, black and hollow, and the cult has filled it with everything it has left. Behind you, the council's army waits for the signal. Above, the metallic dragons circle in the clouds."] },
+        { say: ["monk", "{redShort} is at the bottom, finishing the ritual. If the door opens all the way, {queen} walks through it."] },
+        { say: ["hero", "Then we close it. Everyone ready?"] },
+        { say: ["silver", "I've been ready for a thousand years. Let's go."] },
+        { join: "monk" }, { join: "silver" },
+        { stage: "caldera" },
+        { banner: "🌋 {Wyrmwell}" },
+      ],
+      stages: {
+        rim: { place: "The rim of {wyrmwell}", floor: "dirt", ground: "saturate(0.4) brightness(0.6)", tint: "rgba(140,40,20,0.18)", deco: ["rocks", "rock_big", "dead_tree", "boulder"], props: [["cliff", -60, -60, 1.3], ["cliff", 80, -60, 1.3], ["banner_red", 0, -40]] },
+        caldera: {
+          place: "{Wyrmwell}", floor: "dirt", ground: "saturate(0.5) brightness(0.55)", tint: "rgba(160,40,10,0.22)", deco: ["rocks", "flames", "rock_big", "banner_red", "flames", "dead_tree"], decoDensity: 0.3,
+          props: [["tent_big", -200, -150], ["tent", 160, -150], ["lava", -40, -110], ["banner_red", -90, -120], ["banner_red", 90, -120]],
+          waves: [[["dragonclaw", 3], ["cultist", 3]], [["dragonclaw", 3], ["rdrake", 1], ["adept", 2]], [["scaled", 2], ["dragonclaw", 3], ["sadept", 2]], [["scaled", 2], ["rdrake", 2], ["gadept", 2], ["assassin", 2]], [["scaled", 3], ["rdrake", 2], ["sadept", 2], ["gadept", 2]], [["scaled", 3], ["rdrake", 3], ["dragonclaw", 3], ["adept", 3]]],
+          bosses: [{ at: 150, id: "malakai", escort: "scaled", n: 10, ends: true }],
+          events: [{
+            at: 80, steps: [
+              { npc: "marshal", near: [-70, -30], dir: "right" },
+              { say: ["marshal", "The gates are down! The council's army is in! {envoy} says go, go, GO!"] },
+              { join: "marshal" },
+              { banner: "⚔️ The army storms the gates! {marshal} joins!" },
+              { buff: "inspire", t: 20 },
+              { push: true },
+            ],
+          }],
+          after: [
+            { say: [null, "{red} staggers back against the altar, and laughs. \"Too late. The door is open. She's already here.\""] },
+            { say: [null, "The ground splits. Light pours up out of the volcano in five colours at once, and the air fills with a sound like five dragons roaring together. Because it is."] },
+            { stage: "temple" },
+            { banner: "👑 {queen}" },
+          ],
+        },
+        temple: {
+          place: "{Temple3}", floor: "stone", dark: 0.35, ground: "brightness(0.7)", tint: "rgba(120,40,140,0.2)", deco: ["crystal", "flames", "eggs:red", "rocks", "crystal", "eggs:black"], decoDensity: 0.28,
+          props: [["lava", -150, -120], ["lava", 150, -120], ["crystal", -60, -150], ["crystal", 60, -150]],
+          waves: [[["rdrake", 2], ["scaled", 2]], [["rdrake", 2], ["gdrake", 2], ["wdrake", 1]], [["rdrake", 2], ["gdrake", 2], ["wdrake", 2], ["scaled", 1]], [["rdrake", 3], ["gdrake", 2], ["wdrake", 2], ["scaled", 2]], [["rdrake", 3], ["gdrake", 3], ["wdrake", 2], ["scaled", 2]], [["rdrake", 3], ["gdrake", 3], ["wdrake", 3], ["scaled", 3]]],
+          bosses: [{ at: 150, id: "queen", escort: "rdrake", n: 8, ends: true }],
+          events: [{
+            at: 100, steps: [
+              { say: [null, "Overhead, the clouds tear open. Silver, gold, bronze, brass and copper: the metallic dragons dive into the crater, breathing fire, frost and lightning into the cult's ranks."] },
+              { say: ["silver", "You heard them! Now, while she's distracted!"] },
+              { buff: "inspire", t: 25 },
+              { push: true },
+            ],
+          }],
+          final: true,
+          after: [
+            { say: [null, "{Queen} reels. Five heads scream at once, and the light pouring out of the ground begins to fold back in on itself, dragging her with it."] },
+            { say: [null, "The door slams shut with a sound you feel in your teeth. Then, for the first time in a very long time, {wyrmwell} is quiet."] },
+            { say: ["monk", "Is it over?"] },
+            { say: ["silver", "For a thousand years or so. Which, for your kind, means 'yes'."] },
+            { say: [null, "The council's army carries you out of the volcano on its shoulders. Every free city sends a medal. {city3} sends six. {cult} is finished."] },
+            { say: [null, "But far beneath the world, something else has noticed you. (Tier III campaigns open when you finish a Tier II campaign.)"] },
+          ],
+        },
+      },
+    },
+  ],
+};
 // Campaigns still being written, shown locked in the camp so you can see what's coming.
 export const UPCOMING = [
-  { tier: 2, name: "{tier2Name}", blurb: "{tier2Blurb}" },
   { tier: 3, name: "{tier3Name}", blurb: "{tier3Blurb}" },
 ].map((c) => ({ ...c, name: fill(c.name), blurb: fill(c.blurb) }));
 
