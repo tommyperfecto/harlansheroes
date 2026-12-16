@@ -128,3 +128,19 @@ export const GUIDE = {
     },
   },
 };
+
+// Wanderers met on the road: one line of who they are, picked at random for their class. It stays with them if recruited.
+export const WANDERER_TALES = {
+  fighter: ["A sellsword whose company took the gold and left her behind.", "Guarded a merchant's caravan for six years. The merchant didn't make it. He did.", "Lost a tournament to a knight who cheated, and has been walking ever since."],
+  paladin: ["Swore an oath at a shrine that burned down the next morning. Still keeps it.", "Was sent to bring a runaway noble home. Decided the noble had a point.", "Carries a broken holy symbol and won't say who broke it."],
+  barbarian: ["Came down from the mountains to see the sea. Got lost. Hit things.", "The last of a clan that lost a feud. Not looking for revenge. Mostly.", "Wrestles bears for coin at fairs. The bears have formed a union."],
+  monk: ["Left the monastery to learn what silence sounds like in a crowd.", "Walks the roads collecting one question from every town.", "Was the monastery's cook. The other monks still miss the soup."],
+  cleric: ["A temple healer who got tired of waiting for the hurt to come to her.", "Follows a small god of lost things. Has found a great many of them.", "Buried more travellers on this road than anyone. Would like to stop."],
+  druid: ["Speaks to crows. The crows mostly complain about the weather.", "Her grove was cut down for a lord's new hall. She is touring other groves.", "Has been tracking one very old stag for eleven years."],
+  bard: ["Owes money in four towns and has a song about each of them.", "Writing an epic. Needs a hero. You'll do.", "Lost a duel of insults to a goose. Seeks redemption."],
+  wizard: ["Expelled from a tower academy over a small, mostly contained fire.", "Hunting a spellbook stolen from his master's grave.", "Studies monsters up close. Closer than her teachers would like."],
+  sorcerer: ["The magic came with a lightning strike at age nine. So did the hair.", "Fled a family that wanted to marry off her bloodline. Burned the carriage on the way out.", "Doesn't know where the fire comes from. Is trying to find out before it decides for him."],
+  warlock: ["Made a bargain with something in a well. Won't say what. Avoids wells.", "His patron sends dreams with directions. They lead here.", "Signed a contract without reading it. Reading it now, slowly."],
+  ranger: ["Knows every trail between here and the mountains, and a few that aren't there.", "Tracks poachers for a forest that never paid her.", "Hunting the beast that took his dog. He will know it when he sees it."],
+  rogue: ["Picked the wrong pocket in the wrong city. Leaving town for a while.", "Claims to be a retired thief. Keeps checking the exits.", "Stole a map from a dragon cultist. Would like someone tough nearby."],
+};

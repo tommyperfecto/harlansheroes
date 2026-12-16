@@ -113,7 +113,7 @@ function recruitWanderer(state, p, { name }) {
   const w = p.wanderers[i], cls = w.look.cls, top = Math.max(1, ...p.heroes.map((h) => h.level));
   const level = Math.min(w.level, top, MAX_HERO_LEVEL), seen = new Set();
   const feats = w.feats.slice(0, featSlots(level)).map((f, j) => (FEATS[f] && featAllowed(f, j, cls) && (FEATS[f].repeat || !seen.has(f)) && seen.add(f) ? f : null));
-  const h = { id: id(), name: p.heroes.some((x) => x.name === w.name) ? `${w.name} II`.slice(0, 18) : w.name, look: w.look, level, xp: 0, runs: 0, kills: 0, created: Date.now(), feats };
+  const h = { id: id(), name: p.heroes.some((x) => x.name === w.name) ? `${w.name} II`.slice(0, 18) : w.name, look: w.look, level, xp: 0, runs: 0, kills: 0, created: Date.now(), feats, ...(w.tale ? { tale: w.tale } : {}) };
   if (w.sub && level >= SUBCLASS_LEVEL && SUBCLASSES[w.sub]?.cls === cls) h.sub = w.sub;
   p.heroes.push(h); p.wanderers.splice(i, 1);
   log(state, `${p.name}'s camp took in ${h.name}, a wandering ${CLASS_KIT[cls] ? cls : "hero"}.`, Date.now());
@@ -265,7 +265,7 @@ function runEnd(state, p, body, now) {
   const top = Math.max(1, ...p.heroes.map((h) => h.level));
   const met = (Array.isArray(body.wanderers) ? body.wanderers : []).slice(0, 12).map((w) => {
     const name = cleanName(w?.name, 18), look = cleanLook(w?.look), sub = SUBCLASSES[w?.sub]?.cls === look.cls ? w.sub : null;
-    return name ? { name, look, level: int(w?.level, 1, Math.min(MAX_HERO_LEVEL, top)), sub, feats: Array.isArray(w?.feats) ? w.feats.filter((f) => FEATS[f]).slice(0, 5) : [], met: now } : null;
+    return name ? { name, look, level: int(w?.level, 1, Math.min(MAX_HERO_LEVEL, top)), sub, feats: Array.isArray(w?.feats) ? w.feats.filter((f) => FEATS[f]).slice(0, 5) : [], tale: cleanName(w?.tale, 160), met: now } : null;
   }).filter(Boolean);
   if (met.length) p.wanderers = [...met, ...(p.wanderers || []).filter((w) => !met.some((m) => m.name === w.name))].slice(0, 4);
   const run = { at: now, mode: story ? "story" : "endless", campaign: story ? camp.id : null, chapter, seconds, kills, victory, level: int(body.level, 1, 400), party };

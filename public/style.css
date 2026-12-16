@@ -332,3 +332,14 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .lvl-chips .chip small { opacity: .75; }
 #camp-body { overflow: visible; max-height: none; }
 #h-sub, #h-feats { scroll-margin-top: 175px; }
+
+/* ---- formation strategy ---- */
+.spot .spot-tag { position: absolute; bottom: -4px; left: -6px; font-size: .75rem; background: #fffaf0; border: 1px solid #6b4a2a; border-radius: 9px; width: 18px; height: 18px; line-height: 16px; text-align: center; }
+.form-fx { background: #fffaf0; border: 1px solid var(--parch2); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: .9rem; }
+.form-fx ul { margin: 6px 0; padding-left: 1.1em; } .form-fx li { margin-bottom: 4px; line-height: 1.5; }
+.fxn { display: inline-block; font-size: .78rem; background: #eef3e0; border: 1px solid #b8c99a; border-radius: 99px; padding: 0 6px; margin: 1px 3px 1px 0; line-height: 1.5; }
+.fxn.good { background: #dcefc4; border-color: #7da74a; }
+.fxn.weak { background: #f3ecdc; border-color: #d0bd94; color: #7a6a4a; }
+.form-fx .warn { color: #8a3a12; margin: 4px 0; }
+.preview { margin-top: 3px; } .preview .gives { font-weight: 700; color: #4a6a22; margin: 0 2px; }
+.tale { font-style: italic; color: #6a4a2a; } .recruit-btn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; max-width: 100%; } .recruit-btn .tale { font-weight: 400; }

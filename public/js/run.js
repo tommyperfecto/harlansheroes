@@ -3,31 +3,18 @@ import { buildSheet, buildSpec, drawFrame } from "./sprites.js";
 import { critterSheet } from "./critters.js";
 import { loadTiles, tileImg, drawProp, drawBuilding, PROPS } from "./map.js";
 import { campaignOf, chapterOfCampaign, chapterMonsters, fill, title, prose } from "./campaigns.js";
-import { GUIDE, BOSSES as BOSS_ABOUT } from "./story.js";
+import { GUIDE, BOSSES as BOSS_ABOUT, WANDERER_TALES } from "./story.js";
 import { drawMap } from "./storymap.js";
 import { HERITAGES, HAIR, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, cleanLook } from "./looks.js";
 import {
   CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
   MAX_PARTY, POWERS, spawnRate, hpScale, hpScaleOpen, maxMonsters, xpForLevel, heroBonus, veteranScale,
 } from "./content.js";
+import { FORMATIONS, FORMATION_ORDER, MAX_SPOTS, SPACING, formationEffects } from "./formation.js";
 import { treeFx, heroFx, isMelee, SUBCLASSES, FEATS, FEAT_LEVELS, featAllowed } from "./progression.js";
 
-const SPACING = 24;
-// Formation spots: [side, forward] offsets from the leader (spot 0), rotated to the direction of travel.
-// Players place each hero on a spot before a run; anyone joining takes the first open spot, then the spots past the party size.
-// Every formation has MAX_SPOTS spots, so a party that grows past its size (a legend, a story ally) still keeps formation.
-export const MAX_SPOTS = 12;
-const ringSpots = () => [[0, 0], ...Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + Math.PI / 2; return [Math.round(Math.cos(a) * 34), Math.round(Math.sin(a) * 34)]; }),
-  ...Array.from({ length: 5 }, (_, i) => { const a = ((i + 0.5) / 6) * Math.PI * 2 + Math.PI / 2; return [Math.round(Math.cos(a) * 62), Math.round(Math.sin(a) * 62)]; })];
-export const FORMATIONS = {
-  column: { name: "Column", icon: "🐍", desc: "Single file behind the leader, in spot order. Easy to steer, but the tail is exposed." },
-  wedge: { name: "Wedge", icon: "🔺", desc: "The leader at the point; tough heroes on the flanks shield the ones in the middle.", slots: [[0, 0], [-24, -20], [24, -20], [-46, -40], [46, -40], [0, -36], [-68, -60], [68, -60], [-22, -58], [22, -58], [-44, -78], [44, -78]] },
-  line: { name: "Battle Line", icon: "🛡️", desc: "Shoulder to shoulder, a wide front for melee. Put the toughest on the ends.", slots: [[0, 0], [-26, 0], [26, 0], [-52, 0], [52, 0], [0, -26], [-78, 0], [78, 0], [-26, -26], [26, -26], [-52, -26], [52, -26]] },
-  ring: { name: "Ring", icon: "⭕", desc: "Companions circle the leader and take the hits first.", slots: ringSpots() },
-};
-// Where spot i sits, for any formation (the column's spots follow the leader's trail in a run; this is its straight-line picture).
-export const spotOffset = (f, i) => FORMATIONS[f]?.slots?.[i] || [0, -SPACING * i];
-const FORMATION_ORDER = Object.keys(FORMATIONS);
+// Formations, their spots, bonuses and links live in formation.js (shared with the camp).
+export { FORMATIONS, MAX_SPOTS, spotOffset } from "./formation.js";
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -109,7 +96,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     t: 0, kills: 0, gold: 0, xpTotal: 0, level: 1, xp: 0, xpNeed: xpForLevel(1), hp: 0, maxHp: 0,
     relics: {}, left: [], boonT: [], rerolls: T.reroll || 0, revives: T.revive || 0, pets: [], paused: false, over: false, victory: false,
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
-    nextSpawn: 0, nextElite: 75, nextRing: STORY ? 150 : 240, st: 0, seg: 0, eventIdx: 0, stageDone: false, afterAt: 0, cutting: 0, actors: [], props: [], eshots: [], formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1,
+    nextSpawn: 0, nextElite: 75, nextRing: STORY ? 150 : 240, st: 0, seg: 0, eventIdx: 0, stageDone: false, afterAt: 0, cutting: 0, actors: [], props: [], eshots: [], formation: FORMATIONS[formation] ? formation : "wedge", formFx: {}, fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1,
   };
   // Timed, stacking buffs from Valor picks once a party runs out of upgrades. Each stack has its own timer; at the cap a pick refreshes the oldest.
   const OVER = { dmg: 0.35, cd: 0.15, dur: 30, max: 3 }, BOON = { dmg: 0.2, dr: 0.1, heal: 25, dur: 30, max: 3 };
@@ -129,23 +116,31 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
       dmg: 1 + (T.dmg || 0) + BOON.dmg * live(S.boonT) + 0.1 * (r.might || 0) + team("allyDmg") + (T.numbers || 0) * S.members.length,
       area: (1 + (T.area || 0)) * (1 + 0.1 * (r.tome || 0)),
       cd: Math.pow(0.92, r.haste || 0) * (1 - (T.cd || 0)) * Math.max(0.6, 1 - team("allyCd")),
-      speed: 105 * (1 + (T.speed || 0) + team("speed") + 0.1 * (r.boots || 0)),
+      speed: 105 * (1 + (T.speed || 0) + team("speed") + 0.1 * (r.boots || 0) + (S.formFx.speed || 0)),
       magnet: 80 * (1 + (T.magnet || 0) + 0.35 * (r.lode || 0)),
-      armor: (T.armor || 0) + (r.shield || 0) + team("allyArmor"),
+      armor: (T.armor || 0) + (r.shield || 0) + team("allyArmor") + (S.formFx.armor || 0),
       regen: (T.regen || 0) + 0.4 * (r.regen || 0),
       gold: 1 + (T.gold || 0) + team("gold") + 0.2 * (r.coin || 0),
       xp: 1 + (T.xp || 0) + team("xp") + 0.1 * (r.wisdom || 0),
       proj: (r.multi || 0) + (T.proj || 0),
       hp: 1.3 + (T.hp || 0) + 0.12 * (r.heart || 0),
-      dr: (T.dr || 0) + team("allyDr") + BOON.dr * live(S.boonT),
+      dr: (T.dr || 0) + team("allyDr") + BOON.dr * live(S.boonT) + (S.formFx.dr || 0),
     };
   };
   let M = mods();
   const memberHp = (m) => CLASS_KIT[m.cls].hp * (m.legend ? LEGENDS[m.legend].hpMul : 1) * (1 + heroBonus(m.level).hp) * Math.max(0.5, 1 + (m.k.hp || 0));
   // How hard a hero's own hits land (subclass, feats, class drills), apart from the party's bonuses.
-  const ownDmg = (m, atk = m.atk) => Math.max(0.3, 1 + (m.k.dmg || 0) + (isMelee(atk) ? m.k.melee || 0 : m.k.ranged || 0));
+  const ownDmg = (m, atk = m.atk) => Math.max(0.3, 1 + (m.k.dmg || 0) + (m.f?.dmg || 0) + (isMelee(atk) ? m.k.melee || 0 : m.k.ranged || 0));
   const powerCd = (m) => pw(m).cd * Math.sqrt(M.cd) * Math.max(0.35, 1 - (T.pcd || 0) - (m.k.pcd || 0));
-  const healMul = (m) => 1 + (m.k.healMul || 0);
+  const healMul = (m) => 1 + (m.k.healMul || 0) + (m.f?.healMul || 0) + (S.formFx.healMul || 0);
+  // Formation effects (formation.js): each hero's spot and neighbours (m.f) and the party bonus (S.formFx). Recomputed whenever
+  // the shape changes or someone joins, falls or gets back up.
+  function refreshForm() {
+    const up = S.members.filter((m) => !m.down), L = leader();
+    const r = formationEffects(S.formation, up.map((m) => ({ key: m.uid, name: m.name, spot: m.spot, cls: m.cls, legend: m.legend, atk: m.atk })), L?.uid);
+    for (const m of S.members) m.f = r.each.get(m.uid)?.fx || {};
+    S.formFx = r.party; M = mods();
+  }
   // A legend's power replaces its class power.
   const pw = (m) => (m.legend ? LEGENDS[m.legend].power : POWERS[m.cls]);
   function say(m, text, t = 2.6) { m.say = { text, t }; }
@@ -167,7 +162,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     }
   }
   function knockDown(m) {
-    m.down = true; m.hp = 0; m.downT = 12; m.orbit = 0;
+    m.down = true; m.hp = 0; m.downT = 12; m.orbit = 0; refreshForm();
     if (m.legend) say(m, LEGENDS[m.legend].say.down, 3);
     if (S.tank === m && S.tankUntil > S.t) {
       // He could not take it. His fall buys the party a breath.
@@ -189,7 +184,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     if (!m.legend) S.banner = { text: `${m.name} is down! Back up in 12s.`, t: 2 };
   }
   function setFormation(f) {
-    S.formation = f; S.banner = { text: `${FORMATIONS[f].icon} ${FORMATIONS[f].name}`, t: 1.2 };
+    S.formation = f; S.banner = { text: `${FORMATIONS[f].icon} ${FORMATIONS[f].name}: ${FORMATIONS[f].bonus.text}`, t: 2 }; refreshForm();
     const b = root.querySelector(".run-form"); if (b) b.textContent = FORMATIONS[f].icon;
   }
   // The first open spot of the party's size, else the next spot past it (the party grows; nobody is sent home).
@@ -218,7 +213,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     const lead = S.members.length ? leader() : null;
     if (lead) { m.x = lead.x; m.y = lead.y; }
     for (const p of S.pets) if (p.owner === m) { p.x = m.x - 16; p.y = m.y + 10; }
-    S.members.push(m); S.members.sort((a, b) => a.spot - b.spot);
+    S.members.push(m); S.members.sort((a, b) => a.spot - b.spot); refreshForm();
     if (Lg) say(m, Lg.say.join, 3);
     recomputeHp();
     buildPowerBar();
@@ -369,7 +364,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     // Fury (melee heroes in the thick of it), Overdrive (repeatable once an attack is maxed), and Kaew's "cast it, I can take it".
     s.dmg *= M.dmg * (1 + heroBonus(m.level).dmg) * (m.rageUntil > S.t ? 1.6 : 1) * ownDmg(m) * (m.mul || 1) * (1 + 0.02 * (h.fury || 0)) * (1 + OVER.dmg * live(h.odT)) * (spellsUp(h) && !isMelee(m.atk) ? 1.5 : 1);
     if (s.area) s.area *= M.area * (1 + (k.area || 0));
-    s.cd *= M.cd * Math.max(0.5, 1 - (k.cd || 0)) * (1 - OVER.cd * live(h.odT));
+    s.cd *= M.cd * Math.max(0.5, 1 - (k.cd || 0) - (m.f?.cd || 0)) * (1 - OVER.cd * live(h.odT));
     if (s.count) s.count += k.count || 0;
     if (PROJECTILE_ATKS.has(m.atk) && s.count) s.count += M.proj;
     if (s.pierce !== undefined) s.pierce += k.pierce || 0;
@@ -539,7 +534,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
         const t = S.members.slice().sort((a, b) => (a.down ? -1 : a.hp / a.maxHp) - (b.down ? -1 : b.hp / b.maxHp))[0];
         if (t.down) { t.down = false; t.downT = 0; } t.hp = t.maxHp; S.fx.push({ kind: "heal", x: t.x, y: t.y, t: 1, max: 1 }); break;
       }
-      case "cleric": for (const q of S.members) { if (q.down) { q.down = false; q.downT = 0; q.hp = 0; } q.hp = Math.min(q.maxHp, q.hp + q.maxHp * Math.min(1, 0.35 * pmul(m) * healMul(m))); S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 1, max: 1 }); } break;
+      case "cleric": for (const q of S.members) { if (q.down) { q.down = false; q.downT = 0; q.hp = 0; } q.hp = Math.min(q.maxHp, q.hp + q.maxHp * Math.min(1, 0.35 * pmul(m) * healMul(m))); S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 1, max: 1 }); } refreshForm(); break;
       case "wizard": {
         const e = crowdCenter(m, 90); const x = e ? e.x : cx + m.fx * 120, y = e ? e.y : cy + m.fy * 120;
         S.fx.push({ kind: "boom", x, y, r: 115 * M.area, t: 0.5, max: 0.5 }); S.shake = 0.3; singe(x, y, 115 * M.area);
@@ -615,8 +610,9 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
       const subs = Object.entries(SUBCLASSES).filter(([, x]) => x.cls === cls), [sub, SB] = pick(subs);
       const lvl = Math.max(3, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1), feats = [];
       FEAT_LEVELS.forEach((L, i) => { if (lvl >= L) { const ok = Object.keys(FEATS).filter((f) => featAllowed(f, i, cls) && (FEATS[f].repeat || !feats.includes(f))); const cf = ok.filter((f) => FEATS[f].cls); feats.push(pick(cf.length && Math.random() < 0.6 ? cf : ok)); } });
-      opts.push({ kind: "recruit", cls, sub, feats, lvl, w: S.members.length === 1 ? 1000 : 8, icon: "🧭", title: `A wandering ${clsName(cls).toLowerCase()} joins!`,
-        desc: `${SB.icon} ${SB.name}${feats.length ? ` · ${feats.map((f) => FEATS[f].name).join(", ")}` : ""}. ${CLASS_ROLE[cls].role}: ${CLASS_KIT[cls].blurb} Fills an open spot (${open} left); you can recruit them to camp after the run.` });
+      const name = pick(WANDERER_NAMES.filter((n) => !S.members.some((m) => m.name === n))), tale = pick(WANDERER_TALES[cls] || [""]);
+      opts.push({ kind: "recruit", cls, sub, feats, lvl, name, tale, w: S.members.length === 1 ? 1000 : 8, icon: "🧭", title: `${name}, a wandering ${clsName(cls).toLowerCase()}, joins!`,
+        desc: `“${tale}” ${SB.icon} ${SB.name}${feats.length ? ` · ${feats.map((f) => FEATS[f].name).join(", ")}` : ""}. ${CLASS_ROLE[cls].role}: ${CLASS_KIT[cls].blurb} Fills an open spot (${open} left); you can recruit them to camp after the run.` });
     }
     const owned = Object.keys(S.relics);
     for (const [id, r] of Object.entries(RELICS)) {
@@ -644,7 +640,8 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     }
     else if (o.kind === "relic") { S.relics[o.id] = (S.relics[o.id] || 0) + 1; recomputeHp(); }
     else if (o.kind === "recruit") {
-      await addMember({ name: pick(WANDERER_NAMES.filter((n) => !S.members.some((m) => m.name === n))), look: randomLook(o.cls), level: o.lvl || 1, sub: o.sub, feats: o.feats }, true);
+      const m = await addMember({ name: o.name || pick(WANDERER_NAMES.filter((n) => !S.members.some((q) => q.name === n))), look: randomLook(o.cls), level: o.lvl || 1, sub: o.sub, feats: o.feats }, true);
+      m.tale = o.tale || ""; say(m, "Mind if I walk with you?", 2.5);
     } else if (o.kind === "gold") S.gold += 25;
     else if (o.kind === "heal") healEach(40, 99);
   }
@@ -694,11 +691,11 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
       const rel = Object.entries(S.relics).map(([id, n]) => `<li>${RELICS[id].icon} ${RELICS[id].name} <b>${n}</b></li>`).join("") || "<li class='muted'>None yet</li>";
       overlay.innerHTML = `<div class="card paused"><h2>Paused</h2><div class="cols"><div><h3>Party</h3><ul>${party}</ul></div><div><h3>Relics</h3><ul>${rel}</ul></div></div>
         <h3>Formation</h3><div class="forms">${FORMATION_ORDER.map((f) => `<button class="chip ${S.formation === f ? "on" : ""}" data-f="${f}">${FORMATIONS[f].icon} ${FORMATIONS[f].name}</button>`).join("")}</div>
-        <p class="small muted form-desc">${FORMATIONS[S.formation].desc}</p>
+        <p class="small muted form-desc">${FORMATIONS[S.formation].desc} <b>${FORMATIONS[S.formation].bonus.text}.</b></p>
         <button class="btn resume">Resume</button> <button class="btn ghost quit">Retreat to camp</button></div>`;
       overlay.classList.remove("hidden");
       overlay.querySelector(".resume").onclick = togglePause;
-      overlay.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { setFormation(b.dataset.f); overlay.querySelectorAll("[data-f]").forEach((c) => c.classList.toggle("on", c === b)); overlay.querySelector(".form-desc").textContent = FORMATIONS[b.dataset.f].desc; });
+      overlay.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { setFormation(b.dataset.f); overlay.querySelectorAll("[data-f]").forEach((c) => c.classList.toggle("on", c === b)); overlay.querySelector(".form-desc").innerHTML = `${FORMATIONS[b.dataset.f].desc} <b>${FORMATIONS[b.dataset.f].bonus.text}.</b>`; });
       overlay.querySelector(".quit").onclick = () => { if (confirm("Retreat? You keep the gold and experience earned so far.")) finish(false, true); };
     } else { overlay.classList.add("hidden"); last = performance.now(); }
   }
@@ -715,7 +712,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
       heroIds: [...S.members.filter((m) => m.id).map((m) => m.id), ...S.left],
       party: S.members.map((m) => ({ name: m.name, cls: m.cls, legend: m.legend, npc: m.npc || null, alvl: m.alvl, temp: !m.id })),
       // Wanderers who fought with you: the camp can recruit them afterwards.
-      wanderers: S.members.filter((m) => !m.id && !m.npc && !m.legend).map((m) => ({ name: m.name, look: m.look, level: m.level, sub: m.wsub, feats: m.wfeats })),
+      wanderers: S.members.filter((m) => !m.id && !m.npc && !m.legend).map((m) => ({ name: m.name, look: m.look, level: m.level, sub: m.wsub, feats: m.wfeats, tale: m.tale || "" })),
     });
   }
   function cleanup() {
@@ -746,7 +743,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     const F = FORMATIONS[S.formation], fx = Math.cos(S.fa), fy = Math.sin(S.fa);
     for (const m of S.members) {
       if (m.say && (m.say.t -= dt) <= 0) m.say = null;
-      if (m.down) { m.downT -= dt; m.moving = false; m.frame = 0; if (m.downT <= 0) { m.down = false; m.hp = m.maxHp * 0.35; S.banner = { text: `${m.name} is back on their feet!`, t: 1.5 }; } continue; }
+      if (m.down) { m.downT -= dt; m.moving = false; m.frame = 0; if (m.downT <= 0) { m.down = false; m.hp = m.maxHp * 0.35; refreshForm(); S.banner = { text: `${m.name} is back on their feet!`, t: 1.5 }; } continue; }
       if (m !== lead) {
         let tx, ty;
         const i = F.slots ? m.spot || lead.spot : followers.indexOf(m) + 1;
@@ -1000,8 +997,8 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     }
     const k = tgt.k;
     if (k.dodge && Math.random() < k.dodge) { if (S.nums.length < 70) S.nums.push({ x: tgt.x, y: tgt.y - 40, v: "miss", t: 0.6 }); return tgt; }
-    const dr = Math.min(0.8, M.dr + (k.dr || 0) + 0.01 * (tgt.fury || 0) + (tgt !== leader() ? T.guardDr || 0 : 0));
-    dmg = Math.max(1, dmg - (k.armor || 0)) * (1 - dr);
+    const dr = Math.min(0.8, M.dr + (k.dr || 0) + (tgt.f?.dr || 0) + 0.01 * (tgt.fury || 0) + (tgt !== leader() ? T.guardDr || 0 : 0));
+    dmg = Math.max(1, dmg - (k.armor || 0) - (tgt.f?.armor || 0)) * (1 - dr);
     tgt.hp -= dmg * (tgt.guardUntil > S.t || tgt.rageUntil > S.t ? 0.5 : 1); tgt.hurt = 0.2; if (tgt === leader()) S.hurt = 0.25;
     if (tgt.hp <= 0) knockDown(tgt);
     return tgt;
