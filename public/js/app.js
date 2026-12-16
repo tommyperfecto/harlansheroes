@@ -1,4 +1,4 @@
-// The Adventures of Harlan's Heroes: camp UI, roster, shop, family board.
+// The Adventures of Harlan's Heroes: camp UI, roster, shop, leaderboard.
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
 import { loadManifest, buildSheet, buildSpec, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
@@ -110,13 +110,13 @@ function renderCamp() {
   if (S.tab === "build" && !me().heroes.some((h) => h.id === S.buildHero)) S.tab = "party";
   if (S.tab === "journal" && !CAMPAIGNS[S.journal]) S.tab = "party";
   document.querySelectorAll("#camp-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.tab === S.tab || ((S.tab === "build" || S.tab === "journal") && c.dataset.tab === "party")));
-  body.innerHTML = ({ party: partyTab, shop: shopTab, family: familyTab, guide: guideTab, build: buildTab, journal: journalTab })[S.tab]();
+  body.innerHTML = ({ party: partyTab, shop: shopTab, board: boardTab, guide: guideTab, build: buildTab, journal: journalTab })[S.tab]();
   if (S.tab === "journal") wireJournal(body);
   if (S.tab === "party") wireParty(body);
   if (S.tab === "party" || S.tab === "build") wireLevelBar(body);
   if (S.tab === "shop") wireShop(body);
   if (S.tab === "build") wireBuild(body);
-  if (S.tab === "family") { body.querySelectorAll("[data-board]").forEach((b) => b.onclick = () => { S.board = b.dataset.board; S.boardCh = 1; renderCamp(); }); body.querySelectorAll("[data-bch]").forEach((b) => b.onclick = () => { S.boardCh = +b.dataset.bch; renderCamp(); }); }
+  if (S.tab === "board") { body.querySelectorAll("[data-board]").forEach((b) => b.onclick = () => { S.board = b.dataset.board; S.boardCh = 1; renderCamp(); }); body.querySelectorAll("[data-bch]").forEach((b) => b.onclick = () => { S.boardCh = +b.dataset.bch; renderCamp(); }); }
   body.querySelectorAll("canvas[data-look]").forEach((c) => portraitInto(c, JSON.parse(c.dataset.look), +c.dataset.size || 56));
   body.querySelectorAll("canvas[data-monster]").forEach(async (c) => { const p = await monsterPortrait(c.dataset.monster, +c.dataset.size || 64); p.className = c.className; c.replaceWith(p); });
   body.querySelectorAll("canvas[data-critter]").forEach(async (c) => { const src = await critterPortrait(c.dataset.critter, 56); const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, c.width, c.height); });
@@ -492,7 +492,7 @@ function wireJournal(body) {
   if (c && G?.map) requestAnimationFrame(() => drawMap(c, G.map, { done, next: done < C.chapters.length ? done + 1 : 0 }));
 }
 // The Leaderboard: one board for free play and one per campaign, each made of camp-wide top-5 lists.
-function familyTab() {
+function boardTab() {
   const medal = ["🥇", "🥈", "🥉", "4", "5"], REC = S.view.records || {};
   const boards = [["endless", "🌙 Free play"], ...Object.values(CAMPAIGNS).sort((a, b) => (a.tier || 1) - (b.tier || 1)).map((c) => [c.id, `📜 ${title(c.name)}`])];
   if (!boards.some(([id]) => id === S.board)) S.board = "endless";

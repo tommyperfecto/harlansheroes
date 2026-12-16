@@ -262,7 +262,7 @@ function cube(x, dir, f) {
   x.fillStyle = "rgba(255,255,255,0.7)"; x.fillRect(L + 3, T + 4, 2, 9); x.fillRect(L + 3, T + 15, 2, 2);
 }
 
-// ---- Scorchgullet the Red: a crouching four-legged dragon after the family's reference art.
+// ---- Scorchgullet the Red: a crouching four-legged dragon after the reference art.
 // Orange-red scales, big raised bat wings (dark membrane with ember patches), a long S-neck with a
 // cream plated belly, swept-back cream horns, cream claws, a curling spiked tail. Drawn at 64px.
 const DR = { body: "#c4461e", light: "#e8743a", hi: "#f6a05a", shade: "#8a2a12", deep: "#5a160c",

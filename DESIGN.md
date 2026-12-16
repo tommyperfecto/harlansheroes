@@ -1,7 +1,7 @@
 # The Adventures of Harlan's Heroes: design
 
 ## Pitch
-A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) where you build a party instead of one character. The party follows the leader in a chain. Each hero's class is a weapon. Between runs, heroes level up permanently and gold buys camp upgrades. Each family member plays solo runs. The roster, best runs and news are shared.
+A survivors-like (auto-attacks, waves of monsters, pick-one-of-three level-ups) where you build a party instead of one character. The party follows the leader in a chain. Each hero's class is a weapon. Between runs, heroes level up permanently and gold buys camp upgrades. Each player plays solo runs. The roster, best runs and news are shared.
 
 ## A run
 - Drag anywhere (floating joystick) or use WASD to move. Followers trail the leader 24px apart.
@@ -158,8 +158,8 @@ Preset companions who can appear in a Valor offer, rarely: rolled per offer (Kae
 - Rewards: gold = coins + kills/8 + 5 per 30s + 250 for a victory (×Greed). Hero XP = 0.6 × run XP + 0.5/s + 200 for a victory (×Wisdom), given to every roster hero who ended in the party.
 - A hero needs 2000 + 400 × level XP to level up (max 20), about 114k XP in all. A hero gains at most one level per run (one per chapter); XP past that is kept up to one short of the next level. After a run, a pop-up per hero that levelled lists what they gained (damage, health, starting attack level, a subclass at 3, feat slots at 4/8/12/16/19) with a button straight to the choice. (Before this it was 100 × level, which put a hero at 20 after one chapter.) Each level gives +4% damage and +6% HP, and the starting attack level is 1 + floor(level/5).
 - The Guild Tree, subclasses and feats are in `progression.js` (see below). Runs start with the party you placed (see Party placement).
-- The server sanity-caps reported results and dedupes them by runId. It trusts the client otherwise; this is a family game, not a competitive ladder.
+- The server sanity-caps reported results and dedupes them by runId. It trusts the client otherwise; this is a game among friends, not a competitive ladder.
 
 ## Balance target (bot sims)
-- Free play: a first run with level-1 heroes dies at around 6 to 7 minutes; a strong family party should struggle past 20.
+- Free play: a first run with level-1 heroes dies at around 6 to 7 minutes; a strong party should struggle past 20.
 - Story: a fresh hero can finish chapter 1; chapter 5 should need a leveled party and upgrades.

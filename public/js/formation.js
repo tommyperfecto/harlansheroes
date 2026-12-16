@@ -65,7 +65,7 @@ export const FORMATIONS = {
     bonus: "🛡️ Guarded and 🎵 Inspired reach everyone, at 60% strength", cost: "8% slower; the leader deals 10% less damage", allLinks: 0.6,
     party: { speed: -0.08 }, lead: { dmg: -0.1 }, slots: [[0, 0], ...arc(46, [-90, -60, -120, -30, -150, 0, 180]), ...arc(78, [-75, -105, -45, -135])],
     tags: [null, H_, H_, H_, S_, S_, S_, S_, H_, H_, B_, B_], suits: (c) => (c.support >= 1 && c.n >= 5 ? "a support with a big party to inspire" : null) },
-  pack: { name: "Hunting Pack", icon: "🐺", group: "Specialist", desc: "A small band that moves as one. The fewer you are, the harder you hit: for a family member playing with one or two heroes.",
+  pack: { name: "Hunting Pack", icon: "🐺", group: "Specialist", desc: "A small band that moves as one. The fewer you are, the harder you hit: for a player bringing one or two heroes.",
     bonus: "+8% damage and +4% move speed for every hero fewer than 6", cost: "No bonus with 6 or more (wanderers who join shrink it)", small: { dmg: 0.08, speed: 0.04, size: 6 },
     slots: [[0, 0], [-24, -24], [24, -24], [0, -48], [-48, -48], [48, -48], [-24, -72], [24, -72], [0, -96], [-72, -72], [72, -72], [0, -120]],
     tags: [null, B_, B_, H_, S_, S_, B_, B_, H_, S_, S_, H_], suits: (c) => (c.n <= 4 ? `only ${c.n} hero${c.n > 1 ? "es" : ""}` : null) },
