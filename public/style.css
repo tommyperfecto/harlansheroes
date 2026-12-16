@@ -343,3 +343,8 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .form-fx .warn { color: #8a3a12; margin: 4px 0; }
 .preview { margin-top: 3px; } .preview .gives { font-weight: 700; color: #4a6a22; margin: 0 2px; }
 .tale { font-style: italic; color: #6a4a2a; } .recruit-btn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; max-width: 100%; } .recruit-btn .tale { font-weight: 400; }
+.form-groups { display: flex; flex-direction: column; gap: 4px; }
+.form-group small { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: #8a6a3a; margin: 2px 0 1px; }
+.chip.fits { box-shadow: 0 0 0 2px #e0b030; }
+.fx-bonus { color: #2f5a12; } .fx-cost { color: #9a3a12; }
+.fxn.bad { background: #f6dccf; border-color: #c97a5a; color: #8a2a0a; }

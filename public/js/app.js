@@ -8,7 +8,7 @@ import { GUIDE, BOSSES as BOSS_ABOUT } from "./story.js";
 import { drawMap } from "./storymap.js";
 import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, heroFx, powerScore, trainingOf, trainRank, trainReqMet, trainCost, trainSpent } from "./progression.js";
 import { startRun, randomLook } from "./run.js";
-import { FORMATIONS, spotOffset, spotTag, TAGS, LINKS, formationEffects, formationWarnings } from "./formation.js";
+import { FORMATIONS, FORMATION_GROUPS, spotOffset, spotTag, TAGS, LINKS, formationEffects, formationWarnings, suited, autoArrange, bonusText } from "./formation.js";
 import { critterPortrait } from "./critters.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -188,7 +188,7 @@ function campMember(id, spot) {
   return { key: id, name: h.name, spot, cls, legend: h.legend || null, atk: h.legend ? LEGENDS[h.legend].atk || CLASS_KIT[cls].atk : heroFx(h).atk || CLASS_KIT[cls].atk };
 }
 const campMembers = (spots = S.spots) => spots.map((id, i) => id && campMember(id, i)).filter(Boolean);
-const noteHtml = (n) => `<span class="fxn ${n.good ? "good" : n.weak ? "weak" : ""}">${n.icon} ${esc(n.text)}</span>`;
+const noteHtml = (n) => `<span class="fxn ${n.bad ? "bad" : n.good ? "good" : n.weak ? "weak" : ""}">${n.icon} ${esc(n.text)}</span>`;
 // With a spot selected: what putting this hero there would do, for them and for their new neighbours.
 function placePreview(id) {
   if (S.sel === null || S.spots[S.sel] === id) return "";
@@ -202,7 +202,7 @@ function placePreview(id) {
 // What the formation does right now: the party bonus, each hero's spot and links, and spots that don't suit who's on them.
 function formationPanel() {
   const F = FORMATIONS[S.formation], ms = campMembers(), r = formationEffects(S.formation, ms, S.spots[0] || undefined), warn = formationWarnings(S.formation, ms, S.spots[0] || undefined);
-  return `<div class="form-fx"><div><b>${F.icon} ${esc(F.name)}</b>: ${esc(F.bonus.text)}</div>
+  return `<div class="form-fx"><div><b>${F.icon} ${esc(F.name)}</b>: <span class="fx-bonus">✅ ${esc(F.bonus)}</span>${F.cost ? ` <span class="fx-cost">⚠️ ${esc(F.cost)}</span>` : ` <span class="muted">No drawback.</span>`}</div>
     ${ms.length ? `<ul>${ms.map((m) => { const n = r.each.get(m.key).notes; return `<li><b>${esc(m.name)}</b> ${n.length ? n.map(noteHtml).join("") : `<span class="muted">no bonus</span>`}</li>`; }).join("")}</ul>` : ""}
     ${warn.map((w) => `<p class="warn small">⚠ ${esc(w)}</p>`).join("")}
     <details class="small"><summary>How spots and links work</summary><ul>${Object.values(TAGS).map((t) => `<li>${t.icon} <b>${t.name}</b>: ${t.tip}</li>`).join("")}${Object.values(LINKS).map((t) => `<li>${t.icon} <b>${t.name}</b>: ${t.tip}</li>`).join("")}
@@ -213,7 +213,7 @@ function formationBoard() {
   const n = partySize(), f = S.formation, R = 24;
   const raw = Array.from({ length: n }, (_, i) => spotOffset(f, i)), span = Math.max(1, ...raw.map(([x]) => Math.abs(x))) * 2;
   // As big as fits a phone screen (about 320px across), never so small the spots touch; the column is drawn spaced out.
-  const sc = f === "column" ? 2.6 : f === "double" ? 2.7 : Math.min(2.4, Math.max(1.9, 270 / span));
+  const sc = f === "column" ? 2.6 : f === "double" ? 2.7 : Math.min(2.4, Math.max(1.1, 280 / span));
   const pts = raw.map(([x, fw]) => [x * sc, -fw * sc]);
   const ys = pts.map((p) => p[1]), minY = Math.min(...ys), h = Math.max(...ys) - minY + 2 * R + 34;
   const spot = (id, i) => {
@@ -229,10 +229,14 @@ function partyTab() {
   const heroes = me().heroes, n = partySize();
   const lead = pickable(S.spots[0]), legs = campLegends(), open = S.spots.filter((x) => !x).length, W = me().wanderers || [];
   const selWho = S.sel !== null && pickable(S.spots[S.sel]);
+  const fits = new Map(suited(campMembers(), S.spots[0] || undefined).map((x) => [x.f, x.why]));
   return `${levelBar()}<h2>Your party</h2>
-    <h3>Formation</h3><div class="forms">${Object.entries(FORMATIONS).map(([f, F]) => `<button class="chip ${S.formation === f ? "on" : ""}" data-form="${f}">${F.icon} ${F.name}</button>`).join("")}</div>
-    <p class="small muted">${FORMATIONS[S.formation].desc} You can still switch shape during a run with the ${FORMATIONS[S.formation].icon} button (or F); everyone keeps their spot.</p>
+    <h3>Formation</h3>
+    <p class="small muted">Every formation has a strength and a cost, and each kind of party has one made for it. ⭐ marks the ones that suit the heroes you've placed.</p>
+    <div class="form-groups">${FORMATION_GROUPS.map((g) => `<div class="form-group"><small>${g}</small><div class="forms">${Object.entries(FORMATIONS).filter(([, F]) => F.group === g).map(([f, F]) => { const why = fits.get(f); return `<button class="chip ${S.formation === f ? "on" : ""} ${why ? "fits" : ""}" data-form="${f}" ${why ? `title="Suits your party: ${esc(why)}"` : ""}>${why ? "⭐ " : ""}${F.icon} ${F.name}</button>`; }).join("")}</div></div>`).join("")}</div>
+    <p class="small muted">${FORMATIONS[S.formation].desc}${fits.get(S.formation) ? ` <b>⭐ Suits your party: ${esc(fits.get(S.formation))}.</b>` : ""} You can switch shape during a run with the ${FORMATIONS[S.formation].icon} button (or F); everyone keeps their spot.</p>
     ${formationBoard()}
+    <div class="row gap"><button class="btn small" id="arrange" ${placed().length > 1 ? "" : "disabled"}>✨ Arrange for me</button><span class="small muted">Puts each hero on the spot that suits them; the leader stays.</span></div>
     <p class="small spot-help">${S.sel !== null ? `Spot ${S.sel + 1} selected${S.sel && spotTag(S.formation, S.sel) ? ` (${TAGS[spotTag(S.formation, S.sel)].icon} ${TAGS[spotTag(S.formation, S.sel)].name}: ${TAGS[spotTag(S.formation, S.sel)].tip})` : S.sel === 0 ? " (★ the leader)" : ""}. Each hero below shows what they'd get there. Tap one to put them there, or tap another spot to swap.${selWho ? ` <button class="btn small ghost" id="spot-clear">Leave spot ${S.sel + 1} open</button>` : ""}` : `Tap a hero to place them, or tap a spot first to choose where. ★ is the leader you steer.`}
       ${open ? `<br><b>${open} open spot${open > 1 ? "s" : ""}</b>: wanderers met on the road can fill ${open > 1 ? "them" : "it"}, and you can recruit them to camp afterwards.` : ""}
       Legends and story allies who join mid-run stand in extra spots behind; nobody is sent home.</p>
@@ -281,7 +285,8 @@ function wireParty(body) {
   body.querySelectorAll("[data-build]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.buildHero = b.dataset.build; S.tab = "build"; renderCamp(); });
   body.querySelectorAll("[data-camp]").forEach((b) => b.onclick = () => { S.campaign = b.dataset.camp; S.chapter = 0; localStorage.setItem("hh-campaign", S.campaign); renderCamp(); });
   const nh = $("#new-hero"); if (nh) nh.onclick = () => openCreator();
-  body.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => { S.formation = b.dataset.form; localStorage.setItem("hh-formation", S.formation); renderCamp(); });
+  body.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => { S.formation = b.dataset.form; localStorage.setItem("hh-formation", S.formation); S.sel = null; const y = campScroll(); renderCamp(); campScroll(y); });
+  const ar = $("#arrange"); if (ar) ar.onclick = () => { S.spots = autoArrange(S.formation, S.spots, (id) => campMember(id, 0)); S.sel = null; redraw(); toast("Arranged: everyone is on a spot that suits them."); };
   body.querySelectorAll("[data-ch]").forEach((b) => b.onclick = () => { S.chapter = +b.dataset.ch; localStorage.setItem("hh-chapter", S.chapter); renderCamp(); });
   body.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; localStorage.setItem("hh-mode", S.mode); renderCamp(); });
   body.querySelectorAll("[data-journal]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.journal = b.dataset.journal; S.tab = "journal"; renderCamp(); campScroll(0); });

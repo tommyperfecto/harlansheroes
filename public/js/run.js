@@ -10,7 +10,7 @@ import {
   CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
   MAX_PARTY, POWERS, spawnRate, hpScale, hpScaleOpen, maxMonsters, xpForLevel, heroBonus, veteranScale,
 } from "./content.js";
-import { FORMATIONS, FORMATION_ORDER, MAX_SPOTS, SPACING, formationEffects } from "./formation.js";
+import { FORMATIONS, FORMATION_ORDER, MAX_SPOTS, SPACING, formationEffects, bonusText } from "./formation.js";
 import { treeFx, heroFx, isMelee, SUBCLASSES, FEATS, FEAT_LEVELS, featAllowed } from "./progression.js";
 
 // Formations, their spots, bonuses and links live in formation.js (shared with the camp).
@@ -137,7 +137,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
   // the shape changes or someone joins, falls or gets back up.
   function refreshForm() {
     const up = S.members.filter((m) => !m.down), L = leader();
-    const r = formationEffects(S.formation, up.map((m) => ({ key: m.uid, name: m.name, spot: m.spot, cls: m.cls, legend: m.legend, atk: m.atk })), L?.uid);
+    const r = formationEffects(S.formation, up.map((m) => ({ key: m.uid, name: m.name, spot: m.spot, cls: m.cls, legend: m.legend, atk: m.atk })), L?.uid, S.members.length);
     for (const m of S.members) m.f = r.each.get(m.uid)?.fx || {};
     S.formFx = r.party; M = mods();
   }
@@ -184,7 +184,7 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
     if (!m.legend) S.banner = { text: `${m.name} is down! Back up in 12s.`, t: 2 };
   }
   function setFormation(f) {
-    S.formation = f; S.banner = { text: `${FORMATIONS[f].icon} ${FORMATIONS[f].name}: ${FORMATIONS[f].bonus.text}`, t: 2 }; refreshForm();
+    S.formation = f; S.banner = { text: `${FORMATIONS[f].icon} ${FORMATIONS[f].name}: ${bonusText(f)}`, t: 3.5 }; refreshForm();
     const b = root.querySelector(".run-form"); if (b) b.textContent = FORMATIONS[f].icon;
   }
   // The first open spot of the party's size, else the next spot past it (the party grows; nobody is sent home).
@@ -691,11 +691,11 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
       const rel = Object.entries(S.relics).map(([id, n]) => `<li>${RELICS[id].icon} ${RELICS[id].name} <b>${n}</b></li>`).join("") || "<li class='muted'>None yet</li>";
       overlay.innerHTML = `<div class="card paused"><h2>Paused</h2><div class="cols"><div><h3>Party</h3><ul>${party}</ul></div><div><h3>Relics</h3><ul>${rel}</ul></div></div>
         <h3>Formation</h3><div class="forms">${FORMATION_ORDER.map((f) => `<button class="chip ${S.formation === f ? "on" : ""}" data-f="${f}">${FORMATIONS[f].icon} ${FORMATIONS[f].name}</button>`).join("")}</div>
-        <p class="small muted form-desc">${FORMATIONS[S.formation].desc} <b>${FORMATIONS[S.formation].bonus.text}.</b></p>
+        <p class="small muted form-desc">${FORMATIONS[S.formation].desc} <b>${bonusText(S.formation)}.</b></p>
         <button class="btn resume">Resume</button> <button class="btn ghost quit">Retreat to camp</button></div>`;
       overlay.classList.remove("hidden");
       overlay.querySelector(".resume").onclick = togglePause;
-      overlay.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { setFormation(b.dataset.f); overlay.querySelectorAll("[data-f]").forEach((c) => c.classList.toggle("on", c === b)); overlay.querySelector(".form-desc").innerHTML = `${FORMATIONS[b.dataset.f].desc} <b>${FORMATIONS[b.dataset.f].bonus.text}.</b>`; });
+      overlay.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { setFormation(b.dataset.f); overlay.querySelectorAll("[data-f]").forEach((c) => c.classList.toggle("on", c === b)); overlay.querySelector(".form-desc").innerHTML = `${FORMATIONS[b.dataset.f].desc} <b>${bonusText(b.dataset.f)}.</b>`; });
       overlay.querySelector(".quit").onclick = () => { if (confirm("Retreat? You keep the gold and experience earned so far.")) finish(false, true); };
     } else { overlay.classList.add("hidden"); last = performance.now(); }
   }
@@ -996,7 +996,8 @@ export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up
       for (const q of S.members) if (q !== tgt && !q.down && q.k.defend && q.hp > q.maxHp * 0.25 && (q.x - tgt.x) ** 2 + (q.y - tgt.y) ** 2 < 55 * 55) { tgt = q; q.blockT = 0.25; break; }
     }
     const k = tgt.k;
-    if (k.dodge && Math.random() < k.dodge) { if (S.nums.length < 70) S.nums.push({ x: tgt.x, y: tgt.y - 40, v: "miss", t: 0.6 }); return tgt; }
+    const dodge = (k.dodge || 0) + (tgt.f?.dodge || 0);
+    if (dodge && Math.random() < dodge) { if (S.nums.length < 70) S.nums.push({ x: tgt.x, y: tgt.y - 40, v: "miss", t: 0.6 }); return tgt; }
     const dr = Math.min(0.8, M.dr + (k.dr || 0) + (tgt.f?.dr || 0) + 0.01 * (tgt.fury || 0) + (tgt !== leader() ? T.guardDr || 0 : 0));
     dmg = Math.max(1, dmg - (k.armor || 0) - (tgt.f?.armor || 0)) * (1 - dr);
     tgt.hp -= dmg * (tgt.guardUntil > S.t || tgt.rageUntil > S.t ? 0.5 : 1); tgt.hurt = 0.2; if (tgt === leader()) S.hurt = 0.25;
