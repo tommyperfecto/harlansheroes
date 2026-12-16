@@ -325,3 +325,10 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .spot-help { background: #fffaf0; border-radius: 8px; padding: 6px 8px; }
 .hero-card.wanderer { cursor: default; }
 .recruits { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---- level-up bar ---- */
+.lvl-bar { background: #fff3c4; border: 2px solid #d8a72a; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 6px #0002; }
+.lvl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.lvl-chips .chip small { opacity: .75; }
+#camp-body { overflow: visible; max-height: none; }
+#h-sub, #h-feats { scroll-margin-top: 175px; }

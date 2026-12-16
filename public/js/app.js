@@ -14,7 +14,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
-const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", spots: JSON.parse(localStorage.getItem("hh-spots") || "null") || JSON.parse(localStorage.getItem("hh-party") || "[]"), sel: null, formation: localStorage.getItem("hh-formation") || "wedge" };
+const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", levelQueue: JSON.parse(localStorage.getItem("hh-levelq") || "[]"), spots: JSON.parse(localStorage.getItem("hh-spots") || "null") || JSON.parse(localStorage.getItem("hh-party") || "[]"), sel: null, formation: localStorage.getItem("hh-formation") || "wedge" };
 const me = () => S.view.me;
 // Two ways to play: Longsaddle free play (endless), or a story campaign chapter by chapter.
 S.mode = localStorage.getItem("hh-mode") === "story" ? "story" : "endless";
@@ -112,6 +112,7 @@ function renderCamp() {
   body.innerHTML = ({ party: partyTab, shop: shopTab, family: familyTab, guide: guideTab, build: buildTab, journal: journalTab })[S.tab]();
   if (S.tab === "journal") wireJournal(body);
   if (S.tab === "party") wireParty(body);
+  if (S.tab === "party" || S.tab === "build") wireLevelBar(body);
   if (S.tab === "shop") wireShop(body);
   if (S.tab === "build") wireBuild(body);
   if (S.tab === "family") { body.querySelectorAll("[data-board]").forEach((b) => b.onclick = () => { S.board = b.dataset.board; S.boardCh = 1; renderCamp(); }); body.querySelectorAll("[data-bch]").forEach((b) => b.onclick = () => { S.boardCh = +b.dataset.bch; renderCamp(); }); }
@@ -130,6 +131,32 @@ function buildLine(h) {
   if (taken) parts.push(`🎖️ ${(h.feats || []).slice(0, slots).filter(Boolean).map((f) => FEATS[f].name).join(", ")}`);
   if (slots > taken) parts.push(`<span class="todo">✨ ${slots - taken} feat${slots - taken > 1 ? "s" : ""} to choose</span>`);
   return parts.join(" · ");
+}
+// What a hero still has to choose: a subclass (from SUBCLASS_LEVEL) and empty feat slots.
+// The camp screen itself scrolls (not the window): read or set its scroll position.
+function campScroll(y) { const el = $("#screen-camp"); if (y !== undefined) el.scrollTop = y; return el.scrollTop; }
+function heroTodo(h) {
+  const s = SUBCLASSES[h.sub], sub = h.level >= SUBCLASS_LEVEL && !(s && subUnlocked(h, s));
+  const feats = featSlots(h.level) - (h.feats || []).slice(0, featSlots(h.level)).filter(Boolean).length;
+  return { sub, feats, any: sub || feats > 0 };
+}
+// Heroes who levelled in the last run: a bar on the party and build screens to hop between them until every choice is made.
+function levelBar() {
+  const q = (S.levelQueue || []).map((id) => me().heroes.find((h) => h.id === id)).filter(Boolean);
+  if (!q.length) return "";
+  const left = q.filter((h) => heroTodo(h).any).length;
+  return `<div class="lvl-bar"><div class="row gap"><b class="grow">⬆️ Level ups${left ? ` · ${left} to finish` : " · all done!"}</b><button class="btn small ghost" data-lvl-done>${left ? "Later" : "Done"}</button></div>
+    <div class="lvl-chips">${q.map((h) => { const t = heroTodo(h); return `<button class="chip ${S.tab === "build" && S.buildHero === h.id ? "on" : ""}" data-lvlhero="${h.id}">${t.any ? "✨" : "✔"} ${esc(h.name)} <small>Lv ${h.level}${t.sub ? " · subclass" : ""}${t.feats ? ` · ${t.feats} feat${t.feats > 1 ? "s" : ""}` : ""}</small></button>`; }).join("")}</div></div>`;
+}
+// Open a hero's build at the first thing they still have to choose.
+function openBuildAt(id) {
+  S.buildHero = id; S.tab = "build"; S.featOpen = null; renderCamp(); campScroll(0);
+  const h = me().heroes.find((x) => x.id === id), t = h && heroTodo(h), el = t && (t.sub ? $("#h-sub") : t.feats ? $("#h-feats") : null);
+  if (el) el.scrollIntoView({ block: "start" });
+}
+function wireLevelBar(body) {
+  body.querySelectorAll("[data-lvlhero]").forEach((b) => b.onclick = () => openBuildAt(b.dataset.lvlhero));
+  const d = body.querySelector("[data-lvl-done]"); if (d) d.onclick = () => { S.levelQueue = []; localStorage.removeItem("hh-levelq"); renderCamp(); };
 }
 function legendRow(l) {
   const i = S.spots.indexOf(l.id), Lg = LEGENDS[l.key], A = ATTACKS[Lg.atk || CLASS_KIT[Lg.cls].atk];
@@ -174,7 +201,7 @@ function partyTab() {
   const heroes = me().heroes, n = partySize();
   const lead = pickable(S.spots[0]), legs = campLegends(), open = S.spots.filter((x) => !x).length, W = me().wanderers || [];
   const selWho = S.sel !== null && pickable(S.spots[S.sel]);
-  return `<h2>Your party</h2>
+  return `${levelBar()}<h2>Your party</h2>
     <h3>Formation</h3><div class="forms">${Object.entries(FORMATIONS).map(([f, F]) => `<button class="chip ${S.formation === f ? "on" : ""}" data-form="${f}">${F.icon} ${F.name}</button>`).join("")}</div>
     <p class="small muted">${FORMATIONS[S.formation].desc} You can still switch shape during a run with the ${FORMATIONS[S.formation].icon} button (or F); everyone keeps their spot.</p>
     ${formationBoard()}
@@ -199,7 +226,7 @@ function partyTab() {
     ${lead ? "" : `<p class="small muted center">Put someone in the ★ leader spot to head out.</p>`}`;
 }
 function wireParty(body) {
-  const redraw = () => { saveSpots(); const y = window.scrollY; renderCamp(); window.scrollTo(0, y); };
+  const redraw = () => { saveSpots(); const y = campScroll(); renderCamp(); campScroll(y); };
   body.querySelectorAll("[data-pick]").forEach((el) => el.onclick = (e) => {
     if (e.target.closest("[data-edit],[data-build]")) return;
     const id = el.dataset.pick, at = S.spots.indexOf(id);
@@ -228,7 +255,7 @@ function wireParty(body) {
   body.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => { S.formation = b.dataset.form; localStorage.setItem("hh-formation", S.formation); renderCamp(); });
   body.querySelectorAll("[data-ch]").forEach((b) => b.onclick = () => { S.chapter = +b.dataset.ch; localStorage.setItem("hh-chapter", S.chapter); renderCamp(); });
   body.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; localStorage.setItem("hh-mode", S.mode); renderCamp(); });
-  body.querySelectorAll("[data-journal]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.journal = b.dataset.journal; S.tab = "journal"; renderCamp(); window.scrollTo(0, 0); });
+  body.querySelectorAll("[data-journal]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.journal = b.dataset.journal; S.tab = "journal"; renderCamp(); campScroll(0); });
   $("#go").onclick = beginRun;
 }
 // Recommended guild power for a chapter, against yours.
@@ -347,15 +374,17 @@ function buildTab() {
       ${cur ? `<div class="featc on cur"><b>${FEATS[cur].icon} ${esc(FEATS[cur].name)}</b><small>${esc(FEATS[cur].desc)}</small></div>` : ""}
       ${open_ ? `${mine.length ? `<small class="fgrp">${CLASSES[cls].name} feats</small><div class="featgrid">${mine.map(card).join("")}</div>` : ""}<small class="fgrp">${i === 4 ? "Epic boons" : "Any class"}</small><div class="featgrid">${any.map(card).join("")}</div>${cur ? `<button class="btn small ghost" data-slot="${i}" data-feat="">Clear this slot</button>` : ""}` : ""}</div>`;
   };
-  return `<button class="btn small ghost" id="build-back">◀ Back to the party</button>
+  const nextUp = (S.levelQueue || []).map((id) => me().heroes.find((x) => x.id === id)).find((x) => x && x.id !== h.id && heroTodo(x).any);
+  return `${levelBar()}<button class="btn small ghost" id="build-back">◀ Back to the party</button>
     <div class="row gap build-head"><canvas data-look='${esc(JSON.stringify(h.look))}' data-size="64"></canvas><div><h2>${esc(h.name)}</h2><div class="small muted">Level ${h.level} ${HERITAGES[h.look.heritage].name} ${CLASSES[cls].name}</div></div></div>
     <h3>Training</h3><p class="small muted">${esc(h.name)}'s own training, bought with guild gold. It's for this hero only, and it's where ${esc(CLASSES[cls].name.toLowerCase())} subclasses are unlocked. Refund any time for every coin back.</p>
     <div class="tree-wrap">${talentTree(tnodes, trank, tstate, S.tnode, "tnode")}${talentInfo(tn, tnodes, trank, trainCost(h, tn.id), `data-train="${tn.id}"`, subNote)}
       <div class="row gap guild-sum"><span>🪙 Trained <b>${spentT}</b></span><button class="btn small ghost" id="untrain" ${spentT ? "" : "disabled"}>↺ Refund ${esc(h.name)}'s training</button></div></div>
-    <h3>Subclass</h3><p class="small muted">${h.level >= SUBCLASS_LEVEL ? "Pick one. You can swap it any time at camp." : `Opens at hero level ${SUBCLASS_LEVEL}.`} The first is open to every hero; the other two are unlocked in Training.</p>
+    <h3 id="h-sub">Subclass</h3><p class="small muted">${h.level >= SUBCLASS_LEVEL ? "Pick one. You can swap it any time at camp." : `Opens at hero level ${SUBCLASS_LEVEL}.`} The first is open to every hero; the other two are unlocked in Training.</p>
     <div class="subs">${subs}</div>
-    <h3>Feats</h3><p class="small muted">One at levels 4, 8, 12, 16, and an Epic Boon at 19. Swap them any time at camp.</p>
-    <div class="feats">${FEAT_LEVELS.map((_, i) => slot(i)).join("")}</div>`;
+    <h3 id="h-feats">Feats</h3><p class="small muted">One at levels 4, 8, 12, 16, and an Epic Boon at 19. Swap them any time at camp.</p>
+    <div class="feats">${FEAT_LEVELS.map((_, i) => slot(i)).join("")}</div>
+    ${nextUp ? `<button class="btn primary big" data-lvlhero="${nextUp.id}">Next: ${esc(nextUp.name)} ▶</button>` : ""}`;
 }
 function wireBuild(body) {
   const h = me().heroes.find((x) => x.id === S.buildHero);
@@ -372,16 +401,20 @@ function wireBuild(body) {
     try { const r = await act("untrain", { heroId: h.id }); toast(`↺ Refunded ${r.refund} gold.`); } catch (e) { toast(e.message, true); }
     renderCamp();
   };
+  // Tapping the subclass you already have does nothing (it used to clear it, and a double tap undid the choice).
   body.querySelectorAll("[data-sub]").forEach((b) => b.onclick = async () => {
-    try { await act("setBuild", { heroId: h.id, sub: h.sub === b.dataset.sub ? null : b.dataset.sub }); } catch (e) { toast(e.message, true); }
-    renderCamp();
+    const id = b.dataset.sub, x = SUBCLASSES[id];
+    if (h.sub === id) return toast(`${h.name} is already ${x.icon} ${x.name}.`);
+    body.querySelectorAll("[data-sub]").forEach((q) => q.disabled = true);
+    try { await act("setBuild", { heroId: h.id, sub: id }); toast(`✔ ${h.name} is now ${x.icon} ${x.name}. Saved; it's active in every run.`); } catch (e) { toast(e.message, true); }
+    const y = campScroll(); renderCamp(); campScroll(y);
   });
   body.querySelectorAll("[data-toggle]").forEach((b) => b.onclick = () => { S.featOpen = S.featOpen === +b.dataset.toggle ? null : +b.dataset.toggle; renderCamp(); });
   body.querySelectorAll("[data-feat]").forEach((sel) => sel.onclick = async () => {
     const feats = Array.from({ length: featSlots(h.level) }, (_, i) => (h.feats || [])[i] || null);
     feats[+sel.dataset.slot] = sel.dataset.feat || null; S.featOpen = null;
-    try { await act("setBuild", { heroId: h.id, feats }); } catch (e) { toast(e.message, true); }
-    renderCamp();
+    try { await act("setBuild", { heroId: h.id, feats }); if (sel.dataset.feat) toast(`✔ ${h.name} took ${FEATS[sel.dataset.feat].name}. Saved.`); } catch (e) { toast(e.message, true); }
+    const y = campScroll(); renderCamp(); campScroll(y);
   });
 }
 // A boss's face for the camp screens.
@@ -634,6 +667,8 @@ function showResults(r, reward) {
     catch (e) { toast(e.message, true); b.disabled = false; }
   });
   $("#to-camp").onclick = () => { S.tab = "party"; openCamp(); };
+  S.levelQueue = (reward?.levelUps || []).filter((l) => !l.id.startsWith("legend:")).map((l) => l.id);
+  localStorage.setItem("hh-levelq", JSON.stringify(S.levelQueue));
   if (reward?.levelUps?.length) levelPops(reward.levelUps.slice());
 }
 // One pop-up per hero who levelled after a run: what the level gave them, and a shortcut to anything new to choose.
@@ -661,7 +696,8 @@ function levelPops(queue) {
   const cf = pop.querySelector("canvas[data-critter]"); if (cf) critterPortrait(cf.dataset.critter, 72).then((src) => { const x = cf.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0); });
   pop.querySelector("[data-next]").onclick = () => { pop.remove(); levelPops(queue); };
   const now = pop.querySelector("[data-now]");
-  if (now) now.onclick = () => { pop.remove(); S.buildHero = h.id; S.tab = "build"; openCamp(); if (queue.length) toast(`${queue.length} more hero${queue.length > 1 ? "es" : ""} levelled up too. Check the party tab.`); };
+  // Choosing now opens the hero's build screen; a bar at the top lists everyone who levelled, so you can hop to the next.
+  if (now) now.onclick = () => { pop.remove(); openCamp(); openBuildAt(h.id); };
 }
 
 start();

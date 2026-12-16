@@ -114,6 +114,11 @@ Playtest note: the plots were hard to follow for anyone who doesn't know the sou
 - Campaign picker is a tree: each campaign is a card (tier, stars, progress); the chosen one opens with its chapters branching beneath it (✅ done, ⚔️ open, 🔒 locked, recommended power).
 - The Leaderboard has a board per mode, made of camp-wide top-5 lists (`state.records` on the server; one player can hold several places; ties go to the earlier run). Each entry shows the value, the player, the party and when. Free play: Longest Survival, Highest Valor, Most foes slain. Each campaign: First to finish, then per chapter (chapter chips) Fastest win and Most foes slain in a win, plus everyone's progress. The lists were seeded once from each player's existing bests.
 
+### After a run: level ups
+- A pop-up per hero who levelled (what they gained). "Choose a subclass / feat" opens that hero's build screen at the choice.
+- A sticky **Level ups** bar on the party and build screens lists every hero who levelled last run (✨ still has choices, ✔ done); tap one to jump to their build, or "Next: <hero> ▶" at the bottom. It persists across reloads (`hh-levelq`) until dismissed.
+- Picking a subclass or feat toasts a "Saved" confirmation. Tapping the subclass a hero already has does nothing (it used to clear it, so a double tap undid the pick).
+
 ## Quest log
 - A small see-through panel under the HP bar. Story: the chapter's fights in order (✓ done, ▸ current with a countdown to the boss, ○ ??? still to come); a stage can set `quest` text. Free play: the next boss and your longest night.
 
