@@ -2,7 +2,9 @@
 import { buildSheet, buildSpec, drawFrame } from "./sprites.js";
 import { critterSheet } from "./critters.js";
 import { loadTiles, tileImg, drawProp, drawBuilding, PROPS } from "./map.js";
-import { campaignOf, chapterOfCampaign, chapterMonsters, fill, title } from "./campaigns.js";
+import { campaignOf, chapterOfCampaign, chapterMonsters, fill, title, prose } from "./campaigns.js";
+import { GUIDE, BOSSES as BOSS_ABOUT } from "./story.js";
+import { drawMap } from "./storymap.js";
 import { HERITAGES, HAIR, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, cleanLook } from "./looks.js";
 import {
   CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, ATTACK_LEVELS, attackStats, levelUpText, RELICS, MONSTERS, CHAPTERS, LEGENDS,
@@ -81,6 +83,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     <div class="cut-catch hidden"></div>
     <div class="dlg hidden"><canvas class="dlg-face" width="64" height="64"></canvas><div class="dlg-body"><b class="dlg-who"></b><p class="dlg-text"></p><small class="dlg-more">Tap to continue ▸</small></div></div>
     <div class="cut-title hidden"></div>
+    <div class="story-card hidden"></div>
     <button class="btn small cut-skip hidden">Skip ⏭</button>
     <div class="run-overlay hidden"></div>`;
   const canvas = root.querySelector("canvas"), ctx = canvas.getContext("2d");
@@ -850,6 +853,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
         S.bossIdx++; const e = spawn(b.id); e.ends = !!b.ends;
         S.banner = { text: `${MONSTERS[b.id].name} has arrived!`, t: 3 }; S.shake = 0.5;
         const n = b.n || 24; if (b.escort) for (let i = 0; i < n; i++) spawn(b.escort, { angle: (i / n) * Math.PI * 2 });
+        if (STORY && BOSS_ABOUT[b.id]) { play([{ bossIntro: b.id }]); return; }
       }
       const ev = ST.events?.[S.eventIdx];
       if (ev && local() >= ev.at) { S.eventIdx++; play(ev.steps); return; }
@@ -1534,6 +1538,36 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
   const CUT = { fade: STORY ? 1 : 0, fadeTo: STORY ? 1 : 0, fadeRes: null, walk: null, wait: null, say: null, skip: false };
   const dlg = root.querySelector(".dlg"), catcher = root.querySelector(".cut-catch"), titleEl = root.querySelector(".cut-title"), skipBtn = root.querySelector(".cut-skip");
   const castOf = (k) => CAMP?.cast[k];
+  const G = STORY ? GUIDE[CAMP.id] || {} : {}, roleOf = (k) => G.roles?.[k]?.role;
+  const cardEl = root.querySelector(".story-card");
+  // A card over the scene (the chapter's map and recap, a boss's introduction). Resolves on a tap or the button.
+  function showCard(html, after) {
+    return new Promise((res) => {
+      if (CUT.skip || S.bot) return res();
+      cardEl.innerHTML = html; cardEl.classList.remove("hidden");
+      CUT.card = { res };
+      after?.(cardEl);
+      cardEl.querySelector("[data-go]")?.addEventListener("click", (e) => { e.stopPropagation(); closeCard(); });
+    });
+  }
+  function closeCard() { if (!CUT.card) return; const r = CUT.card.res; CUT.card = null; cardEl.classList.add("hidden"); cardEl.innerHTML = ""; r(); }
+  // Before a chapter: where we are on the map, and what happened so far.
+  function recapCard() {
+    const R = G.chapters?.[CHAP.id]; if (!R) return;
+    return showCard(`<div class="card recap"><small class="eyebrow">Chapter ${CHAP.id} of ${CAMP.chapters.length} · ${esc(title(CAMP.name))}</small><h2>${esc(title(CHAP.name))}</h2>
+      ${G.map ? `<canvas class="recap-map"></canvas>` : ""}
+      <p class="recap-text"><b>${CHAP.id === 1 ? "Our story begins…" : "Previously…"}</b> ${esc(prose(R.recap))}</p>
+      <button class="btn primary" data-go>Begin ▸</button></div>`, (el) => { const c = el.querySelector(".recap-map"); if (c) requestAnimationFrame(() => drawMap(c, G.map, { done: CHAP.id - 1, next: CHAP.id })); });
+  }
+  // A boss arrives: who they are and why you're fighting them.
+  function bossCard(id) {
+    const about = BOSS_ABOUT[id]; if (!about) return;
+    return showCard(`<div class="card boss-intro"><canvas class="boss-face" width="112" height="112"></canvas><div><small class="eyebrow">${MONSTERS[id].final ? "The final foe" : "Boss"}</small>
+      <h2>${esc(MONSTERS[id].name)}</h2><p>${esc(prose(about))}</p><button class="btn primary" data-go>Fight! ⚔️</button></div></div>`, (el) => {
+      const c = el.querySelector(".boss-face"), x = c.getContext("2d"), sh = monsterSheets[id]; if (!sh) return;
+      x.imageSmoothingEnabled = false; x.drawImage(sh.canvas, 0, 2 * 64, 64, 64, 0, 0, 112, 112);
+    });
+  }
   function enterSegment(seg) {
     S.seg = seg; ST = segStage(seg); S.bossIdx = 0; groundPat = null;
     S.banner = { text: `🌄 ${ST.place}${loop() ? ` · Night ${loop() + 1}` : ""}`, t: 3 };
@@ -1577,6 +1611,8 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       await wait(2.8); titleEl.classList.add("hidden");
     }
     else if (st.say) await sayCut(st.say[0], st.say[1]);
+    else if (st.recap) await recapCard();
+    else if (st.bossIntro) await bossCard(st.bossIntro);
     else if (st.walk) await walkTo(st.walk[0], st.walk[1]);
     else if (st.npc) await placeNpc(st, prev);
     else if (st.npcWalk) {
@@ -1620,16 +1656,18 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       const l = leader(), speaker = who === "hero" ? l : who ? (S.members.find((m) => m.npc === who) || S.actors.find((a) => a.key === who)) : null;
       const name = who === "hero" ? l.name : who ? fill(castOf(who)?.name || who) : "";
       dlg.classList.toggle("narrator", !who);
-      dlg.querySelector(".dlg-who").textContent = name;
+      const role = who && who !== "hero" ? roleOf(who) : null;
+      dlg.querySelector(".dlg-who").innerHTML = `${esc(name)}${role ? ` <small class="dlg-role">${esc(fill(role))}</small>` : ""}`;
       const fc = dlg.querySelector(".dlg-face"), fx = fc.getContext("2d");
       fx.clearRect(0, 0, 64, 64); fx.imageSmoothingEnabled = false;
       if (speaker?.sheet) drawFrame(fx, { canvas: speaker.sheet.canvas, scale: 1 }, "down", 0, 32, 100, 1.6);
       const el = dlg.querySelector(".dlg-text"); el.textContent = "";
       dlg.classList.remove("hidden");
-      CUT.say = { text: title(text, { hero: l.name }), shown: 0, res, el };
+      CUT.say = { text: prose(text, { hero: l.name }), shown: 0, res, el };
     });
   }
   function advance() {
+    if (CUT.card) return closeCard();
     const q = CUT.say;
     if (!q) { if (CUT.wait && !titleEl.classList.contains("hidden")) { const r = CUT.wait.res; CUT.wait = null; r(); } return; }
     if (q.shown < q.text.length) { q.shown = q.text.length; q.el.textContent = q.text; return; }
@@ -1643,6 +1681,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     if (CUT.fadeRes) { CUT.fade = CUT.fadeTo; const r = CUT.fadeRes; CUT.fadeRes = null; r(); }
     for (const a of S.actors) if (a.to) { a.x = a.to.x; a.y = a.to.y; const r = a.to.res; a.to = null; r(); }
     titleEl.classList.add("hidden");
+    closeCard();
   }
   catcher.addEventListener("pointerdown", (e) => { e.preventDefault(); advance(); });
   dlg.addEventListener("pointerdown", (e) => { e.preventDefault(); advance(); });
@@ -1664,6 +1703,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       if (q.shown < q.text.length) { q.shown = Math.min(q.text.length, q.shown + dt * 75); q.el.textContent = q.text.slice(0, Math.floor(q.shown)); }
       if (S.bot) { advance(); advance(); }
     }
+    if (CUT.card && S.bot) closeCard();
     for (const n of S.nums) { n.t -= dt; n.y -= 30 * dt; }
     S.nums = S.nums.filter((n) => n.t > 0);
     for (const p of S.parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 200 * dt; }
@@ -1692,6 +1732,6 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
   raf = requestAnimationFrame(frame);
   // test hook
   window.__run = { S, CUT, finish, gainXp, spawn, addMember, usePower, choices, apply, flushCut, play, stageOver, get ST() { return ST; } };
-  if (STORY) play(CHAP.intro);
+  if (STORY) play([{ recap: true }, ...CHAP.intro]);
   return done;
 }

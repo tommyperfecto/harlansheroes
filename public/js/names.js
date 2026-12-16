@@ -106,7 +106,7 @@ export const NAMES = {
   queen: "the Scaled Queen",            // the five-headed dragon goddess the cult wants to free · was: Tiamat
   speaker: "wyrmspeaker",               // the cult's five leaders are each a... · WotC term (Cult of the Dragon rank)
   speakers: "wyrmspeakers",  // WotC term
-  purpleTitle: "the Purple Wyrmspeaker",  // was: Wearer of Purple (Frulam Mondath's rank)
+  purpleTitle: "the Violet Hand",  // a cult officer's rank (the five wyrmspeakers are white, black, blue, green and red) · was: Wearer of Purple (Frulam Mondath's rank)
   whiteTitle: "the White Wyrmspeaker",  // was: Talis the White's title
   blackTitle: "the Black Wyrmspeaker",  // was: the Black Wyrmspeaker (Rezmir)
   cultRank1: "Dragonclaw",              // cult soldiers · WotC name kept (a Hoard of the Dragon Queen monster)
@@ -119,7 +119,7 @@ export const NAMES = {
   camp2: "the raiders' camp",  // was: the raiders' camp
   hatchery: "the Ashen Hatchery",       // cave where the cult keeps dragon eggs · was: the Dragon Hatchery
   hatchmother: "the Hatchmother",       // a huge drake guarding the eggs (chapter 3) · new; stands in for: the hatchery's guardians
-  purple: "Morvanna Thule",             // the Purple Wyrmspeaker (chapter 3 boss) · was: Frulam Mondath
+  purple: "Morvanna Thule",             // the Violet Hand, a cult officer (chapter 3 boss) · was: Frulam Mondath
   road2: "the Coast Road",  // was: the Trade Way (the caravan north)
   lizardChief: "Zerrik Mudscale",       // lizardfolk war chief paid by the cult (chapter 4) · stands in for: Snapjaw and the lizardfolk (check)
   lodge: "Frostveil Lodge",             // a hunting lodge the cult uses · was: the hunting lodge

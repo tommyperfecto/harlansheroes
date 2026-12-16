@@ -25,6 +25,20 @@ import { NAMES, fillNames } from "./names.js";
 export const fill = (s, extra = {}) => fillNames(s, extra);
 // For titles: "the Echoing Mine" -> "The Echoing Mine".
 export const title = (s, extra) => { const t = fill(s, extra); return t.charAt(0).toUpperCase() + t.slice(1); };
+// For prose: every sentence starts with a capital, even when it starts with a name like "the Scarlet Conclave".
+export const prose = (s, extra) => fill(s, extra).replace(/(^|[.!?]["”]?\s+)(\p{Ll})/gu, (m, a, c) => a + c.toUpperCase());
+// Where a boss is fought: its campaign and chapter.
+export function bossWhere(id) {
+  for (const c of Object.values(CAMPAIGNS)) for (const ch of c.chapters) for (const st of Object.values(ch.stages)) if ((st.bosses || []).some((b) => b.id === id)) return { cid: c.id, ch: ch.id };
+  return null;
+}
+// The cast members a chapter brings on stage (anyone who appears, speaks or joins).
+export function chapterCast(ch) {
+  const out = new Set(), scan = (steps) => { for (const st of steps || []) for (const k of ["npc", "join"]) if (st[k]) out.add(st[k]); for (const st of steps || []) if (st.say && st.say[0] && st.say[0] !== "hero") out.add(st.say[0]); };
+  scan(ch.intro);
+  for (const s of Object.values(ch.stages)) { scan(s.after); for (const e of s.events || []) scan(e.steps); }
+  return [...out];
+}
 
 const PINES = ["pine1", "pine2", "pine3", "pine4", "pine_small", "pine_tiny", "bush", "bush2", "sapling", "flowers2"];
 const CAVE = ["rocks", "rock_big", "boulder", "rocks", "spikes"];
@@ -95,10 +109,7 @@ export const CAMPAIGNS = {
             events: [{
               at: 90, steps: [
                 { npc: "knight", near: [70, -30], dir: "left" },
-                { say: ["knight", "Over here! Quickly, before the big one comes back!"] },
-                { say: ["hero", "{knightShort}! Where's {patronShort}?"] },
-                { say: ["knight", "Gone. They dragged him off to their king at {castle}, map and all. The goblins are working for someone they call {villainTitle}."] },
-                { say: ["knight", "Cut me loose and hand me a sword. I owe these goblins a great deal of pain."] },
+                { say: ["knight", "Over here! Cut me loose and hand me a sword. I'll explain once these goblins are sorry!"] },
                 { join: "knight" },
                 { banner: "🛡️ {knight} joins the party!" },
                 { push: true },
@@ -106,9 +117,10 @@ export const CAMPAIGNS = {
             }],
             final: true,
             after: [
-              { say: ["knight", "That's {bugbear} done. {patronShort} isn't here, but I know where they've taken him."] },
-              { say: ["hero", "{castle}?"] },
-              { say: ["knight", "{castle}. Nobody finds it without a guide, though. Let's get the supplies to {town} first. Someone there will know the way."] },
+              { say: ["knight", "That's {bugbear} done. Now, {patronShort}: they dragged him off to their king at {castle}, map and all."] },
+              { say: ["knight", "The goblins aren't working for themselves, either. They take orders from someone they call {villainTitle}. Whoever that is wants {patronShort}'s map very badly."] },
+              { say: ["hero", "Then we go to {castle}."] },
+              { say: ["knight", "Nobody finds {castle} without a guide, though. Let's get the supplies to {town} first. Someone there will know the way."] },
               { say: [null, "You haul the wagon back onto the road and set out for {town}."] },
             ],
           },
@@ -124,7 +136,7 @@ export const CAMPAIGNS = {
           { title: ["Chapter 2", "{lf2}"] },
           { say: [null, "{town} is a frontier town of crooked fences and stubborn people. Lately it's mostly a town of locked doors."] },
           { walk: [-60, 8] },
-          { say: ["innkeeper", "Travellers! Welcome to {inn}. Come in, quick, and keep your voices down."] },
+          { say: ["innkeeper", "Travellers! Welcome to {inn}, I'm the innkeeper here. Come in, quick, and keep your voices down."] },
           { say: ["innkeeper", "{gang} run this town now. Thugs in red cloaks. They take what they like and hurt anyone who argues."] },
           { npc: "farmer", at: [60, 40], dir: "left" },
           { npcWalk: ["farmer", -60, -10] },
@@ -201,7 +213,6 @@ export const CAMPAIGNS = {
               at: 90, steps: [
                 { npc: "patron", near: [70, -40], dir: "left" },
                 { say: ["patron", "About time! I've been in this cell so long I've named the rats."] },
-                { say: ["patron", "Listen. They took my map, and {villainTitle} has it now. She knows where {forge} is. My brother {brotherShort} is already out at the mine."] },
                 { say: ["hero", "Can you fight?"] },
                 { say: ["patron", "Can I fight? I'm a dwarf! ... No. They've broken my leg. But I can shout. GO ON, LADS! HIT THEM!"] },
                 { buff: "inspire", t: 25 },
@@ -212,6 +223,7 @@ export const CAMPAIGNS = {
             final: true,
             after: [
               { say: ["patron", "{goblinKing}! Ha! Look at him. Serves him right."] },
+              { say: ["patron", "Now listen. They took my map, and {villainTitle} has it. It shows the way to {mine}, and to {forge}, a magic forge my ancestors built. And my brother {brotherShort} is already out there."] },
               { say: ["patron", "Now. The mine is past the old ruins of {ruins}. If {villainTitle} gets {forge} burning again, nothing in these hills will be safe."] },
               { say: ["hero", "Then we'd better get there first."] },
             ],
@@ -228,9 +240,9 @@ export const CAMPAIGNS = {
           { title: ["Chapter 4", "{lf4}"] },
           { say: [null, "{ruins} burned a hundred years ago. Nobody rebuilt it. Something in the ashes made sure of that."] },
           { walk: [-60, 8] },
-          { say: ["druid", "Few come here who aren't lost. Or hunting. Which are you?"] },
+          { say: ["druid", "Few come here who aren't lost. Or hunting. I'm {druid}; these ruins are my home. Which are you?"] },
           { say: ["hero", "We're looking for {mine}."] },
-          { say: ["druid", "Then you'll have to go past {tower}. {dragon} nests there. And {orcChief}'s war band is camped in the ashes."] },
+          { say: ["druid", "Then you'll have to go past {tower}. A green dragon, {dragon}, nests there. And an orc war band is camped in the ashes."] },
           { say: ["druid", "They've smelled you already, I'm afraid. Good luck."] },
           { remove: "druid" },
           { banner: "🔥 Survive {ruins}" },
@@ -428,10 +440,7 @@ CAMPAIGNS.emberfall = {
           events: [{
             at: 80, steps: [
               { npc: "monk", near: [80, -30], dir: "left" },
-              { say: ["monk", "You're not cult! Wonderful! Cut these ropes, would you? {monk}. I was spying on them. Badly, as you can see."] },
-              { say: ["monk", "Listen: the gold isn't the point. They're gathering a hoard for {queen}. They mean to pay her way into the world with it."] },
-              { say: ["hero", "That sounds bad."] },
-              { say: ["monk", "It's the worst thing I've ever heard, and I've heard my abbot sing. Let me fight with you."] },
+              { say: ["monk", "You're not cult! Wonderful! Cut these ropes, would you? {monk}. I was spying on them. Badly, as you can see. Let me fight, and I'll tell you everything after."] },
               { join: "monk" },
               { banner: "👊 {monk} joins the party!" },
               { push: true },
@@ -439,6 +448,9 @@ CAMPAIGNS.emberfall = {
           }],
           final: true,
           after: [
+            { say: ["monk", "Now, what I learned. The gold isn't the point. {cult} worships {queen}, a dragon goddess with five heads, locked out of our world. They're building her a hoard to pay her way back in."] },
+            { say: ["hero", "That sounds bad."] },
+            { say: ["monk", "It's the worst thing I've ever heard, and I've heard my abbot sing. The cult has five leaders, the {speakers}, one for each of her heads. Stop them and we stop her."] },
             { say: ["monk", "The carts left before you got here. But the eggs didn't. They keep dragon eggs in a cave up the valley: {hatchery}."] },
             { say: ["hero", "Dragon eggs. Of course they do."] },
           ],
@@ -480,9 +492,9 @@ CAMPAIGNS.emberfall = {
           final: true,
           after: [
             { say: [null, "{purple} falls, and her chanting stops mid-word. The eggs go cold and quiet."] },
-            { say: ["monk", "Her letters. 'The hoard goes north on {road2}. {white} waits at {lodge}.' Another {speaker}."] },
+            { say: ["monk", "Her letters. 'The hoard goes north on {road2}. {white} waits at {lodge}.' {White} is {whiteTitle}: one of the five {speakers}."] },
             { say: ["hero", "How many of these {speakers} are there?"] },
-            { say: ["monk", "Five, I think. One for each of {queen}'s heads. She's very... thematic."] },
+            { say: ["monk", "Five, one for each of {queen}'s heads: white, black, blue, green and red. She's very... thematic."] },
           ],
         },
       },
@@ -545,7 +557,7 @@ CAMPAIGNS.emberfall = {
         { npc: "monk", at: [-200, 70], dir: "right" },
         { title: ["Chapter 5", "{ef5}"] },
         { say: [null, "Getting onto a flying castle turns out to involve a very long rope, a very short cloud, and screaming. But you're aboard."] },
-        { say: ["monk", "The hoard is in the vault at the heart of {skycastle}. {black} is down there with it. Between us and him: the dragon."] },
+        { say: ["monk", "The hoard is in the vault at the heart of {skycastle}. {black}, {blackTitle}, is down there with it. Between us and him: the dragon."] },
         { say: ["hero", "Of course it is."] },
         { join: "monk" },
         { banner: "☁️ {skycastle}" },
@@ -571,7 +583,7 @@ CAMPAIGNS.emberfall = {
           after: [
             { say: [null, "{black} falls on his own hoard. The castle groans, tips, and begins its long, slow slide out of the sky."] },
             { say: [null, "You ride it down into the sea off {city2}, clinging to a chest of gold the whole way. Most of the hoard sinks. Most of the gold in your chest does not."] },
-            { say: ["monk", "{queen} won't get her hoard. Not this one. But there were five {speakers}, and we've only met three."] },
+            { say: ["monk", "{Queen} won't get her hoard. Not this one. But there were five {speakers}, and we've only stopped two."] },
             { say: ["hero", "Then this isn't over."] },
             { say: [null, "It isn't. But that's a story for heroes with a much bigger guild. (Tier II campaigns open when you finish a Tier I campaign.)"] },
           ],
@@ -606,7 +618,7 @@ CAMPAIGNS.fivewyrms = {
         { title: ["Chapter 1", "{cw1}"] },
         { walk: [-170, 20] },
         { say: ["monk", "You came! Good. {city3} has called every free city to one table: {hall3}, tomorrow at dawn. A war council against {cult}."] },
-        { say: ["monk", "{envoy} chairs it. She's asked for you by name. Mostly because of the flying castle. People talk."] },
+        { say: ["monk", "{envoy} leads it. She's asked for you by name. Mostly because of the flying castle. People talk."] },
         { say: ["hero", "And the cult knows about this council?"] },
         { say: ["monk", "The cult knows everything. Which is why I'd keep your hand near your sword tonight."] },
         { join: "monk" },
@@ -647,7 +659,8 @@ CAMPAIGNS.fivewyrms = {
           after: [
             { say: [null, "{brute} crashes down on the council's own table, which, to be fair, was never going to survive the meeting anyway."] },
             { say: ["envoy", "At dawn the council sits, in a hall with no roof. Fitting. Now, what do we know?"] },
-            { say: ["monk", "Three {speakers} are left: blue, green and red. {redShort}, {redTitle}, leads them. And they have allies: {whiteWyrm}, the oldest white dragon in the north."] },
+            { say: ["monk", "Remember: five {speakers}, one for each head of {queen}. We stopped white and black. Three are left: blue, green and red. {redShort}, {redTitle}, leads them all."] },
+            { say: ["monk", "And they have allies. The worst is {whiteWyrm}, the oldest white dragon in the north."] },
             { say: ["hero", "Then we start with the dragon."] },
             { say: ["envoy", "Of course you do."] },
           ],
@@ -697,8 +710,9 @@ CAMPAIGNS.fivewyrms = {
           final: true,
           after: [
             { say: [null, "{whiteWyrm} falls with a sound like an avalanche, and the whole iceberg rolls in the water. In her hoard you find a letter sealed with a red claw."] },
-            { say: ["marshal", "'The Conclave will deal. Meet their envoy at the edge of {waste}.' Signed, {blue}."] },
-            { say: ["hero", "So {blueTitle} is buying wizards now. Let's see if we can outbid her."] },
+            { say: ["marshal", "'The Conclave will deal. Meet their envoy at the edge of {waste}.' Signed, {blue}. That's {blueTitle}."] },
+            { say: ["monk", "{redOrder} are red-robed wizards from the east. They serve nobody but themselves."] },
+            { say: ["hero", "So the cult is buying wizards now. Let's see if we can outbid them."] },
           ],
         },
       },

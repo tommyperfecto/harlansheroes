@@ -1,9 +1,11 @@
 // The Adventures of Harlan's Heroes: camp UI, roster, shop, family board.
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
-import { loadManifest, buildSheet, drawFrame, portrait, swatch } from "./sprites.js";
+import { loadManifest, buildSheet, buildSpec, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
 import { CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS, CHAPTERS } from "./content.js";
-import { CAMPAIGNS, ENDLESS, UPCOMING, fill, title } from "./campaigns.js";
+import { CAMPAIGNS, ENDLESS, UPCOMING, fill, title, prose, bossWhere, chapterCast } from "./campaigns.js";
+import { GUIDE, BOSSES as BOSS_ABOUT } from "./story.js";
+import { drawMap } from "./storymap.js";
 import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, powerScore, trainingOf, trainRank, trainReqMet, trainCost, trainSpent } from "./progression.js";
 import { startRun, randomLook, FORMATIONS } from "./run.js";
 import { critterPortrait } from "./critters.js";
@@ -100,13 +102,16 @@ function renderCamp() {
   document.querySelectorAll("#camp-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.tab === S.tab));
   const body = $("#camp-body");
   if (S.tab === "build" && !me().heroes.some((h) => h.id === S.buildHero)) S.tab = "party";
-  document.querySelectorAll("#camp-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.tab === S.tab || (S.tab === "build" && c.dataset.tab === "party")));
-  body.innerHTML = ({ party: partyTab, shop: shopTab, family: familyTab, guide: guideTab, build: buildTab })[S.tab]();
+  if (S.tab === "journal" && !CAMPAIGNS[S.journal]) S.tab = "party";
+  document.querySelectorAll("#camp-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.tab === S.tab || ((S.tab === "build" || S.tab === "journal") && c.dataset.tab === "party")));
+  body.innerHTML = ({ party: partyTab, shop: shopTab, family: familyTab, guide: guideTab, build: buildTab, journal: journalTab })[S.tab]();
+  if (S.tab === "journal") wireJournal(body);
   if (S.tab === "party") wireParty(body);
   if (S.tab === "shop") wireShop(body);
   if (S.tab === "build") wireBuild(body);
   if (S.tab === "family") { body.querySelectorAll("[data-board]").forEach((b) => b.onclick = () => { S.board = b.dataset.board; S.boardCh = 1; renderCamp(); }); body.querySelectorAll("[data-bch]").forEach((b) => b.onclick = () => { S.boardCh = +b.dataset.bch; renderCamp(); }); }
   body.querySelectorAll("canvas[data-look]").forEach((c) => portraitInto(c, JSON.parse(c.dataset.look), +c.dataset.size || 56));
+  body.querySelectorAll("canvas[data-monster]").forEach(async (c) => { const p = await monsterPortrait(c.dataset.monster, +c.dataset.size || 64); p.className = c.className; c.replaceWith(p); });
   body.querySelectorAll("canvas[data-critter]").forEach(async (c) => { const src = await critterPortrait(c.dataset.critter, 56); const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, c.width, c.height); });
 }
 
@@ -180,6 +185,7 @@ function wireParty(body) {
   body.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => { S.formation = b.dataset.form; localStorage.setItem("hh-formation", S.formation); renderCamp(); });
   body.querySelectorAll("[data-ch]").forEach((b) => b.onclick = () => { S.chapter = +b.dataset.ch; localStorage.setItem("hh-chapter", S.chapter); renderCamp(); });
   body.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; localStorage.setItem("hh-mode", S.mode); renderCamp(); });
+  body.querySelectorAll("[data-journal]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.journal = b.dataset.journal; S.tab = "journal"; renderCamp(); window.scrollTo(0, 0); });
   $("#go").onclick = beginRun;
 }
 // Recommended guild power for a chapter, against yours.
@@ -193,7 +199,7 @@ function campaignPicker() {
   // A tree: each campaign is a card; the chosen one opens, its chapters branching beneath it.
   return `<div class="camps">${list.map((c) => {
     const open = campOpen(c), g = progOf(me(), c.id), on = S.campaign === c.id && open;
-    const chapters = on ? `<div class="branch">${c.chapters.map((ch) => {
+    const chapters = on ? `<div class="branch"><button class="btn small journal-btn" data-journal="${c.id}">📖 Campaign journal · map, story so far, who's who</button>${c.chapters.map((ch) => {
       const ok = ch.id <= g.cleared + 1, done = ch.id <= g.cleared;
       return `<button class="chapter ${S.chapter === ch.id ? "on" : ""} ${ok ? "" : "locked"} ${done ? "done" : ""}" data-ch="${ch.id}" ${ok ? "" : "disabled"}>
         <span class="chn">${done ? "✅" : ok ? "⚔️" : "🔒"}<small>Ch. ${ch.id}</small></span><span class="grow"><b>${esc(title(ch.name))}</b><small>${ok ? esc(fill(ch.blurb)) : "Finish the chapter before to unlock"}</small>${ok ? powerBadge(c.power?.[ch.id - 1]) : ""}</span></button>`;
@@ -334,6 +340,46 @@ function wireBuild(body) {
     try { await act("setBuild", { heroId: h.id, feats }); } catch (e) { toast(e.message, true); }
     renderCamp();
   });
+}
+// A boss's face for the camp screens.
+async function monsterPortrait(id, size = 64) {
+  const m = MONSTERS[id];
+  if (m.critter) return critterPortrait(m.critter, size);
+  const sh = await buildSpec({ layers: m.layers, scale: 1, build: m.build });
+  const c = document.createElement("canvas"); c.width = size; c.height = size; c.className = "portrait";
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(sh.canvas, 0, 2 * 64, 64, 64, 0, 0, size, size);
+  return c;
+}
+// The campaign journal: the map, the wanted poster, the story so far and everyone you've met.
+function journalTab() {
+  const C = CAMPAIGNS[S.journal], G = GUIDE[C.id] || {}, g = progOf(me(), C.id), done = Math.min(g.cleared, C.chapters.length), n = C.chapters.length;
+  const beaten = (id) => { const w = bossWhere(id); return w && progOf(me(), w.cid).cleared >= w.ch; };
+  const seen = (id) => { const w = bossWhere(id); return w && progOf(me(), w.cid).cleared >= w.ch - 1 && campOpen(CAMPAIGNS[w.cid]); };
+  const W = G.wanted, poster = (id, label, big) => {
+    const known = seen(id) || beaten(id), dead = beaten(id);
+    return `<div class="wanted ${big ? "big" : ""} ${dead ? "dead" : ""} ${known ? "" : "unknown"}"><canvas data-monster="${id}" data-size="${big ? 96 : 64}" class="wface"></canvas>
+      <b>${known ? esc(MONSTERS[id].name.split(",")[0]) : "???"}</b><small>${esc(title(label || ""))}</small>${dead ? `<span class="stamp">Defeated</span>` : ""}</div>`;
+  };
+  const wanted = W ? `<h3>📜 ${esc(title(W.title))}</h3><div class="wanted-board">${W.list.map((id, i) => poster(id, W.labels?.[i])).join("")}${W.center ? poster(W.center, W.centerLabel, true) : ""}</div>` : "";
+  const story = C.chapters.slice(0, done).map((ch) => `<li class="small"><b>${esc(title(ch.name))}.</b> ${esc(prose(G.chapters?.[ch.id]?.summary || ""))}</li>`).join("");
+  const next = done < n ? C.chapters[done] : null;
+  const met = new Map(); C.chapters.slice(0, Math.max(done, 0)).forEach((ch) => chapterCast(ch).forEach((k) => met.set(k, ch.id)));
+  const allies = [...met.keys()].filter((k) => C.cast[k]).map((k) => { const c = C.cast[k], R = G.roles?.[k] || {}; return `<div class="who"><canvas data-look='${esc(JSON.stringify(cleanLook(c.look)))}' data-size="56"></canvas><div><b>${esc(fill(c.name))}</b> <small class="muted">${esc(fill(R.role || ""))}</small><p class="small">${esc(prose(R.about || ""))}</p></div></div>`; }).join("");
+  const foes = C.chapters.slice(0, done).flatMap((ch) => Object.values(ch.stages).flatMap((s) => (s.bosses || []).map((b) => b.id))).map((id) => `<div class="who foe"><canvas data-monster="${id}" data-size="56"></canvas><div><b>${esc(MONSTERS[id].name)}</b> <span class="pill">Defeated</span><p class="small">${esc(prose(BOSS_ABOUT[id] || ""))}</p></div></div>`).join("");
+  return `<button class="btn small ghost" id="journal-back">◀ Back to the party</button>
+    <h2>📖 ${esc(title(C.name))}</h2><p class="small muted">${esc(prose(C.blurb))}</p>
+    ${G.map ? `<canvas class="journal-map"></canvas>` : ""}
+    ${wanted}
+    <h3>📜 The story so far</h3>
+    ${story ? `<ol class="story-so-far">${story}</ol>` : `<p class="small muted">Nothing yet. Every tale starts somewhere.</p>`}
+    ${next ? `<div class="next-up"><b>Next: Chapter ${next.id}, ${esc(title(next.name))}</b><p class="small">${esc(prose(G.chapters?.[next.id]?.recap || next.blurb))}</p></div>` : `<p class="small"><b>🏆 Campaign complete!</b></p>`}
+    <h3>🤝 Friends</h3>${allies ? `<div class="who-list">${allies}</div>` : `<p class="small muted">You'll meet people as you go.</p>`}
+    <h3>💀 Foes</h3>${foes ? `<div class="who-list">${foes}</div>` : `<p class="small muted">None defeated yet.</p>`}`;
+}
+function wireJournal(body) {
+  $("#journal-back").onclick = () => { S.tab = "party"; renderCamp(); };
+  const C = CAMPAIGNS[S.journal], G = GUIDE[C.id], c = body.querySelector(".journal-map"), done = progOf(me(), C.id).cleared;
+  if (c && G?.map) requestAnimationFrame(() => drawMap(c, G.map, { done, next: done < C.chapters.length ? done + 1 : 0 }));
 }
 // The Leaderboard: one board for free play and one per campaign, each made of camp-wide top-5 lists.
 function familyTab() {

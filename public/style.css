@@ -269,3 +269,43 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .tree-wrap .guild-sum { color: #f3e6c4; justify-content: center; }
 .branches .cnt { background: var(--gold); color: var(--ink); border-radius: 99px; padding: 0 .45em; font-size: .75em; }
 @media (prefers-reduced-motion: reduce) { .tnode.can .ticon { animation: none; } }
+
+/* ---- story guidance: the chapter card, boss introductions, speaker roles ---- */
+.story-card { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(10, 6, 4, 0.55); }
+.story-card .card { max-width: 440px; width: 100%; max-height: 100%; overflow: auto; animation: cardin .35s ease both; }
+.story-card .eyebrow { display: block; font: 700 .7rem system-ui; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.story-card h2 { margin: 2px 0 8px; }
+.recap-map { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 6px; margin-bottom: 8px; }
+.recap-text { line-height: 1.45; margin: 0 0 10px; }
+.story-card .btn.primary { width: 100%; }
+.boss-intro { display: flex; gap: 12px; align-items: center; border: 3px solid #8a2a1a; background: linear-gradient(#fff6e0, #f0dcb0); }
+.boss-intro .boss-face { width: 112px; height: 112px; flex: none; image-rendering: pixelated; background: radial-gradient(#6a2a1a, #2a1008); border: 2px solid var(--edge); border-radius: 10px; }
+.boss-intro p { margin: 0 0 10px; line-height: 1.4; }
+@media (max-width: 420px) { .boss-intro { flex-direction: column; text-align: center; } }
+@keyframes cardin { from { transform: translateY(14px) scale(.97); opacity: 0; } }
+.dlg-role { color: #c9b48a; font: italic .78rem system-ui; margin-left: 4px; }
+
+/* ---- campaign journal ---- */
+.journal-btn { display: block; width: calc(100% - 10px); margin: 6px 0 8px 10px; }
+.journal-map { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 8px; margin: 8px 0; }
+.wanted-board { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px; background: #6b4a2a; border-radius: 10px; box-shadow: inset 0 0 18px #0008; }
+.wanted { position: relative; width: 92px; padding: 6px 4px 8px; background: #f3e1b4; border: 1px solid #a8844a; box-shadow: 0 2px 4px #0006; text-align: center; transform: rotate(-1.5deg); display: flex; flex-direction: column; align-items: center; gap: 2px; overflow: hidden; }
+.wanted:nth-child(even) { transform: rotate(1.8deg); }
+.wanted.big { order: -1; width: 100%; max-width: 200px; flex-basis: 100%; transform: none; background: #f6e6bc; }
+.wanted.big::before { content: "WANTED"; font: 900 .8rem Georgia, serif; letter-spacing: .3em; color: #6a2a1a; }
+.wanted .wface { width: 64px; height: 64px; image-rendering: pixelated; background: #e0c890; border: 1px solid #a8844a; }
+.wanted.big .wface { width: 96px; height: 96px; }
+.wanted b { font: 700 .78rem Georgia, serif; line-height: 1.1; }
+.wanted small { font-size: .68rem; color: #6a4a2a; line-height: 1.1; }
+.wanted.unknown .wface { filter: brightness(0) opacity(.55); }
+.wanted.dead .wface { filter: grayscale(1) opacity(.6); }
+.wanted .stamp { position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg); border: 3px solid #b0201a; color: #b0201a; font: 900 .72rem system-ui; letter-spacing: .1em; text-transform: uppercase; padding: 1px 5px; border-radius: 4px; background: rgba(255, 240, 220, .6); }
+.wanted.big .stamp { font-size: 1rem; }
+.story-so-far { padding-left: 1.2em; } .story-so-far li { margin-bottom: 6px; line-height: 1.4; }
+.next-up { background: #fff6dc; border: 2px dashed var(--edge); border-radius: 10px; padding: 8px 10px; }
+.next-up p { margin: 4px 0 0; }
+.who-list { display: flex; flex-direction: column; gap: 6px; }
+.who { display: flex; gap: 10px; align-items: flex-start; background: #fffaf0; border: 1px solid var(--parch2); border-radius: 8px; padding: 6px 8px; }
+.who canvas, .who .portrait { width: 56px; height: 56px; flex: none; image-rendering: pixelated; background: #e8d6a8; border-radius: 6px; }
+.who.foe canvas, .who.foe .portrait { background: #3a2016; }
+.who p { margin: 2px 0 0; }

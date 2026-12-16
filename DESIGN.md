@@ -68,7 +68,7 @@ Mine scenery (drawn in `run.js` `drawScenery`): the `mine` floor, `rails`, `mine
 To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its names to names.js. The server and camp UI read the list.
 
 #### Wings over Emberfall (Campaign II, Tier I; beats follow a classic dragon-cult campaign, all names and text original)
-- 1 Emberfall Burns (streets: Snarlscale; keep: Cyrrak the half-dragon, Marshal Tessa joins). 2 The Raiders' Trail (Kessa; the camp: Sparkmaw, Brother Ivo rescued). 3 The Ashen Hatchery (the Hatchmother; Morvanna, Purple Wyrmspeaker). 4 The Long Road North (Zerrik's lizardfolk; Sable, White Wyrmspeaker at Frostveil Lodge). 5 Castle in the Clouds (Stormtalon the Blue; Vorgath, Black Wyrmspeaker).
+- 1 Emberfall Burns (streets: Snarlscale; keep: Cyrrak the half-dragon, Marshal Tessa joins). 2 The Raiders' Trail (Kessa; the camp: Sparkmaw, Brother Ivo rescued). 3 The Ashen Hatchery (the Hatchmother; Morvanna of the Violet Hand (a rank, not one of the five)). 4 The Long Road North (Zerrik's lizardfolk; Sable, White Wyrmspeaker at Frostveil Lodge). 5 Castle in the Clouds (Stormtalon the Blue; Vorgath, Black Wyrmspeaker).
 - New foes: kobolds (plain, slinger, winged), cultists, dragonclaws, adepts (casters), guard/frost drakes (the dragon critter recolored), dragonsworn half-dragons.
 - Diff 1.15 to 2.2 (a touch above The Lost Forge), pays ×1.25.
 
@@ -77,6 +77,17 @@ To add a campaign: add an entry to `CAMPAIGNS` (chapters, stages, cast) and its 
 - The Scaled Queen (`queen` critter: the red dragon with four more heads) breathes each colour in turn (`breaths`), two heads at once below half health, and calls drakes (`summon`).
 - New foes: cult assassins, winter wolves, ice trolls, tomb guards, storm and thorn adepts, venom and fire drakes.
 - Diff 2.45 to 3.6, pays ×1.6, recommended power 240 to 540. Balance is a first pass (god-mode runs only).
+
+### Story guidance (`story.js`, `storymap.js`)
+Playtest note: the plots were hard to follow for anyone who doesn't know the source adventures. So the game now walks players through them:
+- **Recap card** before each chapter (`{recap:true}` step, played before `intro`): the campaign map with the route so far, then "Our story begins…" or "Previously…" from `GUIDE[cid].chapters[n].recap`.
+- **Boss intro card** the first time each story boss spawns (`{bossIntro:id}`): a big portrait plus one line saying who this is and why we fight them (`BOSSES` in story.js).
+- **Campaign journal** (📖 button under the chosen campaign in camp): the map, a wanted board (lostforge: Thornhollow's wanted list around the Night Weaver; dragon campaigns: the five wyrmspeakers around the Scaled Queen; silhouettes until reached, stamped Defeated once beaten), the story so far (a summary per cleared chapter), what's next, friends met (portrait, role, who they are) and foes beaten.
+- **Roles in dialogue**: the speaker box shows a role after the name ("a monk who knows the cult"), from `GUIDE[cid].roles`.
+- **Writing rule**: mid-fight bubbles are short calls to action; anything the player must understand (who took whom, where we go next, who the villain is) goes in the `after` script or the recap, when nothing is shooting at them. Name things by role first, proper name second ("the cult's assassin, {assassin}").
+- Text through `prose()` (campaigns.js) capitalizes after sentence ends, so `{the…}` names work at the start of a sentence.
+- Map data: `GUIDE[cid].map` holds `marks` (forest, hills, snow, sand, volcano, sea, river, road at 0–1 coords) and `stops` (one per chapter: x, y, icon, label). `drawMap(canvas, map, {done, next})` draws the parchment, solid route behind, dashed route ahead.
+- To add a campaign, also add its `GUIDE` entry and its bosses to `BOSSES`.
 
 ### Tiers
 - Every campaign has `tier`, `pay` (gold multiplier) and `power` (recommended guild power per chapter, compared with `powerScore`: invested gold / 100 + 5 × the top three hero levels).
