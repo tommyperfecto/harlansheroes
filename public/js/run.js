@@ -13,14 +13,20 @@ import {
 import { treeFx, heroFx, isMelee, SUBCLASSES, FEATS, FEAT_LEVELS, featAllowed } from "./progression.js";
 
 const SPACING = 24;
-// Formation slots: [side, forward] offsets from the leader, rotated to the direction of travel.
-// Slot 1 and onward are filled toughest-first.
+// Formation spots: [side, forward] offsets from the leader (spot 0), rotated to the direction of travel.
+// Players place each hero on a spot before a run; anyone joining takes the first open spot, then the spots past the party size.
+// Every formation has MAX_SPOTS spots, so a party that grows past its size (a legend, a story ally) still keeps formation.
+export const MAX_SPOTS = 12;
+const ringSpots = () => [[0, 0], ...Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + Math.PI / 2; return [Math.round(Math.cos(a) * 34), Math.round(Math.sin(a) * 34)]; }),
+  ...Array.from({ length: 5 }, (_, i) => { const a = ((i + 0.5) / 6) * Math.PI * 2 + Math.PI / 2; return [Math.round(Math.cos(a) * 62), Math.round(Math.sin(a) * 62)]; })];
 export const FORMATIONS = {
-  column: { name: "Column", icon: "🐍", desc: "Single file behind the leader. Easy to steer, but the tail is exposed." },
-  wedge: { name: "Wedge", icon: "🔺", desc: "The leader at the point, the toughest heroes on the flanks.", slots: [[0, 0], [-24, -20], [24, -20], [-46, -40], [46, -40], [0, -36]] },
-  line: { name: "Battle Line", icon: "🛡️", desc: "Shoulder to shoulder, toughest on the ends. A wide front for melee.", slots: [[0, 0], [-52, 0], [52, 0], [-26, 0], [26, 0], [0, -26]] },
-  ring: { name: "Ring", icon: "⭕", desc: "Companions circle the leader and take the hits first.", slots: [[0, 0], ...Array.from({ length: 5 }, (_, i) => { const a = (i / 5) * Math.PI * 2 + Math.PI / 2; return [Math.cos(a) * 32, Math.sin(a) * 32]; })] },
+  column: { name: "Column", icon: "🐍", desc: "Single file behind the leader, in spot order. Easy to steer, but the tail is exposed." },
+  wedge: { name: "Wedge", icon: "🔺", desc: "The leader at the point; tough heroes on the flanks shield the ones in the middle.", slots: [[0, 0], [-24, -20], [24, -20], [-46, -40], [46, -40], [0, -36], [-68, -60], [68, -60], [-22, -58], [22, -58], [-44, -78], [44, -78]] },
+  line: { name: "Battle Line", icon: "🛡️", desc: "Shoulder to shoulder, a wide front for melee. Put the toughest on the ends.", slots: [[0, 0], [-26, 0], [26, 0], [-52, 0], [52, 0], [0, -26], [-78, 0], [78, 0], [-26, -26], [26, -26], [-52, -26], [52, -26]] },
+  ring: { name: "Ring", icon: "⭕", desc: "Companions circle the leader and take the hits first.", slots: ringSpots() },
 };
+// Where spot i sits, for any formation (the column's spots follow the leader's trail in a run; this is its straight-line picture).
+export const spotOffset = (f, i) => FORMATIONS[f]?.slots?.[i] || [0, -SPACING * i];
 const FORMATION_ORDER = Object.keys(FORMATIONS);
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -63,10 +69,10 @@ function flashOf(sheet) {
 function hashf(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 /**
- * startRun({ root, party:[{id,name,look,level}], bench:[same], up:{upgradeId:rank} })
+ * startRun({ root, party:[{id,name,look,level,spot}], size (formation spots the player can fill), up:{upgradeId:rank} })
  * Resolves with { victory, seconds, kills, gold, xp, heroIds, level, quit }
  */
-export async function startRun({ root, party, bench = [], legends = {}, up = {}, formation = "wedge", mode = "endless", campaign = "lostforge", chapter = 1, best = 0 }) {
+export async function startRun({ root, party, size = MAX_PARTY, legends = {}, up = {}, formation = "wedge", mode = "endless", campaign = "lostforge", chapter = 1, best = 0 }) {
   // Two kinds of run. Free play: Longsaddle's five places come round every 5 minutes, harder each time, until the party falls.
   // Story: a chapter of a campaign, its stages and cut scenes played in order.
   const STORY = mode === "story";
@@ -105,7 +111,6 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     trail: [], members: [], enemies: [], shots: [], fx: [], zones: [], gems: [], pickups: [], nums: [], parts: [],
     nextSpawn: 0, nextElite: 75, nextRing: STORY ? 150 : 240, st: 0, seg: 0, eventIdx: 0, stageDone: false, afterAt: 0, cutting: 0, actors: [], props: [], eshots: [], formation: FORMATIONS[formation] ? formation : "wedge", fa: Math.PI / 2, bossIdx: 0, pendingLevels: 0, tank: null, tankUntil: 0, shake: 0, banner: null, uid: 1,
   };
-  const bench2 = bench.slice();
   // Timed, stacking buffs from Valor picks once a party runs out of upgrades. Each stack has its own timer; at the cap a pick refreshes the oldest.
   const OVER = { dmg: 0.35, cd: 0.15, dur: 30, max: 3 }, BOON = { dmg: 0.2, dr: 0.1, heal: 25, dur: 30, max: 3 };
   const live = (arr) => { if (!arr) return 0; while (arr.length && arr[0] <= S.t) arr.shift(); return arr.length; };
@@ -187,6 +192,9 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     S.formation = f; S.banner = { text: `${FORMATIONS[f].icon} ${FORMATIONS[f].name}`, t: 1.2 };
     const b = root.querySelector(".run-form"); if (b) b.textContent = FORMATIONS[f].icon;
   }
+  // The first open spot of the party's size, else the next spot past it (the party grows; nobody is sent home).
+  const freeSpot = () => { const used = new Set(S.members.map((m) => m.spot)); for (let i = 0; ; i++) if (!used.has(i)) return i; };
+  const openSpots = () => { const used = new Set(S.members.map((m) => m.spot)); let n = 0; for (let i = 0; i < size; i++) if (!used.has(i)) n++; return n; };
   async function addMember(h, temp = false) {
     const Lg = h.legend ? LEGENDS[h.legend] : null;
     const look = Lg && Lg.critter ? null : cleanLook(h.look), cls = Lg ? Lg.cls : look.cls;
@@ -196,7 +204,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     for (const src of [CLASS_ROLE[cls]?.k, Lg?.k]) if (src) for (const [kk, v] of Object.entries(src)) k[kk] = (k[kk] || 0) + v;
     const critter = (Lg && Lg.critter) || k.critter || null;
     const m = {
-      uid: S.uid++, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: k.atk || Lg?.atk || CLASS_KIT[cls].atk, k, critter, fury: 0, odT: [],
+      uid: S.uid++, spot: h.spot ?? freeSpot(), wsub: temp ? h.sub || null : null, wfeats: temp ? h.feats || [] : null, id: temp ? null : h.id, name: h.name, look, cls, legend: h.legend || null, level: h.level || 1, atk: k.atk || Lg?.atk || CLASS_KIT[cls].atk, k, critter, fury: 0, odT: [],
       alvl: Math.min(8, heroBonus(h.level || 1).startAtk + (T.startAtk || 0) + (k.cstart || 0) + (S.members.length ? T.rally || 0 : 0)), cd: rnd(0.3, 1), sheet: critter ? await critterSheet(critter) : await buildSheet(look),
       x: 0, y: 0, dir: "down", fx: 0, fy: 1, frame: 0, healT: 4, orbit: 0, orbitA: rnd(6), hp: 0, maxHp: 0, down: false, downT: 0, hurt: 0, pcd: (Lg ? Lg.power : POWERS[cls]).cd * (k.charged || T.charged ? 0 : 0.5), guardUntil: 0, rageUntil: 0,
     };
@@ -210,7 +218,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     const lead = S.members.length ? leader() : null;
     if (lead) { m.x = lead.x; m.y = lead.y; }
     for (const p of S.pets) if (p.owner === m) { p.x = m.x - 16; p.y = m.y + 10; }
-    S.members.push(m);
+    S.members.push(m); S.members.sort((a, b) => a.spot - b.spot);
     if (Lg) say(m, Lg.say.join, 3);
     recomputeHp();
     buildPowerBar();
@@ -229,7 +237,7 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     if (S.cutting) { if (e.type === "keydown" && (k === " " || k === "enter")) { e.preventDefault(); advance(); } if (e.type === "keydown" && k === "escape") flushCut(); return; }
     if (e.type === "keydown" && (k === "escape" || k === "p")) togglePause();
     if (e.type === "keydown" && k === "f" && !S.paused) nextFormation();
-    if (e.type === "keydown" && /^[1-6]$/.test(k) && S.members[+k - 1]) usePower(S.members[+k - 1]);
+    if (e.type === "keydown" && /^[1-9]$/.test(k) && S.members[+k - 1]) usePower(S.members[+k - 1]);
   };
   window.addEventListener("keydown", onKey); window.addEventListener("keyup", onKey);
   canvas.addEventListener("pointerdown", (e) => { if (joy.on) return; joy.on = true; joy.id = e.pointerId; joy.sx = joy.x = e.clientX; joy.sy = joy.y = e.clientY; canvas.setPointerCapture(e.pointerId); });
@@ -593,31 +601,22 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       else { const n = live(m.odT); opts.push({ kind: "over", m, w: 1.4, icon: "💥", title: `${m.name}: Overdrive${n ? ` (${n}/${OVER.max} active)` : ""}`, desc: `For ${OVER.dur}s: +${OVER.dmg * 100}% damage and ${OVER.cd * 100}% faster attacks for ${m.name}. Stacks up to ${OVER.max}${n >= OVER.max ? "; at the cap it refreshes the oldest stack" : ""}.` }); }
     }
     { const n = live(S.boonT); opts.push({ kind: "boon", w: 0.5, icon: "🎖️", title: `Heroic Boon${n ? ` (${n}/${BOON.max} active)` : ""}`, desc: `Heals the party ${BOON.heal}%, then for ${BOON.dur}s: +${BOON.dmg * 100}% damage and ${BOON.dr * 100}% less damage taken for everyone. Stacks up to ${BOON.max}${n >= BOON.max ? "; at the cap it refreshes the oldest stack" : ""}.` }); }
-    // Legends of Longsaddle: rare on a first meeting, about 5x as common once they have joined your camp.
-    // With a full party one can still turn up, and takes the place of a wanderer (or your lowest-level hero).
-    const names = new Set(S.members.map((m) => m.name.trim().toLowerCase()));
-    const full = S.members.length >= MAX_PARTY;
-    const out_ = full ? S.members.filter((m) => !m.legend && !m.npc).sort((a, b) => (!a.id ? -1 : 0) - (!b.id ? -1 : 0) || a.level - b.level)[0] : null;
+    // Legends: rare. One who turns up just joins: the party grows past its size and nobody is sent home.
+    const names = new Set(S.members.map((m) => m.name.trim().toLowerCase())), open = openSpots();
     for (const [key, Lg] of Object.entries(LEGENDS)) {
-      if (names.has(Lg.name.toLowerCase()) || Math.random() >= Lg.chance * (legends[key] ? 5 : 1)) continue;
-      if (full && !out_) continue;
+      if (S.members.length >= MAX_SPOTS || names.has(Lg.name.toLowerCase()) || Math.random() >= Lg.chance) continue;
       const lvl = legends[key]?.level;
-      opts.push({ kind: "recruit", legend: key, replace: out_, swap: full, cls: Lg.cls, w: full ? 4 : S.members.length === 1 ? 1000 : 3.5, icon: "⭐",
-        title: `${Lg.name} the ${Lg.title} ${full ? "wants to join!" : "joins!"}`,
-        desc: `${lvl ? `Lv ${lvl}, from your camp. ` : "A legend! Find them once and they join your camp. "}${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}${full ? " Your party is full: choose who heads back to camp (they keep what they earned)." : ""}` });
+      opts.push({ kind: "recruit", legend: key, cls: Lg.cls, w: 3.5, icon: "⭐", title: `${Lg.name} the ${Lg.title} joins!`,
+        desc: `${lvl ? `Lv ${lvl}, from your camp. ` : "A legend! Find them once and they join your camp. "}${Lg.power.icon} ${Lg.power.name} ${Lg.power.desc}${open ? "" : " Your formation is full, so they stand in an extra spot."}` });
     }
-    if (S.members.length < MAX_PARTY) {
-      // Your own camp heroes come first; a wandering stranger is the other option.
-      const solo = S.members.length === 1, w = solo ? 1000 : S.members.length <= 2 ? 6 : 3.5;
-      const h = bench2[0];
-      if (h) { const cls = cleanLook(h.look).cls; opts.push({ kind: "recruit", h, cls, w, icon: "➕", title: `${h.name} joins!`, desc: `Lv ${h.level} ${CLASSES[cls].name}: ${CLASS_KIT[cls].blurb}` }); }
-      // Wanderers come trained: a random subclass and feats, so a stranger is worth taking on.
+    // Open spots in the formation: wanderers on the road can fill them, and can be recruited to camp after the run.
+    if (open) {
       const cls = pick(Object.keys(CLASSES).filter((c) => !S.members.some((m) => m.cls === c)));
       const subs = Object.entries(SUBCLASSES).filter(([, x]) => x.cls === cls), [sub, SB] = pick(subs);
       const lvl = Math.max(3, Math.round(S.members.reduce((a, m) => a + m.level, 0) / S.members.length) - 1), feats = [];
       FEAT_LEVELS.forEach((L, i) => { if (lvl >= L) { const ok = Object.keys(FEATS).filter((f) => featAllowed(f, i, cls) && (FEATS[f].repeat || !feats.includes(f))); const cf = ok.filter((f) => FEATS[f].cls); feats.push(pick(cf.length && Math.random() < 0.6 ? cf : ok)); } });
-      opts.push({ kind: "recruit", cls, sub, feats, lvl, w: h ? (solo ? 500 : 1.5) : w, icon: "🧭", title: `A wandering ${clsName(cls).toLowerCase()} joins!`,
-        desc: `${SB.icon} ${SB.name}${feats.length ? ` · ${feats.map((f) => FEATS[f].name).join(", ")}` : ""}. ${CLASS_ROLE[cls].role}: ${CLASS_KIT[cls].blurb} (just for this run)` });
+      opts.push({ kind: "recruit", cls, sub, feats, lvl, w: S.members.length === 1 ? 1000 : 8, icon: "🧭", title: `A wandering ${clsName(cls).toLowerCase()} joins!`,
+        desc: `${SB.icon} ${SB.name}${feats.length ? ` · ${feats.map((f) => FEATS[f].name).join(", ")}` : ""}. ${CLASS_ROLE[cls].role}: ${CLASS_KIT[cls].blurb} Fills an open spot (${open} left); you can recruit them to camp after the run.` });
     }
     const owned = Object.keys(S.relics);
     for (const [id, r] of Object.entries(RELICS)) {
@@ -640,24 +639,14 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
     else if (o.kind === "boon") { stack(S.boonT, BOON); healEach(BOON.heal); M = mods(); for (const q of living()) S.fx.push({ kind: "heal", x: q.x, y: q.y, t: 0.8, max: 0.8 }); }
     else if (o.kind === "recruit" && o.legend) {
       const Lg = LEGENDS[o.legend], known = legends[o.legend];
-      if (o.replace && S.members.includes(o.replace)) removeMember(o.replace);
       const m = await addMember({ name: Lg.name, look: Lg.look, legend: o.legend, level: known?.level || Math.max(1, Math.round(S.members.reduce((a, q) => a + q.level, 0) / S.members.length)) }, true);
       m.id = `legend:${o.legend}`;
     }
     else if (o.kind === "relic") { S.relics[o.id] = (S.relics[o.id] || 0) + 1; recomputeHp(); }
     else if (o.kind === "recruit") {
-      if (o.h) { bench2.splice(bench2.indexOf(o.h), 1); await addMember(o.h); }
-      else await addMember({ name: pick(WANDERER_NAMES.filter((n) => !S.members.some((m) => m.name === n))), look: randomLook(o.cls), level: o.lvl || 1, sub: o.sub, feats: o.feats }, true);
+      await addMember({ name: pick(WANDERER_NAMES.filter((n) => !S.members.some((m) => m.name === n))), look: randomLook(o.cls), level: o.lvl || 1, sub: o.sub, feats: o.feats }, true);
     } else if (o.kind === "gold") S.gold += 25;
     else if (o.kind === "heal") healEach(40, 99);
-  }
-  // A hero leaving mid-run (a legend took their place) still gets their share at the end.
-  function removeMember(m) {
-    S.members.splice(S.members.indexOf(m), 1); if (m.id) S.left.push(m.id);
-    S.pets = S.pets.filter((p) => p.owner !== m);
-    if (S.tank === m) S.tankUntil = 0;
-    S.banner = { text: `${m.name} heads back to camp.`, t: 2 };
-    recomputeHp(); buildPowerBar();
   }
   async function showLevelUp() {
     if (S.bot) {
@@ -676,22 +665,13 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       S.pendingLevels--;
       if (S.pendingLevels > 0) { S.level++; render(); } else { overlay.classList.add("hidden"); S.paused = false; last = performance.now(); }
     };
-    // A legend turning up with a full party: you pick who makes room (never a legend or a story ally).
-    const pickSwap = (o, list) => {
-      const Lg = LEGENDS[o.legend], can = S.members.filter((m) => !m.legend && !m.npc);
-      overlay.innerHTML = `<div class="card levelup"><h2>⭐ ${esc(Lg.name)} joins!</h2><p class="muted">Who heads back to camp to make room? They keep the gold and experience earned so far.</p>
-        <div class="choices">${can.map((m, i) => `<button class="choice" data-m="${i}"><span class="ci">${ATTACKS[m.atk].icon}</span><span><b>${esc(m.name)}${m.id ? "" : " (wanderer)"}</b><small>Lv ${m.level} ${esc(clsName(m.cls))} · ${ATTACKS[m.atk].name} ${m.alvl}${live(m.odT) ? ` · 💥 Overdrive ×${live(m.odT)}` : ""} · ${Math.round(m.hp)}/${m.maxHp} HP</small></span></button>`).join("")}</div>
-        <button class="btn small ghost back">◀ Back</button></div>`;
-      overlay.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => choose({ ...o, replace: can[+b.dataset.m] }));
-      overlay.querySelector(".back").onclick = () => render(list);
-    };
     const render = (keep) => {
       const list = keep || choices();
       overlay.innerHTML = `<div class="card levelup"><h2>Valor ${S.level}!</h2><p class="muted">Choose one</p>
         <div class="choices">${list.map((o, i) => `<button class="choice" data-i="${i}"><span class="ci">${o.icon}</span><span><b>${esc(o.title)}</b><small>${esc(o.desc)}</small></span></button>`).join("")}</div>
         ${S.rerolls ? `<button class="btn small reroll">🎲 Reroll (${S.rerolls})</button>` : ""}</div>`;
       overlay.classList.remove("hidden");
-      overlay.querySelectorAll(".choice").forEach((b) => b.onclick = () => { const o = list[+b.dataset.i]; if (o.swap) pickSwap(o, list); else choose(o); });
+      overlay.querySelectorAll(".choice").forEach((b) => b.onclick = () => { choose(list[+b.dataset.i]); });
       const rr = overlay.querySelector(".reroll"); if (rr) rr.onclick = () => { S.rerolls--; render(); };
     };
     render();
@@ -734,6 +714,8 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       victory, quit, mode: STORY ? "story" : "endless", campaign: STORY ? CAMP.id : null, chapter: STORY ? CHAP.id : null, seconds: Math.floor(S.t), kills: S.kills, gold: Math.round(S.gold), xp: Math.round(S.xpTotal), level: S.level,
       heroIds: [...S.members.filter((m) => m.id).map((m) => m.id), ...S.left],
       party: S.members.map((m) => ({ name: m.name, cls: m.cls, legend: m.legend, npc: m.npc || null, alvl: m.alvl, temp: !m.id })),
+      // Wanderers who fought with you: the camp can recruit them afterwards.
+      wanderers: S.members.filter((m) => !m.id && !m.npc && !m.legend).map((m) => ({ name: m.name, look: m.look, level: m.level, sub: m.wsub, feats: m.wfeats })),
     });
   }
   function cleanup() {
@@ -759,15 +741,16 @@ export async function startRun({ root, party, bench = [], legends = {}, up = {},
       S.fa += clamp(da, -3.5 * dt, 3.5 * dt);
     }
     const moving = !!(ix || iy);
-    const followers = living().filter((m) => m !== lead).sort((a, b) => CLASS_KIT[b.cls].hp - CLASS_KIT[a.cls].hp || a.uid - b.uid);
+    // Each hero holds their own spot; the column closes up behind the leader in spot order.
+    const followers = living().filter((m) => m !== lead);
     const F = FORMATIONS[S.formation], fx = Math.cos(S.fa), fy = Math.sin(S.fa);
     for (const m of S.members) {
       if (m.say && (m.say.t -= dt) <= 0) m.say = null;
       if (m.down) { m.downT -= dt; m.moving = false; m.frame = 0; if (m.downT <= 0) { m.down = false; m.hp = m.maxHp * 0.35; S.banner = { text: `${m.name} is back on their feet!`, t: 1.5 }; } continue; }
-      const i = followers.indexOf(m) + 1;
       if (m !== lead) {
         let tx, ty;
-        if (F.slots) { const [sx, sf] = F.slots[i] || [0, -SPACING * i]; tx = lead.x + fx * sf - fy * sx; ty = lead.y + fy * sf + fx * sx; }
+        const i = F.slots ? m.spot || lead.spot : followers.indexOf(m) + 1;
+        if (F.slots) { const [sx, sf] = F.slots[i] || [((i % 3) - 1) * 24, -80 - 22 * Math.floor(i / 3)]; tx = lead.x + fx * sf - fy * sx; ty = lead.y + fy * sf + fx * sx; }
         else {
           let want = i * SPACING, acc = 0, px = lead.x, py = lead.y; tx = px; ty = py;
           for (const p of S.trail) { const seg = Math.hypot(p.x - px, p.y - py); if (acc + seg >= want) { const k = (want - acc) / (seg || 1); tx = px + (p.x - px) * k; ty = py + (p.y - py) * k; break; } acc += seg; px = p.x; py = p.y; tx = px; ty = py; }

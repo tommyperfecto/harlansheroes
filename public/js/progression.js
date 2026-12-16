@@ -54,8 +54,8 @@ const NODES = [
   N("swift", "command", "Swiftness", "🥾", 3, (r) => 200 * (r + 1), { speed: 0.05 }, "+5% move speed", null, [2, 0]),
   N("drill", "command", "Formation Drill", "🔰", 3, geo(800, 1.5), { guardDr: 0.06 }, "Heroes behind the leader take 6% less damage", { swift: 1 }, [2, 1]),
   N("numbers", "command", "Strength in Numbers", "👥", 3, geo(1500, 1.5), { numbers: 0.02 }, "+2% damage for every hero in the party", { rally: 1, drill: 1 }, [1, 2]),
-  N("muster", "command", "Sworn Companions", "🤝", 2, (r) => [4000, 15000][r], { muster: 1 }, "Start each run with one more hero from your roster", { rally: 2, numbers: 1 }, [0, 3]),
-  N("warband", "command", "Warband", "🏰", 1, () => 30000, { muster: 1, numbers: 0.03 }, "Start with one more hero, and +3% damage per hero", { muster: 2, numbers: 3 }, [1, 4]),
+  N("muster", "command", "Sworn Companions", "🤝", 2, (r) => [4000, 15000][r], { muster: 1 }, "One more spot in your formation: start with up to 7, then 8 heroes", { rally: 2, numbers: 1 }, [0, 3]),
+  N("warband", "command", "Warband", "🏰", 1, () => 30000, { muster: 1, numbers: 0.03 }, "One more spot (up to 9 heroes), and +3% damage per hero", { muster: 2, numbers: 3 }, [1, 4]),
   // ---- Hall of Fortune ----
   N("greed", "fortune", "Greed", "🪙", 5, (r) => 200 * (r + 1), { gold: 0.1 }, "+10% gold", null, [0, 0]),
   N("wisdom", "fortune", "Wisdom", "📖", 5, (r) => 200 * (r + 1), { xp: 0.08 }, "+8% experience", null, [2, 0]),

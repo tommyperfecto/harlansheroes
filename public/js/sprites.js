@@ -122,12 +122,13 @@ export function drawFrame(ctx, sheet, dir, frame, dx, dy, zoom = 1) {
 }
 
 // A small <canvas> portrait for UI use.
-export async function portrait(look, size = 96, dir = "down") {
+// face: a head-and-shoulders crop, for small round badges.
+export async function portrait(look, size = 96, dir = "down", face = false) {
   const sheet = await buildSheet(look);
   const c = document.createElement("canvas"); c.width = size; c.height = size; c.className = "portrait";
   const x = c.getContext("2d"); x.imageSmoothingEnabled = false;
-  const zoom = size / FRAME / 1.15;
-  drawFrame(x, sheet, dir, 0, size / 2, size - 4, zoom);
+  if (face) drawFrame(x, sheet, dir, 0, size / 2, size * 1.55, (size / FRAME) * 1.8);
+  else drawFrame(x, sheet, dir, 0, size / 2, size - 4, size / FRAME / 1.15);
   return c;
 }
 

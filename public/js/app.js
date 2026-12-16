@@ -2,19 +2,19 @@
 import { HERITAGES, HAIR, BEARDS, HAIR_COLORS, EYE_COLORS, OUTFIT_COLORS, CLASSES, DEFAULT_LOOK, cleanLook } from "./looks.js";
 import { loadManifest, buildSheet, buildSpec, drawFrame, portrait, swatch } from "./sprites.js";
 import { loadTiles, drawProp } from "./map.js";
-import { CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, POWERS, MAX_ROSTER, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS, CHAPTERS } from "./content.js";
+import { CLASS_KIT, CLASS_NAMES, CLASS_ROLE, ATTACKS, POWERS, MAX_ROSTER, MAX_PARTY, heroXpNeed, heroBonus, MAX_HERO_LEVEL, LEGENDS, MONSTERS, CHAPTERS } from "./content.js";
 import { CAMPAIGNS, ENDLESS, UPCOMING, fill, title, prose, bossWhere, chapterCast } from "./campaigns.js";
 import { GUIDE, BOSSES as BOSS_ABOUT } from "./story.js";
 import { drawMap } from "./storymap.js";
 import { BRANCHES, TREE, SUBCLASSES, SUBCLASS_LEVEL, FEATS, FEAT_LEVELS, subclassesOf, featSlots, featAllowed, reqMet, spentOn, subUnlocked, treeFx, powerScore, trainingOf, trainRank, trainReqMet, trainCost, trainSpent } from "./progression.js";
-import { startRun, randomLook, FORMATIONS } from "./run.js";
+import { startRun, randomLook, FORMATIONS, spotOffset } from "./run.js";
 import { critterPortrait } from "./critters.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
-const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", picked: JSON.parse(localStorage.getItem("hh-party") || "[]"), formation: localStorage.getItem("hh-formation") || "wedge" };
+const S = { token: localStorage.getItem("hh-token"), view: null, tab: "party", spots: JSON.parse(localStorage.getItem("hh-spots") || "null") || JSON.parse(localStorage.getItem("hh-party") || "[]"), sel: null, formation: localStorage.getItem("hh-formation") || "wedge" };
 const me = () => S.view.me;
 // Two ways to play: Longsaddle free play (endless), or a story campaign chapter by chapter.
 S.mode = localStorage.getItem("hh-mode") === "story" ? "story" : "endless";
@@ -49,7 +49,7 @@ function toast(msg, err = false) {
 }
 function show(id) { for (const s of document.querySelectorAll(".screen")) s.classList.toggle("hidden", s.id !== id); }
 function signOut() { localStorage.removeItem("hh-token"); S.token = null; show("screen-login"); }
-async function portraitInto(el, look, size = 64) { if (!el) return; const c = await portrait(look, size); el.replaceWith(c); }
+async function portraitInto(el, look, size = 64) { if (!el) return; const c = await portrait(look, size, "down", el.hasAttribute("data-face")); el.replaceWith(c); }
 
 // ---------- boot ----------
 $("#login-form").addEventListener("submit", async (e) => {
@@ -73,19 +73,24 @@ document.addEventListener("visibilitychange", async () => {
 });
 
 // ---------- camp ----------
-// Sworn Companions / Warband (Guild Tree) let a run start with more heroes.
-const maxStart = () => Math.min(MAX_ROSTER, 1 + (treeFx(me().up).muster || 0));
+// Formation spots you fill before a run: 6, plus one per rank of Sworn Companions / Warband (Guild Tree).
+const partySize = () => MAX_PARTY + (treeFx(me().up).muster || 0);
+const placed = () => S.spots.filter(Boolean);
+const saveSpots = () => localStorage.setItem("hh-spots", JSON.stringify(S.spots));
 // Tier 1 is open to all; a tier opens when any campaign of the tier below is finished (the server checks too).
 const campOpen = (c) => !c.tier || c.tier <= 1 || Object.values(CAMPAIGNS).some((d) => d.tier === c.tier - 1 && progOf(me(), d.id).cleared >= d.chapters.length);
 const TIER = ["", "Tier I", "Tier II", "Tier III"];
 // Legends who joined your camp can head out like heroes. Their ids are "legend:<key>".
 const campLegends = () => Object.entries(me().legends || {}).filter(([k]) => LEGENDS[k]).map(([key, L]) => ({ id: `legend:${key}`, key, legend: key, name: LEGENDS[key].name, look: LEGENDS[key].look, level: L.level, xp: L.xp }));
 const pickable = (id) => me().heroes.find((h) => h.id === id) || campLegends().find((l) => l.id === id);
-function validPicked() {
+function validSpots() {
   const ids = new Set([...me().heroes.map((h) => h.id), ...campLegends().map((l) => l.id)]);
-  S.picked = S.picked.filter((id) => ids.has(id)).slice(0, maxStart());
-  if (!S.picked.length && me().heroes.length) S.picked = me().heroes.slice().sort((a, b) => b.level - a.level).slice(0, maxStart()).map((h) => h.id);
-  localStorage.setItem("hh-party", JSON.stringify(S.picked));
+  const n = partySize(), seen = new Set();
+  S.spots = Array.from({ length: n }, (_, i) => { const id = S.spots[i]; if (!id || !ids.has(id) || seen.has(id)) return null; seen.add(id); return id; });
+  // A first visit (nobody placed): your best heroes take the spots, best in the lead.
+  if (!placed().length && me().heroes.length) me().heroes.slice().sort((a, b) => b.level - a.level).slice(0, n).forEach((h, i) => S.spots[i] = h.id);
+  if (S.sel !== null && S.sel >= n) S.sel = null;
+  saveSpots();
 }
 function openCamp() {
   show("screen-camp");
@@ -96,7 +101,7 @@ function openCamp() {
 $("#camp-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; S.tab = b.dataset.tab; renderCamp(); };
 function renderCamp() {
   if (!FORMATIONS[S.formation]) S.formation = "wedge";
-  validPicked();
+  validSpots();
   $("#camp-who").textContent = me().name;
   $("#camp-gold").textContent = `🪙 ${me().gold}`;
   document.querySelectorAll("#camp-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.tab === S.tab));
@@ -127,38 +132,62 @@ function buildLine(h) {
   return parts.join(" · ");
 }
 function legendRow(l) {
-  const i = S.picked.indexOf(l.id), Lg = LEGENDS[l.key], A = ATTACKS[Lg.atk || CLASS_KIT[Lg.cls].atk];
+  const i = S.spots.indexOf(l.id), Lg = LEGENDS[l.key], A = ATTACKS[Lg.atk || CLASS_KIT[Lg.cls].atk];
   const need = heroXpNeed(l.level), pct = l.level >= MAX_HERO_LEVEL ? 100 : Math.round((l.xp / need) * 100);
   return `<div class="hero-card legend ${i >= 0 ? "on" : ""}" data-pick="${l.id}">
     ${Lg.critter ? `<canvas data-critter="${Lg.critter}" width="56" height="56"></canvas>` : `<canvas data-look='${esc(JSON.stringify(Lg.look))}' data-size="56"></canvas>`}
-    <div class="grow"><h3>⭐ ${esc(l.name)} <span class="lvl">Lv ${l.level}</span>${i === 0 ? ` <span class="pill lead">Leads</span>` : i > 0 ? ` <span class="pill lead">Heading out</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
+    <div class="grow"><h3>⭐ ${esc(l.name)} <span class="lvl">Lv ${l.level}</span>${i === 0 ? ` <span class="pill lead">★ Leads</span>` : i > 0 ? ` <span class="pill lead">Spot ${i + 1}</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
       <div class="small muted">${esc(Lg.title)} · ${A.icon} ${A.name} · ${Lg.power.icon} ${esc(Lg.power.name)}</div>
       <div class="bar" title="${l.xp}/${need} XP"><i style="width:${pct}%"></i></div></div></div>`;
 }
 function heroRow(h) {
-  const i = S.picked.indexOf(h.id), K = CLASS_KIT[h.look.cls], A = ATTACKS[K.atk];
+  const i = S.spots.indexOf(h.id), K = CLASS_KIT[h.look.cls], A = ATTACKS[K.atk];
   const need = heroXpNeed(h.level), pct = h.level >= MAX_HERO_LEVEL ? 100 : Math.round((h.xp / need) * 100);
   const b = heroBonus(h.level), bl = buildLine(h);
   return `<div class="hero-card ${i >= 0 ? "on" : ""}" data-pick="${h.id}">
     <canvas data-look='${esc(JSON.stringify(h.look))}' data-size="56"></canvas>
-    <div class="grow"><h3>${esc(h.name)} <span class="lvl">Lv ${h.level}</span>${i === 0 ? ` <span class="pill lead">Leads</span>` : i > 0 ? ` <span class="pill lead">Heading out</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
+    <div class="grow"><h3>${esc(h.name)} <span class="lvl">Lv ${h.level}</span>${i === 0 ? ` <span class="pill lead">★ Leads</span>` : i > 0 ? ` <span class="pill lead">Spot ${i + 1}</span>` : ` <span class="pill">Waits at camp</span>`}</h3>
       <div class="small muted">${HERITAGES[h.look.heritage].name} ${CLASSES[h.look.cls].name} · ${A.icon} ${A.name}${b.startAtk > 1 ? ` (starts at ${b.startAtk})` : ""} · ${POWERS[h.look.cls].icon} ${POWERS[h.look.cls].name}</div>
       ${bl ? `<div class="small build-line">${bl}</div>` : ""}
       <div class="bar" title="${h.xp}/${need} XP"><i style="width:${pct}%"></i></div></div>
     <div class="col"><button class="btn small edit" data-edit="${h.id}" aria-label="Edit ${esc(h.name)}">✎</button><button class="btn small" data-build="${h.id}" aria-label="Training, subclass and feats for ${esc(h.name)}" title="Training, subclass and feats">🎓</button></div>
   </div>`;
 }
+// The formation board: each spot as the party will stand (forward is up). Tap a spot, then a hero; or tap two spots to swap.
+function formationBoard() {
+  const n = partySize(), f = S.formation, R = 24;
+  const raw = Array.from({ length: n }, (_, i) => spotOffset(f, i)), span = Math.max(1, ...raw.map(([x]) => Math.abs(x))) * 2;
+  // As big as fits a phone screen (about 320px across), never so small the spots touch; the column is drawn spaced out.
+  const sc = f === "column" ? 2.6 : Math.min(2.4, Math.max(1.9, 270 / span));
+  const pts = raw.map(([x, fw]) => [x * sc, -fw * sc]);
+  const ys = pts.map((p) => p[1]), minY = Math.min(...ys), h = Math.max(...ys) - minY + 2 * R + 34;
+  const spot = (id, i) => {
+    const who = id && pickable(id), [x, y] = pts[i];
+    const face = !who ? `<span class="open-mark">＋</span>` : who.legend && LEGENDS[who.legend].critter ? `<canvas data-critter="${LEGENDS[who.legend].critter}" width="44" height="44"></canvas>` : `<canvas data-look='${esc(JSON.stringify(who.look))}' data-size="80" data-face></canvas>`;
+    return `<button class="spot ${who ? "" : "open"} ${S.sel === i ? "sel" : ""} ${i === 0 ? "lead" : ""}" data-spot="${i}" style="left:calc(50% + ${x - R}px);top:${y - minY + 24}px" aria-label="Spot ${i + 1}${who ? `: ${esc(who.name)}` : ", open"}">
+      ${face}<span class="spot-n">${i === 0 ? "★" : i + 1}</span><small>${who ? esc(who.name.split(" ")[0]) : "Open"}</small></button>`;
+  };
+  return `<div class="form-board" style="height:${Math.round(h + 14)}px"><span class="fwd">▲ forward</span>${S.spots.map(spot).join("")}</div>`;
+}
 function partyTab() {
   if (!S.chapter || S.chapter > unlockedUpTo()) S.chapter = unlockedUpTo();
-  const heroes = me().heroes, n = maxStart();
-  const lead = pickable(S.picked[0]), legs = campLegends();
-  return `<h2>Who heads out?</h2>
-    <p class="small muted">${n > 1 ? `Your guild's Sworn Companions let you start with up to ${n} heroes (tap to pick; the first is the leader).` : "You start alone."} Each Valor rank in a run can bring a companion: your other heroes from camp, or a wanderer met on the road. Up to 6 in all.</p>
-    <div class="roster">${heroes.map(heroRow).join("")}
-      ${heroes.length < MAX_ROSTER ? `<button class="hero-card new" id="new-hero">＋ Recruit a new hero <span class="small muted">(${heroes.length}/${MAX_ROSTER})</span></button>` : ""}</div>
-    ${legs.length ? `<h3>⭐ Legends in your camp</h3><p class="small muted">They joined for good when you found them. Pick them like heroes; on the road they turn up about five times as often.</p><div class="roster">${legs.map(legendRow).join("")}</div>` : ""}
+  const heroes = me().heroes, n = partySize();
+  const lead = pickable(S.spots[0]), legs = campLegends(), open = S.spots.filter((x) => !x).length, W = me().wanderers || [];
+  const selWho = S.sel !== null && pickable(S.spots[S.sel]);
+  return `<h2>Your party</h2>
     <h3>Formation</h3><div class="forms">${Object.entries(FORMATIONS).map(([f, F]) => `<button class="chip ${S.formation === f ? "on" : ""}" data-form="${f}">${F.icon} ${F.name}</button>`).join("")}</div>
-    <p class="small muted">${FORMATIONS[S.formation].desc} Change it any time during a run with the ${FORMATIONS[S.formation].icon} button (or F).</p>
+    <p class="small muted">${FORMATIONS[S.formation].desc} You can still switch shape during a run with the ${FORMATIONS[S.formation].icon} button (or F); everyone keeps their spot.</p>
+    ${formationBoard()}
+    <p class="small spot-help">${S.sel !== null ? `Spot ${S.sel + 1} selected: tap a hero below to put them there, or another spot to swap.${selWho ? ` <button class="btn small ghost" id="spot-clear">Leave spot ${S.sel + 1} open</button>` : ""}` : `Tap a hero to place them, or tap a spot first to choose where. ★ is the leader you steer.`}
+      ${open ? `<br><b>${open} open spot${open > 1 ? "s" : ""}</b>: wanderers met on the road can fill ${open > 1 ? "them" : "it"}, and you can recruit them to camp afterwards.` : ""}
+      Legends and story allies who join mid-run stand in extra spots behind; nobody is sent home.</p>
+    <h3>Heroes</h3>
+    <div class="roster">${heroes.map(heroRow).join("")}
+      ${heroes.length < MAX_ROSTER ? `<button class="hero-card new" id="new-hero">＋ Make a new hero <span class="small muted">(${heroes.length}/${MAX_ROSTER})</span></button>` : ""}</div>
+    ${legs.length ? `<h3>⭐ Legends in your camp</h3><p class="small muted">They joined for good when you found them. Place them like heroes.</p><div class="roster">${legs.map(legendRow).join("")}</div>` : ""}
+    ${W.length ? `<h3>🧭 Met on the road</h3><p class="small muted">Wanderers who fought beside you. Recruit one and they join your roster at their level (never above your best hero), with the subclass they fought with (it still needs Training).</p>
+      <div class="roster">${W.map((w) => `<div class="hero-card wanderer"><canvas data-look='${esc(JSON.stringify(w.look))}' data-size="56"></canvas><div class="grow"><h3>${esc(w.name)} <span class="lvl">Lv ${w.level}</span></h3><div class="small muted">${esc(CLASSES[w.look.cls]?.name || "")}${w.sub && SUBCLASSES[w.sub] ? ` · ${SUBCLASSES[w.sub].icon} ${esc(SUBCLASSES[w.sub].name)}` : ""}</div></div>
+        <button class="btn small" data-recruit="${esc(w.name)}" ${heroes.length >= MAX_ROSTER ? `disabled title="Roster full"` : ""}>Recruit</button></div>`).join("")}</div>` : ""}
     <h3>Choose your adventure</h3>
     <div class="modes">
       <button class="mode ${S.mode === "endless" ? "on" : ""}" data-mode="endless"><span class="mi">🌙</span><span><b>${esc(ENDLESS.name)}</b><small>Survive as long as you can. No clock, no end.</small><small class="muted">${esc(endlessText(me()))}</small></span></button>
@@ -166,17 +195,31 @@ function partyTab() {
     </div>
     ${S.mode === "story" ? campaignPicker() : ""}
     ${S.mode === "story" ? "" : `<p class="small muted">${esc(ENDLESS.blurb)}</p>`}
-    <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>${S.mode === "story" ? `📜 Play Chapter ${S.chapter}${lead ? ` with ${esc(lead.name)}` : ""}` : `🌙 Into the night${lead ? ` with ${esc(lead.name)}` : ""}`}</button>`;
+    <button class="btn primary big" id="go" ${lead ? "" : "disabled"}>${S.mode === "story" ? `📜 Play Chapter ${S.chapter}${lead ? ` with ${esc(lead.name)}` : ""}` : `🌙 Into the night${lead ? ` with ${esc(lead.name)}` : ""}`}</button>
+    ${lead ? "" : `<p class="small muted center">Put someone in the ★ leader spot to head out.</p>`}`;
 }
 function wireParty(body) {
+  const redraw = () => { saveSpots(); const y = window.scrollY; renderCamp(); window.scrollTo(0, y); };
   body.querySelectorAll("[data-pick]").forEach((el) => el.onclick = (e) => {
-    if (e.target.closest("[data-edit]")) return;
-    const id = el.dataset.pick, i = S.picked.indexOf(id), n = maxStart();
-    if (n === 1) S.picked = [id];
-    else if (i < 0) S.picked = S.picked.length < n ? [...S.picked, id] : [...S.picked.slice(0, n - 1), id];
-    else if (S.picked.length > 1) S.picked.splice(i, 1);
-    localStorage.setItem("hh-party", JSON.stringify(S.picked));
-    renderCamp();
+    if (e.target.closest("[data-edit],[data-build]")) return;
+    const id = el.dataset.pick, at = S.spots.indexOf(id);
+    if (S.sel !== null) { const old = S.spots[S.sel]; if (at >= 0) S.spots[at] = old; S.spots[S.sel] = id; S.sel = null; }
+    else if (at >= 0) S.spots[at] = null;
+    else { const free = S.spots.indexOf(null); if (free < 0) return toast("Every spot is taken: tap a spot first, then the hero to put there."); S.spots[free] = id; }
+    redraw();
+  });
+  body.querySelectorAll("[data-spot]").forEach((el) => el.onclick = () => {
+    const i = +el.dataset.spot;
+    if (S.sel === null) S.sel = i;
+    else if (S.sel === i) S.sel = null;
+    else { [S.spots[S.sel], S.spots[i]] = [S.spots[i], S.spots[S.sel]]; S.sel = null; }
+    redraw();
+  });
+  const sc = $("#spot-clear"); if (sc) sc.onclick = () => { S.spots[S.sel] = null; S.sel = null; redraw(); };
+  body.querySelectorAll("[data-recruit]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await act("recruitWanderer", { name: b.dataset.recruit }); const free = S.spots.indexOf(null); if (free >= 0) S.spots[free] = r.hero; toast(`${b.dataset.recruit} joins your roster!`); redraw(); }
+    catch (e) { toast(e.message, true); b.disabled = false; }
   });
   body.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openCreator(me().heroes.find((h) => h.id === b.dataset.edit)));
   body.querySelectorAll("[data-build]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.buildHero = b.dataset.build; S.tab = "build"; renderCamp(); });
@@ -411,13 +454,13 @@ function familyTab() {
 function guideTab() {
   return `<h2>How to play</h2>
   <ul class="guide">
-    <li>You start <b>alone</b> with the hero you pick. Each level-up can bring a companion: one of your other heroes from camp, or a wanderer met on the road. Up to 6 in all. They follow you in a line.</li>
+    <li>Before each run you <b>place your party</b> in a formation: up to 6 heroes and legends (more with Sworn Companions), each on the spot you choose. ★ is the leader you steer. Leave spots <b>open</b> and wanderers met on the road can fill them; afterwards you can recruit them to your camp. A legend who turns up, or a story ally, just joins: the party grows and keeps formation.</li>
     <li><b>Move</b> by dragging anywhere on the screen (or WASD / arrow keys).</li>
     <li><b>Class powers:</b> each hero has a signature move. Powers fire on their own when the moment suits them: heals when someone's hurt, big blasts when a crowd closes in. A glowing button along the bottom means a power is charged; tap it (or press 1 to 6) to fire it early.</li>
     <li><b>Attacks are automatic.</b> Each hero's class has its own attack. Your job is positioning: kite the horde, grab gems, don't get surrounded.</li>
     <li>Every hero has their own <b>health</b>. A hero who drops to 0 is knocked down for 12 seconds, then gets back up. Healing speeds that up. The run ends only when the whole party is down.</li>
     <li><b>Formations</b> decide who takes the hits. Tough heroes go in the most exposed spots. Ring keeps your leader in the middle; Battle Line makes a wide front. Switch with the formation button or F.</li>
-    <li>Collect <b>experience gems</b> to build the party's <b>Valor</b> for this run. Each Valor rank lets you pick one: upgrade a hero's attack (up to 8), recruit another hero (up to 6), or take a relic. Once attacks are maxed you also get two short, strong buffs: Overdrive (one hero) and Heroic Boon (the whole party). Each lasts 30s and stacks up to 3. Valor resets every run; hero levels (below) are what you keep.</li>
+    <li>Collect <b>experience gems</b> to build the party's <b>Valor</b> for this run. Each Valor rank lets you pick one: upgrade a hero's attack (up to 8), take a wanderer into an open spot, or take a relic. Once attacks are maxed you also get two short, strong buffs: Overdrive (one hero) and Heroic Boon (the whole party). Each lasts 30s and stacks up to 3. Valor resets every run; hero levels (below) are what you keep.</li>
     <li><b>Roles matter.</b> Fighters and paladins are Defenders: they take much less damage, step in front of hits on allies beside them, and foes go for them first. Melee heroes build <b>Fury</b> (an ember glow) while they keep hitting: up to +30% damage and +15% damage resistance. Casters hit hard from range but are fragile. Put your tanks on the flanks and keep the casters behind them.</li>
     <li><b>Free play (${esc(fill("{home}"))}):</b> no clock and no end. Every 5 minutes the road takes you somewhere new and nastier: ${esc(CHAPTERS.map((c) => c.place.charAt(0).toLowerCase() + c.place.slice(1)).join(", "))}, then round again, harder. Each place sends a boss at 2:00 and its big villain at 4:30. The Leaderboard ranks the longest night.</li>
     <li><b>Campaigns:</b> each is a story in five chapters. Each chapter is a short adventure: cut scenes, then two fights of about three minutes, each ending with a boss. Partway through a fight the story can stop for a moment: you might free a prisoner, who then fights at your side. Tap (or press space) to move the story along, or Skip. Finish a chapter to unlock the next.</li>
@@ -449,7 +492,7 @@ async function campfireLoop() {
     const t = (performance.now() - t0) / 1000;
     for (let i = 0; i < 7; i++) drawProp(ctx, i % 2 ? "pine3" : "pine2", (i + 0.5) * (w / 7), h * 0.38, 0.55);
     ctx.globalAlpha = 0.9 + Math.sin(t * 9) * 0.1; drawProp(ctx, "campfire", w / 2, h * 0.78, 1.3); ctx.globalAlpha = 1;
-    const heroes = [...S.picked.map((id) => me().heroes.find((x) => x.id === id)), ...me().heroes.filter((x) => !S.picked.includes(x.id))].filter(Boolean).slice(0, 4);
+    const heroes = [...placed().map((id) => me().heroes.find((x) => x.id === id)), ...me().heroes.filter((x) => !S.spots.includes(x.id))].filter(Boolean).slice(0, 4);
     const spots = [[-80, 0, "right"], [80, 0, "left"], [-140, 6, "right"], [140, 6, "left"]];
     for (let i = 0; i < heroes.length; i++) {
       const sheet = await buildSheet(heroes[i].look), [dx, dy, dir] = spots[i];
@@ -535,7 +578,7 @@ function handbook(cls) {
 async function saveCreator() {
   try {
     const r = await act("saveHero", { hero: { id: draft.id, name: draft.name, look: cleanLook(draft.look) } });
-    if (!draft.id && S.picked.length < maxStart()) { S.picked.push(r.hero); localStorage.setItem("hh-party", JSON.stringify(S.picked)); }
+    if (!draft.id) { const free = S.spots.indexOf(null); if (free >= 0) { S.spots[free] = r.hero; saveSpots(); } }
     toast(draft.id ? "Saved." : `${draft.name} joins your roster!`);
     openCamp();
   } catch (e) { toast(e.message, true); }
@@ -543,16 +586,14 @@ async function saveCreator() {
 
 // ---------- runs ----------
 async function beginRun() {
-  validPicked();
-  const heroes = me().heroes;
-  const party = S.picked.map(pickable).filter(Boolean);
-  if (!party.length) return;
-  const bench = heroes.filter((h) => !S.picked.includes(h.id)).sort((a, b) => b.level - a.level);
+  validSpots();
+  if (!S.spots[0]) return toast("Put someone in the ★ leader spot first.", true);
+  const party = S.spots.map((id, spot) => { const h = id && pickable(id); return h ? { ...h, spot } : null; }).filter(Boolean);
   cancelAnimationFrame(campRaf);
   show("screen-run");
   const runId = Math.random().toString(36).slice(2, 12);
   let result;
-  try { result = await startRun({ root: $("#screen-run"), party, bench, legends: me().legends || {}, up: me().up, formation: S.formation, mode: S.mode, campaign: S.campaign, chapter: S.chapter, best: me().endless?.seconds || 0 }); }
+  try { result = await startRun({ root: $("#screen-run"), party, size: partySize(), legends: me().legends || {}, up: me().up, formation: S.formation, mode: S.mode, campaign: S.campaign, chapter: S.chapter, best: me().endless?.seconds || 0 }); }
   catch (e) { console.error(e); toast("The run broke: " + e.message, true); return openCamp(); }
   const payload = { type: "runEnd", runId, ...result };
   localStorage.setItem("hh-pending", JSON.stringify(payload));
@@ -583,7 +624,15 @@ function showResults(r, reward) {
       ${(reward.levelUps.length ? "" : `<p class="small muted">No one levelled up this time: heroes gain at most one level per chapter, and the XP carries over.</p>`)}
       ${reward.newBest && story && !r.victory ? `<p class="lvlup">⭐ Your best try at this chapter yet!</p>` : ""}${reward.newBest && !story ? `<p class="lvlup">🌙 A new personal best!</p>` : ""}</div>` : `<p class="small muted">Rewards will be added when the camp can be reached.</p>`}
     <h3>Your party</h3><ul class="small">${r.party.map((m) => `<li>${m.legend ? "⭐ " : ""}${esc(m.name)}${m.legend ? ` (${esc(LEGENDS[m.legend].title)})` : m.npc ? " (ally)" : m.temp ? " (wanderer)" : ""}: ${ATTACKS[(m.legend && LEGENDS[m.legend].atk) || CLASS_KIT[m.cls].atk].icon} ${ATTACKS[(m.legend && LEGENDS[m.legend].atk) || CLASS_KIT[m.cls].atk].name} level ${m.alvl}</li>`).join("")}</ul>
+    ${reward && (me().wanderers || []).some((w) => (r.wanderers || []).some((x) => x.name === w.name)) ? `<h3>🧭 Wanderers who fought with you</h3><p class="small muted">Recruit them to your camp now, or later from the party screen.</p>
+      <div class="recruits">${(me().wanderers || []).filter((w) => (r.wanderers || []).some((x) => x.name === w.name)).map((w) => `<button class="btn" data-recruit="${esc(w.name)}" ${me().heroes.length >= MAX_ROSTER ? "disabled" : ""}>➕ ${esc(w.name)} <small>Lv ${w.level} ${esc(CLASSES[w.look.cls]?.name || "")}</small></button>`).join("")}</div>
+      ${me().heroes.length >= MAX_ROSTER ? `<p class="small muted">Your roster is full (${MAX_ROSTER}).</p>` : ""}` : ""}
     <button class="btn primary big" id="to-camp">Back to camp</button>`;
+  $("#results").querySelectorAll("[data-recruit]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { const x = await act("recruitWanderer", { name: b.dataset.recruit }); const free = S.spots.indexOf(null); if (free >= 0) { S.spots[free] = x.hero; saveSpots(); } b.textContent = `✔ ${b.dataset.recruit} joined your camp`; }
+    catch (e) { toast(e.message, true); b.disabled = false; }
+  });
   $("#to-camp").onclick = () => { S.tab = "party"; openCamp(); };
   if (reward?.levelUps?.length) levelPops(reward.levelUps.slice());
 }

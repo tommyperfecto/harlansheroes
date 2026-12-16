@@ -309,3 +309,19 @@ form .btn.primary { width: 100%; margin-top: .6em; }
 .who canvas, .who .portrait { width: 56px; height: 56px; flex: none; image-rendering: pixelated; background: #e8d6a8; border-radius: 6px; }
 .who.foe canvas, .who.foe .portrait { background: #3a2016; }
 .who p { margin: 2px 0 0; }
+
+/* ---- formation board ---- */
+.form-board { position: relative; margin: 6px 0; background: radial-gradient(ellipse at 50% 40%, #e6efd0, #c9d9a8); border: 2px solid var(--edge); border-radius: 12px; overflow: hidden; }
+.form-board .fwd { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font-size: .7rem; color: #4a5a32; font-weight: 700; letter-spacing: .05em; }
+.spot { position: absolute; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #6b4a2a; background: #fffaf0; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 3px #0004; }
+.spot canvas, .spot .portrait { width: 42px; height: 42px; image-rendering: pixelated; border-radius: 50%; }
+.spot.open { background: #fffaf099; border-style: dashed; color: #6b4a2a; }
+.spot .open-mark { font-size: 1.3rem; font-weight: 700; opacity: .6; }
+.spot.lead { border-color: #b8860b; box-shadow: 0 0 0 2px #f2c94c, 0 2px 3px #0004; }
+.spot.sel { border-color: #b0201a; box-shadow: 0 0 0 3px #e0533e, 0 0 10px #e0533e; transform: scale(1.08); }
+.spot .spot-n { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; border-radius: 9px; background: #6b4a2a; color: #fff; font: 700 .65rem/18px system-ui; text-align: center; }
+.spot.lead .spot-n { background: #b8860b; }
+.spot small { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-size: .62rem; white-space: nowrap; background: #fffaf0cc; padding: 0 3px; border-radius: 4px; margin-top: 1px; }
+.spot-help { background: #fffaf0; border-radius: 8px; padding: 6px 8px; }
+.hero-card.wanderer { cursor: default; }
+.recruits { display: flex; flex-wrap: wrap; gap: 6px; }

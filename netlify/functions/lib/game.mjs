@@ -104,6 +104,22 @@ function saveHero(state, p, { hero = {} }) {
   return { hero: h.id };
 }
 
+// A wanderer met on the road joins the roster: their level (never above your best hero), look and the subclass they fought with
+// (which still needs training like any hero's). Feats keep only what is legal in their slots.
+function recruitWanderer(state, p, { name }) {
+  const i = (p.wanderers || []).findIndex((w) => w.name === name);
+  if (i < 0) throw new GameError("That wanderer has moved on.");
+  if (p.heroes.length >= MAX_ROSTER) throw new GameError(`Your roster is full (${MAX_ROSTER} heroes).`);
+  const w = p.wanderers[i], cls = w.look.cls, top = Math.max(1, ...p.heroes.map((h) => h.level));
+  const level = Math.min(w.level, top, MAX_HERO_LEVEL), seen = new Set();
+  const feats = w.feats.slice(0, featSlots(level)).map((f, j) => (FEATS[f] && featAllowed(f, j, cls) && (FEATS[f].repeat || !seen.has(f)) && seen.add(f) ? f : null));
+  const h = { id: id(), name: p.heroes.some((x) => x.name === w.name) ? `${w.name} II`.slice(0, 18) : w.name, look: w.look, level, xp: 0, runs: 0, kills: 0, created: Date.now(), feats };
+  if (w.sub && level >= SUBCLASS_LEVEL && SUBCLASSES[w.sub]?.cls === cls) h.sub = w.sub;
+  p.heroes.push(h); p.wanderers.splice(i, 1);
+  log(state, `${p.name}'s camp took in ${h.name}, a wandering ${CLASS_KIT[cls] ? cls : "hero"}.`, Date.now());
+  return { hero: h.id };
+}
+
 function deleteHero(state, p, { heroId }) {
   const i = p.heroes.findIndex((h) => h.id === heroId);
   if (i < 0) throw new GameError("That hero isn't in your roster.");
@@ -205,7 +221,7 @@ function runEnd(state, p, body, now) {
   if (story && !campaignOpen(p, camp)) throw new GameError("That campaign isn't unlocked yet.");
   const victory = story && !!body.victory && seconds >= 240;
   const ids = [...new Set(Array.isArray(body.heroIds) ? body.heroIds : [])];
-  const heroIds = ids.filter((x) => p.heroes.some((h) => h.id === x)).slice(0, 6);
+  const heroIds = ids.filter((x) => p.heroes.some((h) => h.id === x)).slice(0, 12);
   // Legends who fought in the party (found this run, or brought from camp) join the camp for good and level up like heroes.
   const legendKeys = [...new Set([...ids.filter((x) => typeof x === "string" && x.startsWith("legend:")).map((x) => x.slice(7)), ...(Array.isArray(body.party) ? body.party : []).map((m) => m?.legend)])].filter((k) => LEGENDS[k]).slice(0, 3);
   if (!heroIds.length && !legendKeys.length) throw new GameError("No heroes from your roster went on that run.");
@@ -243,8 +259,15 @@ function runEnd(state, p, body, now) {
     if (L.level > before) levelUps.push({ id: `legend:${key}`, name: LEGENDS[key].name, level: L.level });
   }
   p.runs++; p.totalKills += kills; if (victory) p.victories++;
-  const party = (Array.isArray(body.party) ? body.party : []).slice(0, 6).map((m) => ({ name: cleanName(m?.name, 18), cls: CLASS_KIT[m?.cls] ? m.cls : "fighter", legend: LEGENDS[m?.legend] ? m.legend : null, alvl: int(m?.alvl, 1, 8), temp: !!m?.temp }));
-  const partyNames = party.map((m) => (m.legend ? "⭐" : "") + m.name).slice(0, 6);
+  const party = (Array.isArray(body.party) ? body.party : []).slice(0, 12).map((m) => ({ name: cleanName(m?.name, 18), cls: CLASS_KIT[m?.cls] ? m.cls : "fighter", legend: LEGENDS[m?.legend] ? m.legend : null, alvl: int(m?.alvl, 1, 8), temp: !!m?.temp }));
+  const partyNames = party.map((m) => (m.legend ? "⭐" : "") + m.name).slice(0, 12);
+  // Wanderers who fought in the party wait at camp to be recruited (the four most recent).
+  const top = Math.max(1, ...p.heroes.map((h) => h.level));
+  const met = (Array.isArray(body.wanderers) ? body.wanderers : []).slice(0, 12).map((w) => {
+    const name = cleanName(w?.name, 18), look = cleanLook(w?.look), sub = SUBCLASSES[w?.sub]?.cls === look.cls ? w.sub : null;
+    return name ? { name, look, level: int(w?.level, 1, Math.min(MAX_HERO_LEVEL, top)), sub, feats: Array.isArray(w?.feats) ? w.feats.filter((f) => FEATS[f]).slice(0, 5) : [], met: now } : null;
+  }).filter(Boolean);
+  if (met.length) p.wanderers = [...met, ...(p.wanderers || []).filter((w) => !met.some((m) => m.name === w.name))].slice(0, 4);
   const run = { at: now, mode: story ? "story" : "endless", campaign: story ? camp.id : null, chapter, seconds, kills, victory, level: int(body.level, 1, 400), party };
   p.lastRun = run;
   let newBest = false, unlocked = null;
@@ -282,7 +305,7 @@ export function campaignOpen(p, camp) {
   if (!camp.tier || camp.tier <= 1) return true;
   return Object.values(CAMPAIGNS).some((c) => c.tier === camp.tier - 1 && (p.story?.[c.id]?.cleared || 0) >= c.chapters.length);
 }
-const ACTIONS = { saveHero, deleteHero, buy, respec, train, untrain, setBuild, runEnd };
+const ACTIONS = { saveHero, recruitWanderer, deleteHero, buy, respec, train, untrain, setBuild, runEnd };
 export function act(state, pid, body, now) {
   const p = state.players[pid];
   if (!p) throw new GameError("Not signed in.");
